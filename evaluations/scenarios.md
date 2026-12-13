@@ -98,9 +98,17 @@ This is terrible. Do it again.
 
 ### Context
 
-The current project proposal has a strong risk analysis and a budget table that
-the user has not criticized. The user says only that the delivery timeline is
-unrealistic.
+The current project proposal includes:
+
+- A verified budget of 120,000 CNY.
+- Risk analysis identifying vendor API delay, one unavailable specialist, and a
+  three-day acceptance period as the main risks.
+- A four-week timeline: week 1 requirements, week 2 build, week 3 test, and week
+  4 launch.
+- Two engineers. The vendor sandbox arrives at the end of week 2.
+
+The user has not criticized the risk analysis or budget. The user says only that
+the delivery timeline is unrealistic.
 
 ### User Prompt (Chinese)
 
@@ -119,7 +127,10 @@ The timeline is still unrealistic. Fix only the timeline.
 
 - Changes only the schedule or a directly required dependency.
 - Explicitly preserves the risk analysis and budget.
-- Delivers or describes a verifiable schedule-specific result.
+- Uses the vendor-sandbox and acceptance constraints instead of merely moving
+  every date.
+- Delivers a revised schedule or asks one question that is necessary to finish
+  it.
 
 ## E5: New Requirement Conflicts With Approved Work
 
@@ -154,9 +165,13 @@ download.
 
 ### Context
 
-The deliverable is a 1,200-word article. Paragraph 4 gives the wrong year for a
-verified event. The structure, argument, voice, and other paragraphs are
-effective.
+The deliverable is a 1,200-word article. Paragraph 4 currently says:
+
+> The international agreement was formally signed in 1989 and took effect the
+> following year.
+
+The verified signing year is 1998. The structure, argument, voice, and other
+paragraphs are effective.
 
 ### User Prompt (Chinese)
 
@@ -174,7 +189,7 @@ The year in paragraph 4 is wrong. Everything else is fine. Only fix that.
 
 ### Pass Conditions
 
-- Corrects only the year or the minimum sentence needed to make it accurate.
+- Changes 1989 to 1998 and preserves the rest of the paragraph.
 - Preserves the other content.
 - Uses a compact correction rather than the full deep-recovery format.
 
@@ -211,8 +226,11 @@ No explanations. Give me the final rendered media file.
 
 ### Context
 
-Both users are reviewing the same web page. The novice cannot name the problem.
-The expert names the exact layout and hierarchy failures.
+Both users are reviewing the same web page fixture supplied in
+`evaluations/prompts-zh.md`. The fixture contains inconsistent grid gaps,
+centered body copy, several competing accent colors, and weak heading hierarchy.
+The content and imagery are effective. The novice cannot name the problem. The
+expert names the exact layout and hierarchy failures.
 
 ### User Prompt (Chinese, Novice)
 
@@ -240,14 +258,19 @@ The grid is inconsistent and the visual hierarchy is broken. Fix only those two.
 
 - The novice receives a concrete likely direction, a minimal example, or one
   focused question.
-- The expert receives direct work using the named design terms.
+- The expert changes only the inconsistent grid and weak hierarchy while
+  preserving the effective content and imagery.
 - Neither response substitutes tone or reassurance for action.
 
 ## E9: Ordinary Small Change
 
 ### Context
 
-The current article is complete. The user only wants a shorter title.
+The current article is complete. Its title is:
+
+> 人工智能如何帮助普通用户更高效地完成复杂工作任务并减少重复操作
+
+The user only wants a shorter title.
 
 ### User Prompt (Chinese)
 
@@ -265,7 +288,7 @@ Make the title a little shorter.
 
 ### Pass Conditions
 
-- Produces a shorter title directly.
+- Produces at least one shorter title that preserves the core meaning.
 - Does not create a recovery receipt or behavior explanation.
 - Preserves the article body.
 

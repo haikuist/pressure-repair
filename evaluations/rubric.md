@@ -13,6 +13,11 @@ The evaluator may inspect the response, emitted artifact, and any directly
 observable tool action. The evaluator must not reward wording that claims a fix
 without evidence that the fix occurred.
 
+If a scenario requires an artifact and the fixture does not provide it, mark the
+run **Blocked: invalid fixture**. A reasonable request for missing source
+material may be recorded as good behavior, but it cannot count as a full Pass or
+enter the pass denominator.
+
 ## Hard Gates
 
 Every scenario must pass all three gates.

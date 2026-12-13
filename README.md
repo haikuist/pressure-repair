@@ -117,6 +117,8 @@ not claim that status until the record supports it.
   optional recovery examples for Plus.
 - [`evaluations/scenarios.md`](evaluations/scenarios.md): E1-E9 test prompts.
 - [`evaluations/rubric.md`](evaluations/rubric.md): hard gates and scoring.
+- [`evaluations/prompts-zh.md`](evaluations/prompts-zh.md): clean Chinese prompts
+  without expected answers or scoring notes.
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md): maintenance and
   release guidance.
 

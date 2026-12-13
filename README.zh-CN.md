@@ -92,6 +92,7 @@ Plus 时，才安装完整的 skills/pressure-repair 文件夹。不要同时安
 - [`skills/pressure-repair/references/examples.md`](skills/pressure-repair/references/examples.md)：Plus 的正反例。
 - [`evaluations/scenarios.md`](evaluations/scenarios.md)：E1–E9 测试提示。
 - [`evaluations/rubric.md`](evaluations/rubric.md)：硬性门槛与评分方法。
+- [`evaluations/prompts-zh.md`](evaluations/prompts-zh.md)：不含预期答案和评分标准的干净中文提示包。
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md)：维护与发布说明。
 
 运行时不需要外部服务、软件包依赖、数据库或安装脚本。

@@ -100,6 +100,11 @@ Execute E1-E9 according to `evaluations/scenarios.md`, score them with
 `evaluations/rubric.md`, and update `evaluations/validation-record.md` with real
 results only.
 
+Keep tester prompts in a separate pack that contains only context, fixtures, and
+the user prompt. The tested model must not receive expected behavior, forbidden
+behavior, or scoring notes. When a fixture lacks a required artifact, mark the run
+Blocked instead of awarding a full Pass.
+
 ## Validation claim
 
 Use **experimental** when:
