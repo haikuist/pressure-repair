@@ -280,7 +280,7 @@ rg -n "硬性门槛|SKILL.md|跨模型|dist" docs/maintainer-iteration.md
 ```powershell
 python "C:\Users\Arthur\.codex\skills\.system\skill-creator\scripts\quick_validate.py" "skills/pressure-repair"
 git diff --check
-rg -n "TODO|TBD|placeholder" skills evaluations README.md README.zh-CN.md docs/maintainer-iteration.md
+rg -n "T[O]DO|T[B]D|placeh[o]lder" skills evaluations README.md README.zh-CN.md docs/maintainer-iteration.md
 ```
 
 预期：全部通过且没有占位内容。

@@ -5,7 +5,7 @@
 - Product version: `0.1.0`
 - Release status: Not independently cross-model validated
 - Last updated: 2026-12-13
-- Skill commit: Not recorded
+- Skill commit: `c1af517`
 - Editions tested: Static structure only
 
 This file records actual results only. An empty or incomplete record must not be
@@ -30,7 +30,7 @@ Completed on 2026-12-13:
 | Host application | Not recorded |
 | Date | Not recorded |
 | Evaluator | Not recorded |
-| Skill commit | Not recorded |
+| Skill commit | `c1af517` |
 | Core or Plus | Static structure only |
 | Notes | No behavioral validation has been run |
 
