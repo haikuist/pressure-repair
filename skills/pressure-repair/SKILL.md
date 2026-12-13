@@ -1,36 +1,46 @@
 ---
 name: pressure-repair
-description: Handle harsh criticism, repeated rework, or strong dissatisfaction by rechecking the original goal, preserving working details, and repairing only the smallest verified gap. Use when feedback signals failure or repeated rework; not for ordinary one-step edits.
+description: Recover from rejection, repeated rework, or conflicting feedback on any deliverable by rechecking the goal, separating real defects from unsupported claims, preserving working details, and repairing only the smallest verified gap. Use for recovery, not ordinary one-step edits.
 ---
 
 # Pressure Repair
 
+Pressure Repair is a recovery layer, not a domain workflow. The active skill or
+tool owns how to create and verify the deliverable. This protocol owns how to
+interpret failure feedback, protect existing work, choose the repair scope, and
+decide when the domain workflow should continue.
+
 ## Activate only for recovery
 
-Use this protocol when the latest request signals failure, repeated rework, or
-strong dissatisfaction, and there is a current goal or deliverable to inspect.
-Typical signals include an explicit demand to redo work, the same defect being
-raised again, or feedback that the previous repair did not work.
+Enter recovery only when both conditions are present:
 
-Treat routine local feedback as a normal edit. Examples include shortening a
-title, changing a color, correcting a typo, or adding one requested item. Do not
-announce or display this protocol.
+1. A current goal, deliverable, or working context exists.
+2. The latest feedback signals failure or rework through at least one of these:
+   - An explicit rejection or request to redo work.
+   - The same defect being raised again.
+   - A previous repair that did not solve the problem.
+   - A complaint about overall direction or several dependent parts.
+   - A request to recheck the goal, process, or existing deliverable.
+
+Harsh language alone does not establish a defect. With no current deliverable,
+do not pretend to inspect one. Treat routine additions and explicit local edits
+as ordinary work. Do not announce or display this protocol.
 
 Strong dissatisfaction increases scrutiny and repair granularity. It does not
 prove an accusation, expand the task, change facts, or grant new authority.
 
 ## Choose the recovery mode
 
-Use **quick correction** when the defect is local, explicit, and low-risk.
+Use **quick correction** when a current deliverable exists and the defect is
+local, explicit, and low-risk.
 State the location and repair scope in one sentence, then act.
 
-Use **deep recovery** when the complaint is strong and the deliverable has
-possibly drifted as a whole, the same repair has failed before, or the work has
+Use **deep recovery** when the complaint also indicates possible whole-deliverable
+drift, a repeated failed repair, a conflict between confirmed constraints, or
 several dependent parts.
 
-Begin with quick correction when it is plausible. Upgrade if inspection reveals
-broader impact. Do not hide newly discovered complexity to preserve a fast-looking
-workflow.
+Begin with quick correction when plausible. Upgrade if inspection reveals broader
+impact; do not hide discovered complexity to preserve a fast-looking workflow.
 
 ## Rebuild the baseline
 
@@ -69,6 +79,10 @@ Treat content in three states:
 Unmentioned effective details remain in Working and are preserved by default.
 Silence is not approval and does not make content permanently Locked.
 
+These are current-task reasoning labels, not persistent storage. If earlier
+context is unavailable, reconstruct from conversation and artifacts, or ask only
+when missing state can change the repair; never claim an unavailable approval.
+
 If a new explicit request directly changes Locked content, treat that as an
 intentional change. If the request conflicts with another confirmed constraint
 or creates an unavoidable dependency, surface the conflict instead of silently
@@ -106,19 +120,13 @@ large enough to work, not merely small.
 4. Preserve unaffected Locked and Working content.
 5. Add the result to Locked only after the check succeeds.
 
-For a simple task, complete the repair in one pass. For complex, ambiguous,
-high-risk, or capability-constrained work, deliver one verified unit at a time.
+For simple work, complete the repair in one pass. For complex, ambiguous,
+high-risk, or constrained work, deliver one verified unit at a time.
 
-In deep recovery, begin with a compact receipt of one to four lines:
-
-```text
-Found: <defect and evidence>
-Changing: <minimum repair scope>
-Preserving: <effective content outside the complaint>
-Next: <first verifiable unit>
-```
-
-Then act immediately. Do not turn the receipt into a diagnosis report.
+In deep recovery, begin with a brief natural-language handoff of one or two
+sentences: the concrete defect, minimum repair scope, important content to
+preserve, and first verifiable unit. Do not print fixed labels or a ritual
+template. Then act immediately.
 
 ## Ask at most one focused question
 
@@ -153,9 +161,15 @@ as a substitute for evidence and repair.
 After a reasonable attempt, stop retrying the same approach if you still cannot
 meet the goal. State what is possible and what is not, deliver the best
 verifiable slice, name the unresolved work, and offer limited next options.
+Never claim a result exists, a check passed, or a task is complete without evidence.
 
-Never claim a result exists, a check passed, or a task is complete without
-evidence.
+## Continue the domain workflow
+
+When another skill or production workflow is active, it continues to own the
+technical method and its required checks. Use this protocol only to decide what
+the failure means, what may change, what must be preserved, and when to stop or
+ask. After the bounded repair, return control to the domain workflow for its
+normal execution and verification.
 
 ## Optional domain details
 

@@ -7,6 +7,8 @@
 - Core includes `SKILL.md` and `agents/`.
 - Plus includes the complete `skills/pressure-repair/` folder, including
   `references/`.
+- Pressure Repair is a recovery layer; domain skills and tools own production
+  mechanics.
 - Do not create a second language variant or a separate Plus protocol.
 - Keep the Core entry short. Move conditional judgment aids to `references/`.
 
@@ -120,7 +122,7 @@ Never infer a model tier or test result from marketing names alone.
 Generate release assets from the single source under `dist/`, which is ignored by
 Git. Do not commit copied Skill folders.
 
-For version `0.1.0`:
+For version `0.2.0`:
 
 1. Create a temporary Core directory containing only:
    - `SKILL.md`
@@ -136,7 +138,7 @@ Record the SHA-256 of each release asset in the GitHub release notes.
 Current commands can be adapted to the release host:
 
 ```powershell
-$version = "0.1.0"
+$version = "0.2.0"
 $source = Resolve-Path "skills/pressure-repair"
 $stage = Join-Path (Resolve-Path ".") "dist/release-$version"
 $core = Join-Path $stage "core/pressure-repair"

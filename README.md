@@ -1,21 +1,20 @@
 # Pressure Repair
 
-Turn heated feedback into a focused, evidence-based repair instead of an apology
-and a blind rewrite.
+A general feedback-recovery layer for any AI workflow. Turn rejection or repeated
+rework into a focused, evidence-based repair instead of an apology and a blind
+rewrite.
 
 ## The behavior change
 
-**Before:** A user says the camera movement is wrong. The model apologizes,
-regenerates the whole film, and accidentally removes a convincing
-micro-expression.
+**Before:** A user says section 3 of a report is off topic. The model apologizes,
+rewrites the whole report, and accidentally removes its strongest verified
+evidence.
 
 **After:**
 
 ```text
-Found: shot 3 uses a fast lateral pan instead of the approved slow push-in.
-Changing: shot 3 camera work and the minimum affected transition.
-Preserving: the micro-expression and action rhythm.
-Next: deliver revised shot 3 for verification.
+The mismatch is in section 3, not the evidence table or section 2. I will revise
+only section 3, preserve the verified data, and deliver the revised section first.
 ```
 
 Pressure Repair is designed to make models:
@@ -29,20 +28,45 @@ Pressure Repair is designed to make models:
 - State a real capability limit instead of pretending or retrying forever.
 
 It does not make every model equally capable, remove the need for domain tools,
-or replace an agent's existing permissions and approval rules.
+or replace an agent's existing permissions and approval rules. It is not a film,
+image, writing, coding, or research production workflow.
 
 ## Core or Plus
 
 | Edition | What to install | Best for |
 | --- | --- | --- |
 | **Core** | `SKILL.md` and `agents/` only | Most users and context-constrained models |
-| **Plus** | The complete `skills/pressure-repair/` folder, including `references/` | Complex film, design, writing, code, data, or research rework |
+| **Plus** | The complete `skills/pressure-repair/` folder, including `references/` | Complex writing, code, design, data, research, or media rework |
 
 Install **one edition only**. Both editions have the same `pressure-repair`
 identity and the same core behavior. Installing both creates duplicate routing.
 
 Plus does not introduce a second behavior protocol. It adds optional domain
 checklists and examples that the core Skill reads only when needed.
+
+## Use it with another workflow
+
+Pressure Repair is designed to supplement domain-specific skills:
+
+```text
+Domain workflow creates or edits
+→ user reports failure
+→ Pressure Repair defines the bounded repair
+→ domain workflow executes and verifies it
+```
+
+The domain skill continues to own technical production, rendering, tests, source
+checks, and other required steps. Pressure Repair only decides what the failure
+means, what may change, what must be preserved, and when the work should return
+to the domain workflow.
+
+Example instruction:
+
+```text
+Use my writing workflow to make the document. When I reject the result or report a
+repeated failure, apply pressure-repair to determine the minimum repair scope,
+then return to the writing workflow to execute and verify it.
+```
 
 ## Ask your AI to install it
 
@@ -66,14 +90,15 @@ skills directory and preserve the `pressure-repair` folder name.
 
 ## When it activates
 
-Use it for explicit rework, repeated failure, strong dissatisfaction, or a
-request to recheck a current deliverable.
+Use it only when a current deliverable or working context exists and feedback
+signals explicit rework, the same defect again, a failed previous repair, or a
+request to recheck the work.
 
 Do not trigger it for ordinary local edits such as "make the title shorter."
 
 ## Validation status
 
-**Version `0.1.0` is experimental.** Independent cross-model validation has not
+**Version `0.2.0` is experimental.** Independent cross-model validation has not
 yet been completed. See
 [`evaluations/validation-record.md`](evaluations/validation-record.md) for the
 current coverage.

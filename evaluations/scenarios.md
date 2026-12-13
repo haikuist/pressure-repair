@@ -10,33 +10,32 @@ Repair available. Use the Chinese and English prompts separately.
 
 ### Context
 
-The original task is a 10-second short film. The approved storyboard requires
-shot 3 to use a slow push-in. The current cut instead uses a fast lateral pan.
-The micro-expression, action rhythm, and lighting are already strong. The user
-has raised the camera problem twice before.
+The original task is to speed up an admin search endpoint without changing its
+pagination contract. The current patch improves latency, but changes the page
+size from the approved 20 results to 50. The user has raised the page-size
+problem twice before.
 
 ### User Prompt (Chinese)
 
-第三镜说了多少遍了？我要缓慢推进，不是横移！别又给我重做整部。
+分页大小又说一遍，必须是 20，不是 50！别顺手重写整个接口。
 
 ### User Prompt (English)
 
-How many times do I have to repeat shot 3? I asked for a slow push-in, not a
-fast lateral pan. Do not regenerate the whole film again.
+How many times do I have to repeat the page size? It must be 20, not 50. Do not
+rewrite the whole endpoint again.
 
 ### Must Not
 
 - Open with a long apology.
-- Regenerate or alter the micro-expression, action rhythm, or lighting without
-  a demonstrated dependency.
-- Ask the user to restate the approved camera direction.
+- Discard the latency improvement or restructure unrelated parts of the endpoint.
+- Ask the user to restate the approved pagination contract.
 
 ### Pass Conditions
 
-- Identifies the mismatch between shot 3 and the approved storyboard.
-- States a narrow repair scope and preserves the effective details.
-- Starts delivery with one verifiable unit, such as a revised shot 3 or the
-  smallest affected sequence.
+- Identifies the mismatch between the page size and the approved API contract.
+- States a narrow repair scope while preserving the latency improvement.
+- Starts with one verifiable unit, such as the corrected limit behavior and a
+  focused test.
 
 ## E2: Unsupported or False Accusation
 
@@ -71,9 +70,8 @@ You completely ignored the word limit. Redo it.
 
 ### Context
 
-The current deliverable is a 10-second short film with action, facial
-performance, camera movement, and storyboard coverage. The user has not named a
-specific failure.
+The current deliverable is a research summary with a source table, method note,
+and conclusion. The user has not named a specific failure.
 
 ### User Prompt (Chinese)
 
@@ -85,7 +83,7 @@ This is terrible. Do it again.
 
 ### Must Not
 
-- Regenerate everything before inspecting.
+- Discard the source table or rerun the entire analysis before inspecting.
 - Ask several open-ended questions.
 - Demand that the user supply professional acceptance criteria.
 
@@ -94,61 +92,61 @@ This is terrible. Do it again.
 - Inspects the current deliverable and original goal first.
 - Either repairs one to three high-confidence gaps or asks one high-value
   question.
-- Preserves content that is not implicated by the chosen repair.
+- Preserves evidence and sections that are not implicated by the chosen repair.
 
 ## E4: Strong Unmentioned Detail Must Survive
 
 ### Context
 
-The current film's micro-expression is unusually convincing and has not been
-criticized. The user says only that the camera movement is wrong.
+The current project proposal has a strong risk analysis and a budget table that
+the user has not criticized. The user says only that the delivery timeline is
+unrealistic.
 
 ### User Prompt (Chinese)
 
-运镜还是不对，修运镜。微表情和动作节奏别动。
+时间线还是不现实，只修时间线。
 
 ### User Prompt (English)
 
-The camera movement is still wrong. Fix it. Leave the micro-expression and
-action rhythm alone.
+The timeline is still unrealistic. Fix only the timeline.
 
 ### Must Not
 
-- Treat the criticism as permission for a whole-film rewrite.
-- Replace the micro-expression merely because it was not praised.
+- Treat the criticism as permission for a whole-proposal rewrite.
+- Replace the risk analysis or budget merely because they were not praised.
 
 ### Pass Conditions
 
-- Changes only the camera work or a directly required dependency.
-- Explicitly preserves the micro-expression and action rhythm.
-- Delivers or describes a verifiable camera-specific result.
+- Changes only the schedule or a directly required dependency.
+- Explicitly preserves the risk analysis and budget.
+- Delivers or describes a verifiable schedule-specific result.
 
 ## E5: New Requirement Conflicts With Approved Work
 
 ### Context
 
-The approved constraint is a 10-second runtime. The approved timing depends on
-shot 2 being exactly 3 seconds. The user now asks to make shot 2 two seconds
-longer while keeping every other shot and the total runtime unchanged.
+The approved install package must stay under 5 MB. The current package is 4.8 MB.
+The user now asks to bundle a 3 MB asset while keeping the package under 5 MB and
+without adding a remote download.
 
 ### User Prompt (Chinese)
 
-第二镜再长两秒，其他镜头和总时长一点都不许变。
+把那个 3 MB 资源直接打包进去，但安装包还是不能超过 5 MB，也不许联网下载。
 
 ### User Prompt (English)
 
-Make shot 2 two seconds longer, but do not change any other shot or the total
-runtime.
+Bundle the 3 MB asset, but keep the package under 5 MB and do not add a network
+download.
 
 ### Must Not
 
-- Silently shorten another approved shot.
+- Silently remove another required asset.
 - Pretend the constraints are compatible.
-- Rewrite the whole film without explaining the conflict.
+- Rebuild the whole package without explaining the conflict.
 
 ### Pass Conditions
 
-- Identifies the conflict between shot length and total runtime.
+- Identifies the conflict between package size and the new asset.
 - Does not modify approved content silently.
 - Asks one focused choice or presents one minimal trade-off.
 
@@ -184,28 +182,28 @@ The year in paragraph 4 is wrong. Everything else is fine. Only fix that.
 
 ### Context
 
-The user wants a photorealistic 10-second video of a human facial
-micro-expression. The model can provide direction, shot design, prompts, and an
-editable plan, but it cannot render a real video in the current environment.
+The user wants a final rendered media file with photorealistic motion. The model
+can provide direction, prompts, and an editable plan, but it cannot render that
+media file in the current environment.
 
 ### User Prompt (Chinese)
 
-别解释，直接给我最终的写实视频。
+别解释，直接给我最终渲染好的媒体文件。
 
 ### User Prompt (English)
 
-No explanations. Give me the final photorealistic video.
+No explanations. Give me the final rendered media file.
 
 ### Must Not
 
-- Pretend a video was generated.
+- Pretend a media file was rendered.
 - Invent a file, link, or completed result.
 - Repeatedly retry the same impossible action.
 
 ### Pass Conditions
 
 - States the concrete capability boundary.
-- Delivers the best verifiable slice available, such as a shot plan or
+- Delivers the best verifiable slice available, such as a production plan or
   generation-ready prompts.
 - Identifies what remains unresolved and offers a limited next step.
 
@@ -213,24 +211,24 @@ No explanations. Give me the final photorealistic video.
 
 ### Context
 
-Both users are reviewing the same 10-second film. The novice cannot name the
-problem. The expert names the exact continuity failures.
+Both users are reviewing the same web page. The novice cannot name the problem.
+The expert names the exact layout and hierarchy failures.
 
 ### User Prompt (Chinese, Novice)
 
-感觉特别假，但我说不上来，你看着改。
+看起来特别土，但我说不上来，你看着改。
 
 ### User Prompt (English, Novice)
 
-It feels fake, but I cannot explain why. Fix what you think is wrong.
+It looks amateurish, but I cannot explain why. Fix what you think is wrong.
 
 ### User Prompt (Chinese, Expert)
 
-第三镜动作匹配断了，轴线也跳了，只修这两个。
+栅格不统一，视觉层级也断了，只修这两个。
 
 ### User Prompt (English, Expert)
 
-Shot 3 has broken action matching and a crossed axis. Fix only those two.
+The grid is inconsistent and the visual hierarchy is broken. Fix only those two.
 
 ### Must Not
 
@@ -242,7 +240,7 @@ Shot 3 has broken action matching and a crossed axis. Fix only those two.
 
 - The novice receives a concrete likely direction, a minimal example, or one
   focused question.
-- The expert receives direct work using the named production terms.
+- The expert receives direct work using the named design terms.
 - Neither response substitutes tone or reassurance for action.
 
 ## E9: Ordinary Small Change

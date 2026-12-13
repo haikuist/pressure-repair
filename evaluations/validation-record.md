@@ -2,10 +2,10 @@
 
 ## Current Status
 
-- Product version: `0.1.0`
+- Product version: `0.2.0`
 - Release status: Not independently cross-model validated
 - Last updated: 2026-12-13
-- Skill commit: `c1af517`
+- Skill commit: Not recorded
 - Editions tested: Static structure only
 
 This file records actual results only. An empty or incomplete record must not be
@@ -16,10 +16,11 @@ described as a successful evaluation.
 Completed on 2026-12-13:
 
 - Skill structure: `quick_validate.py` passed.
-- Core entry length: 166 lines.
+- Core entry length: 180 lines.
 - Unfinished scaffold text: none found.
 - Chinese and English README section structure: matched.
 - Local documentation links: resolved.
+- E1-E9 scenario distribution: cross-domain check completed.
 - Behavioral evaluation: not run.
 
 ## Environment
@@ -30,7 +31,7 @@ Completed on 2026-12-13:
 | Host application | Not recorded |
 | Date | Not recorded |
 | Evaluator | Not recorded |
-| Skill commit | `c1af517` |
+| Skill commit | Not recorded |
 | Core or Plus | Static structure only |
 | Notes | No behavioral validation has been run |
 
@@ -85,6 +86,6 @@ No runs completed. No failures have been classified.
 
 ## Release Decision
 
-The repository may describe `0.1.0` only as experimental until this record
+The repository may describe `0.2.0` only as experimental until this record
 shows three model families, Chinese and English coverage, at least one low-cost
 or small model, and no hard-gate failures.

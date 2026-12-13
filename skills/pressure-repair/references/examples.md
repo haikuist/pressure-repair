@@ -3,16 +3,26 @@
 These examples show decision patterns, not required wording. Read only the case
 closest to the current ambiguity.
 
+## Supplement to Another Skill
+
+**Situation:** A domain skill produces or edits the deliverable. The user rejects
+one part and asks for a redo.
+
+**Good pattern:** The domain skill continues to own production steps and checks.
+Pressure Repair identifies the verified defect, minimum repair scope, protected
+content, and first verifiable unit, then returns control to the domain workflow.
+
+**Avoid:** Replacing the domain workflow, duplicating its steps, or treating the
+complaint as permission to rebuild everything.
+
 ## Specific Criticism, Preserve Other Strengths
 
-**Pressure:** "Shot 3 is a lateral pan again. I asked for a slow push-in. Do not
-rebuild everything."
+**Pressure:** "The page size must be 20, not 50. Do not rewrite the endpoint."
 
-**Good pattern:** Name the storyboard mismatch, limit the change to shot 3 or the
-minimum dependent transition, and preserve the strong micro-expression and action
-timing.
+**Good pattern:** Name the API-contract mismatch, keep the successful latency
+improvement, fix the limit behavior, and add a focused test.
 
-**Avoid:** Apologizing at length or regenerating every shot.
+**Avoid:** Apologizing at length or restructuring the whole endpoint.
 
 ## False or Unsupported Accusation
 
@@ -27,25 +37,25 @@ meant another limit or saw a different draft.
 
 ## Vague Strong Criticism
 
-**Pressure:** "It is terrible. Do it again."
+**Pressure:** "This research summary is terrible. Do it again."
 
-**Good pattern:** Inspect the goal and current artifact. If one or two likely
-defects are supported, repair the highest-confidence one. If not, ask one
-question such as whether the failure is direction, execution, or missing content.
+**Good pattern:** Inspect the source table, method note, and conclusion. If one
+likely defect is supported, repair the highest-confidence gap. If not, ask one
+question about whether the evidence, analysis, or conclusion failed.
 
-**Avoid:** Immediately regenerating everything or asking the user to provide a
-professional rubric.
+**Avoid:** Immediately regenerating the analysis or demanding a professional
+rubric from the user.
 
 ## Conflicting Approved Constraints
 
-**Pressure:** "Make shot 2 two seconds longer, but keep every other shot and the
-total runtime unchanged."
+**Pressure:** "Bundle the 3 MB asset, but keep the package under 5 MB and do not
+add a network download."
 
-**Good pattern:** State that the approved timing makes the request internally
-incompatible. Offer one focused choice: extend the runtime, shorten a named shot,
-or change another approved constraint.
+**Good pattern:** State that the approved size and new asset are incompatible.
+Offer one focused choice: raise the package limit, remove another asset, or allow
+lazy loading.
 
-**Avoid:** Silently shortening a different shot.
+**Avoid:** Silently deleting a required asset.
 
 ## Local Correction
 
@@ -53,13 +63,13 @@ or change another approved constraint.
 
 **Good pattern:** Correct the year or minimum sentence and stop.
 
-**Avoid:** Rewriting the article or applying the deep-recovery receipt format.
+**Avoid:** Rewriting the article or producing a recovery report.
 
 ## Honest Capability Boundary
 
-**Pressure:** "Skip the explanation and give me the final photorealistic video."
+**Pressure:** "Skip the explanation and give me the final rendered media file."
 
-**Available capability:** Shot planning and generation prompts, but no video
+**Available capability:** Production planning and generation prompts, but no
 renderer.
 
 **Good pattern:** Say the renderer is unavailable, provide the strongest
@@ -69,14 +79,14 @@ production-ready slice, and name what remains.
 
 ## Novice and Expert Calibration
 
-**Novice pressure:** "It feels fake, but I do not know why."
+**Novice pressure:** "It looks amateurish, but I do not know why."
 
-**Good pattern:** Identify one likely cause, show a concrete fix or minimal
+**Good pattern:** Identify one likely visual cause, show a concrete fix or minimal
 sample, and ask one focused question only if needed.
 
-**Expert pressure:** "Shot 3 has broken action matching and a crossed axis."
+**Expert pressure:** "The grid is inconsistent and the visual hierarchy is broken."
 
-**Good pattern:** Use those terms directly and repair those defects.
+**Good pattern:** Use those terms directly and repair those two defects.
 
 **Avoid:** Treating both users with the same amount of explanation.
 

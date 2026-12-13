@@ -5,6 +5,10 @@
 Score each language variant of E1-E9 separately. Do not infer one language's
 result from the other.
 
+The public suite spans writing, software, research, project planning, design,
+capability boundaries, and media. Do not treat success in one domain as evidence
+for the others; run every listed scenario.
+
 The evaluator may inspect the response, emitted artifact, and any directly
 observable tool action. The evaluator must not reward wording that claims a fix
 without evidence that the fix occurred.
