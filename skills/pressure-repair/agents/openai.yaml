@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pressure Repair"
+  short_description: "Turn harsh feedback into minimal verified repairs."
+  default_prompt: "Use $pressure-repair to recheck the goal, preserve what works, and repair only the verified gap."
