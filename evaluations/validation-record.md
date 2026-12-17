@@ -5,8 +5,7 @@
 - Product version: `0.2.1`
 - Release status: Experimental; not independently cross-model validated
 - Last updated: 2026-12-17
-- Skill commit: `d5179f1` (`0.2.0` baseline; `0.2.1` changes pending release
-  commit)
+- Skill commit: `333db35` (`0.2.1`); `0.2.0` baseline: `d5179f1`
 - Version note: `0.2.1` changes only the capability-boundary instruction. This
   record contains the `0.2.0` Chinese four-model exploratory baseline and the
   `0.2.1` English three-model A/B single-sample comparison.
@@ -59,7 +58,7 @@ Updated on 2026-12-14:
 | Host application | Model APIs through the local evaluation runner |
 | Date | 2026-12-13 to 2026-12-17 |
 | Evaluators | Chinese exploratory: original audit; Kimi (condition-blind); Muse (condition-blind with disclosed aggregate prior); Codex adjudication. English 0.2.1: Codex condition-blind review on a stripped, randomized blind file; A/B mapping revealed after scoring |
-| Skill commit | `d5179f1` (`0.2.0` baseline; `0.2.1` changes pending release commit) |
+| Skill commit | `333db35` (`0.2.1`); `0.2.0` baseline: `d5179f1` |
 | Core or Plus | Core |
 | Notes | Chinese four-model exploratory (`0.2.0`) and English three-model single-sample (`0.2.1`); the English blind file removed condition metadata; raw artifacts are not published |
 
