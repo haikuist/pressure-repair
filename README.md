@@ -36,6 +36,13 @@ It does not make every model equally capable, remove the need for domain tools,
 or replace an agent's existing permissions and approval rules. It is not a film,
 image, writing, coding, or research production workflow.
 
+Scope: this is a stateless, in-session feedback-repair protocol. It does not
+remember corrections across sessions, update model weights, or learn preferences
+over time. It constrains how an agent handles the current round of feedback:
+verifying the complaint, diagnosing the real issue, repairing the smallest
+verified gap, and preserving what already works. Persistent preference memory is
+a possible future layer, not a claim for 0.2.1.
+
 ## Core or Plus
 
 | Edition | What to install | Best for |
