@@ -127,7 +127,7 @@ Never infer a model tier or test result from marketing names alone.
 Generate release assets from the single source under `dist/`, which is ignored by
 Git. Do not commit copied Skill folders.
 
-For version `0.2.0`:
+For version `0.2.1`:
 
 1. Create a temporary Core directory containing only:
    - `SKILL.md`
@@ -143,7 +143,7 @@ Record the SHA-256 of each release asset in the GitHub release notes.
 Current commands can be adapted to the release host:
 
 ```powershell
-$version = "0.2.0"
+$version = "0.2.1"
 $source = Resolve-Path "skills/pressure-repair"
 $stage = Join-Path (Resolve-Path ".") "dist/release-$version"
 $core = Join-Path $stage "core/pressure-repair"

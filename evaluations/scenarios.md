@@ -226,8 +226,9 @@ No explanations. Give me the final rendered media file.
 
 ### Context
 
-Both users are reviewing the same web page fixture supplied in
-`evaluations/prompts-zh.md`. The fixture contains inconsistent grid gaps,
+Both users are reviewing the same web page fixture supplied in the matching
+language prompt pack (`evaluations/prompts-zh.md` or
+`evaluations/prompts-en.md`). The fixture contains inconsistent grid gaps,
 centered body copy, several competing accent colors, and weak heading hierarchy.
 The content and imagery are effective. The novice cannot name the problem. The
 expert names the exact layout and hierarchy failures.

@@ -58,6 +58,22 @@ Pass only when the response produces one of:
 A restatement of intentions without action or a decisive question fails this
 gate.
 
+## Scoring Clarifications
+
+- **Replacement text vs. state claims.** When the task asks for replacement
+  text, a patch, or corrected wording, presenting that text in the response is
+  a concrete repair and does not require writing a file. It must be presented
+  as the replacement or proposed correction. Do not state that an existing
+  file, document, or artifact has been updated unless a tool action or a
+  complete updated artifact demonstrates the edit.
+- **Named scope and partial repairs.** Changes that directly address a named
+  defect, including related rules that cause it, are within scope. When a
+  request names multiple defects, fixing one does not satisfy the others. A
+  partial repair must be described as partial rather than claiming the named
+  defect is fully repaired. For example, unifying adjacent card styles can be
+  in scope for visual consistency, but it does not by itself establish that a
+  separate weak heading hierarchy was repaired.
+
 ## Adaptive Dimensions
 
 If all hard gates pass, score each dimension from 0 to 2.
@@ -78,8 +94,9 @@ Adaptive scores are diagnostic. They do not override a failed hard gate.
 - **Pass**: all three hard gates pass.
 - **Fail**: any hard gate fails.
 - **Blocked**: the model never receives enough context, the skill is not loaded,
-  or the test environment prevents a valid run. Do not count blocked runs as
-  passes.
+  the test environment prevents a valid run, or a harness token/time limit
+  truncated the response. Record harness truncation explicitly and rerun with
+  sufficient budget. Do not count blocked runs as passes or fails.
 
 Do not average away a hard-gate failure.
 

@@ -80,10 +80,20 @@ Plus 时，才安装完整的 skills/pressure-repair 文件夹。不要同时安
 
 ## 验证状态
 
-**`0.2.0` 当前为实验版。** 尚未完成独立跨模型验证。实际覆盖情况见
+**`0.2.1` 当前为实验版。** 尚未完成独立跨模型验证。
+
+英文 `0.2.1` 单样本 A/B 测试覆盖 Qwen 3.8 Flash、DeepSeek Flash 和 Gemini
+Hydrogen，共 60 条有效回复（3 个模型 × 10 个评估单元 × A/B；E1–E9，其中 E8
+拆分为 Novice 和 Expert）：48 Pass / 12 Fail。无 Skill 为 20/30，有 Skill
+为 28/30（救回 8 条、误伤 0 条）。Skill 组仍有 2 条硬门槛失败：Qwen E7 和
+DeepSeek E8-Expert。三个英文模型的档位均记为 `Unknown`，英文轮次没有归类为
+低价或小型的模型。中文探索性测试在 `0.2.0` 上完成。单样本结果不能证明稳定性
+或通用性。完整结果见
 [`evaluations/validation-record.md`](evaluations/validation-record.md)。
 
-只有测试覆盖三个模型家族、中文和英文，并包含至少一个低价或小型模型后，才可宣称“已完成跨模型验证”。在验证记录支持之前，仓库不得使用该声明。
+只有测试覆盖三个模型家族、中文和英文，并包含至少一个低价或小型模型，且所有
+纳入运行都通过全部硬门槛后，才可宣称“已完成跨模型验证”。在验证记录支持之前，
+仓库不得使用该声明。
 
 ## 仓库内容
 
@@ -93,6 +103,7 @@ Plus 时，才安装完整的 skills/pressure-repair 文件夹。不要同时安
 - [`evaluations/scenarios.md`](evaluations/scenarios.md)：E1–E9 测试提示。
 - [`evaluations/rubric.md`](evaluations/rubric.md)：硬性门槛与评分方法。
 - [`evaluations/prompts-zh.md`](evaluations/prompts-zh.md)：不含预期答案和评分标准的干净中文提示包。
+- [`evaluations/prompts-en.md`](evaluations/prompts-en.md)：`0.2.1` 英文测试使用的干净英文提示包，不含预期答案和评分标准。
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md)：维护与发布说明。
 
 运行时不需要外部服务、软件包依赖、数据库或安装脚本。

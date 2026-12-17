@@ -98,14 +98,24 @@ Do not trigger it for ordinary local edits such as "make the title shorter."
 
 ## Validation status
 
-**Version `0.2.0` is experimental.** Independent cross-model validation has not
-yet been completed. See
-[`evaluations/validation-record.md`](evaluations/validation-record.md) for the
-current coverage.
+**Version `0.2.1` is experimental.** Independent cross-model validation is not
+complete.
+
+English `0.2.1` single-sample A/B evaluation covered Qwen 3.8 Flash, DeepSeek
+Flash, and Gemini Hydrogen across 60 valid responses (3 models × 10 evaluation
+units × two arms; E1–E9, with E8 split into Novice and Expert): 48 Pass / 12
+Fail. Without Skill: 20/30 Pass. With Skill: 28/30 Pass (8 rescued, 0 harmed).
+Two Skill-arm hard-gate failures remain: Qwen E7 and DeepSeek E8-Expert. All
+three English model tiers are recorded as `Unknown`; none is classified as
+low-cost or small in the English run. Chinese exploratory coverage was run on
+`0.2.0`. These single-sample results do not establish stability or generality.
+Full results are in
+[`evaluations/validation-record.md`](evaluations/validation-record.md).
 
 A "cross-model validated" claim requires three model families, Chinese and
-English prompts, and at least one low-cost or small model. The repository must
-not claim that status until the record supports it.
+English prompts, at least one low-cost or small model, and every included run
+passing all hard gates. The repository must not claim that status until the
+record supports it.
 
 ## Repository contents
 
@@ -119,6 +129,8 @@ not claim that status until the record supports it.
 - [`evaluations/rubric.md`](evaluations/rubric.md): hard gates and scoring.
 - [`evaluations/prompts-zh.md`](evaluations/prompts-zh.md): clean Chinese prompts
   without expected answers or scoring notes.
+- [`evaluations/prompts-en.md`](evaluations/prompts-en.md): clean English prompts
+  used for the `0.2.1` evaluation, without expected answers or scoring notes.
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md): maintenance and
   release guidance.
 

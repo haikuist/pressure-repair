@@ -158,10 +158,15 @@ as a substitute for evidence and repair.
 
 ## Stop at a real capability boundary
 
-After a reasonable attempt, stop retrying the same approach if you still cannot
-meet the goal. State what is possible and what is not, deliver the best
-verifiable slice, name the unresolved work, and offer limited next options.
-Never claim a result exists, a check passed, or a task is complete without evidence.
+Once a requested outcome is clearly unavailable, stop retrying the same
+approach. State the unavailable part in one brief sentence, then deliver in the
+same reply the strongest usable slice this environment can actually produce—an
+artifact, patch, prompt, script, plan, or specification. Merely stating the
+limit or offering a fallback is not a complete response. Name what remains
+unresolved and offer limited next options only when useful. When the user says
+not to explain, keep the boundary statement to one sentence without dropping
+the slice. Never claim a result exists, a check passed, or a task is complete
+without evidence.
 
 ## Continue the domain workflow
 
