@@ -1,8 +1,13 @@
 # Pressure Repair
 
-A general feedback-recovery layer for any AI workflow. Turn rejection or repeated
-rework into a focused, evidence-based repair instead of an apology and a blind
-rewrite.
+**An agent feedback-repair layer for any AI workflow.**
+
+Turn user dissatisfaction into one evidence-based, minimal-scope repair —
+instead of digging in, or throwing away the parts that already work.
+
+When an agent is rejected, it should not rewrite everything, and it should not
+keep defending the same output. It should find the real problem first, fix only
+what needs fixing, and keep what was already right.
 
 ## The behavior change
 
