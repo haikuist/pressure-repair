@@ -1,5 +1,7 @@
 # Pressure Repair
 
+[中文](README.zh-CN.md) · [English](README.md)
+
 **An agent feedback-repair layer for any AI workflow.**
 
 Turn user dissatisfaction into one evidence-based, minimal-scope repair —

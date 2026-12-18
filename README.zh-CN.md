@@ -1,5 +1,7 @@
 # Pressure Repair / 压力修复
 
+[English](README.md) · [中文](README.zh-CN.md)
+
 **适用于任何 AI 工作流的 Agent 反馈修复控制层。**
 
 让 Agent 把用户的不满转化为一次有依据、最小范围的修复，而不是继续嘴硬，
