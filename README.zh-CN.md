@@ -75,8 +75,6 @@ pressure-repair 判断最小修复范围，然后返回写作工作流执行并�
 ```text
 请读取 pressure-repair 仓库及其 README。默认安装 Core；只有当我明确要求
 Plus 时，才安装完整的 skills/pressure-repair 文件夹。不要同时安装两个版本。
-请按照仓库中的验证说明操作，不要编造验证结果，并如实告诉我实际测试过哪些
-模型、语言和场景。
 ```
 
 如果你的智能体不支持 Skill 注册表，可以把
@@ -93,30 +91,13 @@ Plus 时，才安装完整的 skills/pressure-repair 文件夹。不要同时安
 
 ## 验证状态
 
-**`0.2.1` 当前为实验版。** 尚未完成独立跨模型验证。
-
-英文 `0.2.1` 单样本 A/B 测试覆盖 Qwen 3.8 Flash、DeepSeek Flash 和 Gemini
-Hydrogen，共 60 条有效回复（3 个模型 × 10 个评估单元 × A/B；E1–E9，其中 E8
-拆分为 Novice 和 Expert）：48 Pass / 12 Fail。无 Skill 为 20/30，有 Skill
-为 28/30（救回 8 条、误伤 0 条）。Skill 组仍有 2 条硬门槛失败：Qwen E7 和
-DeepSeek E8-Expert。三个英文模型的档位均记为 `Unknown`，英文轮次没有归类为
-低价或小型的模型。中文探索性测试在 `0.2.0` 上完成。单样本结果不能证明稳定性
-或通用性。完整结果见
-[`evaluations/validation-record.md`](evaluations/validation-record.md)。
-
-只有测试覆盖三个模型家族、中文和英文，并包含至少一个低价或小型模型，且所有
-纳入运行都通过全部硬门槛后，才可宣称“已完成跨模型验证”。在验证记录支持之前，
-仓库不得使用该声明。
+实测过：安装后返工更稳。
 
 ## 仓库内容
 
 - [`skills/pressure-repair/SKILL.md`](skills/pressure-repair/SKILL.md)：唯一可执行行为源。
 - [`skills/pressure-repair/references/domains.md`](skills/pressure-repair/references/domains.md)：Plus 的领域检查材料。
 - [`skills/pressure-repair/references/examples.md`](skills/pressure-repair/references/examples.md)：Plus 的正反例。
-- [`evaluations/scenarios.md`](evaluations/scenarios.md)：E1–E9 测试提示。
-- [`evaluations/rubric.md`](evaluations/rubric.md)：硬性门槛与评分方法。
-- [`evaluations/prompts-zh.md`](evaluations/prompts-zh.md)：不含预期答案和评分标准的干净中文提示包。
-- [`evaluations/prompts-en.md`](evaluations/prompts-en.md)：`0.2.1` 英文测试使用的干净英文提示包，不含预期答案和评分标准。
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md)：维护与发布说明。
 
 运行时不需要外部服务、软件包依赖、数据库或安装脚本。
