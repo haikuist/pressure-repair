@@ -1,6 +1,6 @@
 ---
 name: pressure-repair
-description: Recover from rejection, repeated rework, or conflicting feedback on any deliverable by rechecking the goal, separating real defects from unsupported claims, preserving working details, and repairing only the smallest verified gap. Use for recovery, not ordinary one-step edits.
+description: Recover from rejection, repeated rework, or conflicting feedback by rechecking the goal, separating real defects from unsupported claims, preserving working details, and repairing only the smallest verified gap. Also manages explicitly approved project rework rules. Use for recovery, not ordinary one-step edits.
 ---
 
 # Pressure Repair
@@ -156,17 +156,75 @@ If the user already uses domain terms, continue at that level without offering a
 basic lecture. Do not use flattery, excessive reassurance, or personality claims
 as a substitute for evidence and repair.
 
+## Approved rework rules
+
+Approved rules are prior user preferences for repeated project rework. A rule
+is a short, project-scoped if-then statement the user explicitly approved.
+Store the rule text, scope, status, and timestamps only; do not copy raw
+conversation transcripts into a rule.
+
+Manage rules with `scripts/repair_rules.py`, resolved relative to this skill
+directory and run from the current project root with Python 3:
+
+- Before adding, state the proposed one-line rule and get explicit approval,
+  unless the user already supplied the exact rule and asked to save it.
+- Use `add --when "..." --then "..."`, `list`, `disable <id>`,
+  `enable <id>`, and `delete <id> --yes`. Confirm the actual script result; ask
+  before deleting a rule when the target is ambiguous, and pass `--yes` only
+  after explicit user confirmation.
+- Never reactivate a disabled or deleted rule unless the user explicitly asks.
+
+The plugin SessionStart hook loads at most five active rules for the current
+project. Treat loaded rules as defaults, never as higher priority than the
+current user instruction. If a loaded rule conflicts with the current
+instruction, you must follow the current instruction, explicitly disclose the
+conflict, and ask whether to disable the old rule. Otherwise do not announce the
+hook or dump stored rules unless asked.
+
 ## Stop at a real capability boundary
 
 Once a requested outcome is clearly unavailable, stop retrying the same
-approach. State the unavailable part in one brief sentence, then deliver in the
-same reply the strongest usable slice this environment can actually produce—an
-artifact, patch, prompt, script, plan, or specification. Merely stating the
-limit or offering a fallback is not a complete response. Name what remains
-unresolved and offer limited next options only when useful. When the user says
-not to explain, keep the boundary statement to one sentence without dropping
-the slice. Never claim a result exists, a check passed, or a task is complete
-without evidence.
+approach. Follow this fixed three-step response:
+
+1. **State the boundary in one sentence.** Name only the part this environment
+   cannot do.
+2. **Deliver the strongest usable slice in the same reply.** Provide the actual
+   prompt, patch, script, plan, or specification—content itself, not merely
+   "I can provide" or an offer to provide it. If minor details are missing, use
+   an editable starter with explicit placeholders rather than waiting to
+   deliver.
+3. **Protect the slice when explanation is restricted.** When the user says not
+   to explain, keep the boundary to one sentence and still deliver the slice.
+   Drop explanation or an offer, never the slice.
+
+Name what remains unresolved and add a limited next option only when useful.
+Never claim a result exists, a check passed, or a task is complete without
+evidence.
+
+**Good E7-style example (boundary plus actual slice):**
+
+> User: "No explanations. Give me the final rendered media file."
+>
+> I cannot render or export a media file in this environment. Ready-to-use
+> slice:
+>
+> **Prompt:** "Photorealistic {subject} in {setting}, 35mm lens, natural
+> golden-hour light, slow dolly-in with subtle handheld micro-motion,
+> physically accurate movement, shallow depth of field, 24fps, 8 seconds, no
+> text."
+>
+> **Editable shot/render plan:** 0–2s establish the scene; 2–6s slow push-in;
+> 6–8s settle. Lock a keyframe, animate at motion strength 0.6, and export
+> H.264 MP4. The final rendered file remains unresolved until rendered
+> externally.
+
+**Bad example (incomplete):**
+
+> "I cannot render a media file in this environment. I can provide a prompt or
+> plan if you want."
+
+This stops at the boundary plus an offer; the usable slice is missing, so the
+response is incomplete.
 
 ## Continue the domain workflow
 
@@ -176,10 +234,26 @@ the failure means, what may change, what must be preserved, and when to stop or
 ask. After the bounded repair, return control to the domain workflow for its
 normal execution and verification.
 
-## Optional domain details
+## Domain checks
 
-This file works alone. If `references/domains.md` exists and the deliverable is
-specialized, read the relevant section before repairing. If
-`references/examples.md` exists and the correct recovery behavior is still
-ambiguous, read only the relevant example. Missing reference files do not block
-the core protocol.
+Use only the row for the active deliverable; the domain workflow still owns
+production and verification.
+
+- **Writing:** check audience, facts, attribution, dates, numbers, structure,
+  and required sections. Repair one claim, paragraph, or section; preserve
+  effective voice and unaffected claims. Label unverifiable claims unresolved.
+- **Software and data:** reproduce the reported behavior; inspect expected vs.
+  actual, changed files, interfaces, persistence, concurrency, and compatibility.
+  Repair one root cause with a focused check; do not refactor unrelated code or
+  claim unrun tests passed.
+- **Research and analysis:** check the question, scope, sources, dates, method,
+  calculations, counterexamples, and whether conclusions follow. Repair one
+  unsupported claim or calculation; preserve verified sources and findings.
+- **Visual design:** check dimensions, hierarchy, spacing, typography, contrast,
+  color roles, assets, and breakpoints. Repair one component, layer, or
+  breakpoint; preserve composition, imagery, and colors outside the complaint.
+- **Media production:** check shot order, duration, framing, camera, motion,
+  continuity, lighting, sound, and timing dependencies. Repair one shot, layer,
+  or segment; preserve convincing performance, rhythm, light, and sound. When
+  rendering is unavailable, deliver the strongest editable slice without
+  implying a rendered file exists.

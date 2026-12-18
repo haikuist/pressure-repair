@@ -8,3 +8,5 @@
 /edgetunnel-main-redeploy/
 /dist/
 /测试/
+__pycache__/
+*.py[cod]

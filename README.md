@@ -38,25 +38,26 @@ It does not make every model equally capable, remove the need for domain tools,
 or replace an agent's existing permissions and approval rules. It is not a film,
 image, writing, coding, or research production workflow.
 
-Scope: this is a stateless, in-session feedback-repair protocol. It does not
-remember corrections across sessions, update model weights, or learn preferences
-over time. It constrains how an agent handles the current round of feedback:
-verifying the complaint, diagnosing the real issue, repairing the smallest
-verified gap, and preserving what already works. Persistent preference memory is
-a possible future layer, not a claim for 0.2.1.
+Scope: Pressure Repair is primarily an in-session feedback-repair protocol. Its
+optional approved-rule layer can remember explicitly approved, project-scoped
+rework rules locally across sessions. It stores only the approved rule text,
+project tag, status, and timestamps; it does not capture raw conversation
+transcripts, update model weights, or learn on its own.
 
-## Core or Plus
+## One package
 
-| Edition | What to install | Best for |
-| --- | --- | --- |
-| **Core** | `SKILL.md` and `agents/` only | Most users and context-constrained models |
-| **Plus** | The complete `skills/pressure-repair/` folder, including `references/` | Complex writing, code, design, data, research, or media rework |
+Pressure Repair ships as one package:
 
-Install **one edition only**. Both editions have the same `pressure-repair`
-identity and the same core behavior. Installing both creates duplicate routing.
+- The complete `skills/pressure-repair/` folder contains the recovery protocol,
+  domain checks, and the local rule helper.
+- The plugin manifests and SessionStart hook under `.codex-plugin/`,
+  `.claude-plugin/`, and `hooks/` enable approved-rule loading in new sessions.
 
-Plus does not introduce a second behavior protocol. It adds optional domain
-checklists and examples that the core Skill reads only when needed.
+The old Core/Plus split is retired: there is one package and one behavior
+identity. Skill-only hosts can copy the complete `skills/pressure-repair/`
+folder; plugin-capable hosts should install the plugin so approved rules load
+automatically. Do not install both the plugin and a manual copy of the same
+skill.
 
 ## Use it with another workflow
 
@@ -87,18 +88,17 @@ then return to the writing workflow to execute and verify it.
 Give your AI the GitHub URL for this repository, then paste:
 
 ```text
-Read the pressure-repair repository and its README. Install the Core edition by
-default; if I explicitly ask for Plus, install the complete
-skills/pressure-repair folder instead. Never install both editions.
+Read the pressure-repair repository and its README. Install the single
+pressure-repair package: use the plugin and its SessionStart hook on
+plugin-capable hosts, or copy the complete skills/pressure-repair folder on
+skill-only hosts. Keep approved rules local.
 ```
 
-If your agent does not support a Skill registry, add
-[`skills/pressure-repair/SKILL.md`](skills/pressure-repair/SKILL.md) as persistent
-custom instructions. Plus users can also provide the relevant files under
-`references/`.
-
-Manual installation for Skill-aware agents: copy one edition into the agent's
-skills directory and preserve the `pressure-repair` folder name.
+If your agent supports plugins, add this repository as a plugin marketplace and
+install `pressure-repair`. If it only supports skills, copy the complete
+`skills/pressure-repair/` folder into the agent's skills directory and preserve
+the `pressure-repair` folder name. Plugin installation is required for
+cross-session approved-rule loading.
 
 ## When it activates
 
@@ -108,22 +108,43 @@ request to recheck the work.
 
 Do not trigger it for ordinary local edits such as "make the title shorter."
 
+## Approved rework rules
+
+Only explicitly approved rules are saved. A rule is a short, project-scoped
+if-then sentence stored locally by `skills/pressure-repair/scripts/repair_rules.py`.
+New sessions load at most five active rules for the current project. Users can
+ask to list, disable, enable, or delete rules. The current user instruction
+always overrides stored rules, and disabled or deleted rules are not reactivated
+automatically. Only the approved rule text, project tag, status, and timestamps
+are stored; raw conversation transcripts are not captured, and the helper does
+not filter rule text by content type.
+
+The bundled helper supports `add`, `list`, `disable`, `enable`, `delete`, and
+`context`; it uses only the Python 3 standard library.
+
 ## Validation status
 
 Tested: installing it makes rework more stable.
 
 ## Repository contents
 
-- [`skills/pressure-repair/SKILL.md`](skills/pressure-repair/SKILL.md): the only
-  executable behavior source.
-- [`skills/pressure-repair/references/domains.md`](skills/pressure-repair/references/domains.md):
-  optional domain checks for Plus.
-- [`skills/pressure-repair/references/examples.md`](skills/pressure-repair/references/examples.md):
-  optional recovery examples for Plus.
+- [`skills/pressure-repair/SKILL.md`](skills/pressure-repair/SKILL.md): recovery
+  protocol, domain checks, and approved-rule behavior.
+- [`skills/pressure-repair/scripts/repair_rules.py`](skills/pressure-repair/scripts/repair_rules.py):
+  local rule storage, file locking, and SessionStart context.
+- [`skills/pressure-repair/agents/openai.yaml`](skills/pressure-repair/agents/openai.yaml):
+  Skill UI metadata.
+- [`.codex-plugin/plugin.json`](.codex-plugin/plugin.json),
+  [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json), and
+  [`hooks/codex-hooks.json`](hooks/codex-hooks.json): plugin packaging and hooks.
+- [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md): third-party notices and
+  license references.
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md): maintenance and
   release guidance.
 
-No runtime service, package dependency, database, or install script is required.
+The recovery protocol has no runtime service or third-party package dependency.
+Approved-rule memory uses only the Python 3 standard library and local files; no
+database or network call is required.
 
 ## License
 

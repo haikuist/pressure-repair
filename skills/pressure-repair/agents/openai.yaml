@@ -1,4 +1,4 @@
 interface:
   display_name: "Pressure Repair"
-  short_description: "Recover from failed feedback with bounded, verified repairs."
-  default_prompt: "Use $pressure-repair to recheck the goal, preserve what works, and repair only the verified gap without replacing the active workflow."
+  short_description: "Recover from rework with approved project rules."
+  default_prompt: "Use $pressure-repair to recover from failed feedback, preserve what works, and apply only user-approved project rules."
