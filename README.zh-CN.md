@@ -13,7 +13,7 @@
 
 AI 被否定后，不是全盘重写，也不是继续硬撑——它应该先查清真正的问题，只修该修的部分，把已经做对的留下来。
 
-> **版本说明：**最新 Release 是 **v0.4.0**，包含 B 阶段的 `UserPromptSubmit` hook：检测返工信号、保存不生效的 `suggested` 候选规则，并注入相关的已批准规则。
+> **版本说明：**最新 Release 是 **v0.5.0**，新增 WorkBuddy、DeepSeek Harness（DSH）、Antigravity 三个已实测宿主适配包，以及 [ADAPTING.zh-CN.md](ADAPTING.zh-CN.md) 自适配指南（没有现成适配包的宿主照它自适配）。v0.4.0 的 B 阶段 hook 行为不变。
 
 ## 带来的行为变化
 
@@ -45,6 +45,7 @@ Pressure Repair 只发布一个安装包：
 
 - 完整的 `skills/pressure-repair/` 文件夹包含恢复协议、领域检查和本地规则助手。
 - `.codex-plugin/`、`.claude-plugin/` 和 `hooks/` 中的插件清单与 hook 在会话开始时加载已批准规则。B 阶段还会监听返工提示并管理候选建议。
+- [`adapters/`](adapters/README.md) 下的宿主适配包在 WorkBuddy、DSH、Antigravity 上提供同样的注入与监听。所有宿主共用一个本地规则库：`~/.pressure-repair/rules.json`。
 
 旧 Core/Plus 拆分已取消：只有一个包、一个行为身份。
 
@@ -54,7 +55,7 @@ Pressure Repair 只发布一个安装包：
 
 先选择来源：
 
-- **v0.4.0：**最新 tagged Release 及其 `pressure-repair-0.4.0.zip` 资产。
+- **v0.5.0：**最新 tagged Release 及其 `pressure-repair-0.5.0.zip` 资产。
 - **main：**当前开发分支。
 
 然后按宿主选择插件路径或纯 Skill 路径。
@@ -65,10 +66,10 @@ Pressure Repair 只发布一个安装包：
 
 添加**一个**市场来源。
 
-安装 v0.4.0 Release：
+安装 v0.5.0 Release：
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.4.0
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.0
 ```
 
 安装 `main`：
@@ -130,12 +131,12 @@ claude plugin list
 
 安装后启动新会话，让 `SessionStart` hook 执行。插件使用 `.claude-plugin/plugin.json` 和 `hooks/hooks.json`。
 
-#### v0.4.0 Release 压缩包：单会话插件加载
+#### v0.5.0 Release 压缩包：单会话插件加载
 
-只测试 v0.4.0 Release 资产、不做持久安装时：
+只测试 v0.5.0 Release 资产、不做持久安装时：
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.4.0/pressure-repair-0.4.0.zip"
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.0/pressure-repair-0.5.0.zip"
 ```
 
 `--plugin-url` 只为该会话加载压缩包，不会为未来会话安装插件。
@@ -156,15 +157,48 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.c
 
 复制后启动新的 Claude Code 会话。此路径提供恢复协议和本地规则助手，但不会安装插件 hook，也不会在后续会话中自动加载规则。
 
+### WorkBuddy、DSH、Antigravity
+
+已实测适配包在 [`adapters/`](adapters/README.md)，各适配包 README 有本宿主的确切安装步骤：
+
+- **WorkBuddy**（5.13.2 实测）：本地市场插件，见
+  [`adapters/workbuddy/`](adapters/workbuddy/README.md)。SessionStart 注入 +
+  UserPromptSubmit 候选提取。Hook 是 WorkBuddy 未公开能力；未来版本若收紧，
+  skill 层仍可独立工作。
+- **DeepSeek Harness / DSH**（0.3.0-rc.4 实测）：Cordis bundle + skill 副本，
+  见 [`adapters/dsh/`](adapters/dsh/README.md)。经 DSH 插件管理器安装，
+  不要手改 profile 清单。
+- **Antigravity**（2.41.3 实测）：原生插件，见
+  [`adapters/antigravity/`](adapters/antigravity/README.md)。出厂禁用；
+  把 `hooks.json` 里的 hook 路径改成本机路径后，用
+  `agy plugin enable pressure-repair` 明确启用。
+
+### 其他宿主
+
+没有现成适配包时，把 [ADAPTING.zh-CN.md](ADAPTING.zh-CN.md) 交给你的 agent。
+那是把 Pressure Repair 适配到新宿主的契约：规则库格式、注入与候选上限、
+只问一次、标记验证，以及宿主没有 hook 事件时的纯 Skill 降级。
+
+### 宿主支持矩阵
+
+| 宿主 | 形态 | 状态 |
+| --- | --- | --- |
+| Codex | 插件（仓库根目录） | 真实宿主实测 |
+| WorkBuddy | 适配插件 | 真实宿主实测（5.13.2） |
+| DeepSeek Harness（DSH） | 适配 bundle + skill | 真实宿主实测（0.3.0-rc.4） |
+| Antigravity | 适配插件，出厂禁用 | 真实宿主实测（2.41.3） |
+| Claude Code | 插件（仓库根目录） | 清单已包含，**未在真实宿主实测** |
+| 其他宿主 | Skill 层，或照 ADAPTING 自适配 | 取决于宿主事件机制 |
+
 ### 让你的 AI 帮你安装
 
-把仓库地址交给 AI，说明宿主，并选择 `v0.4.0` 或 `main`，然后粘贴：
+把仓库地址交给 AI，说明宿主，并选择 `v0.5.0` 或 `main`，然后粘贴：
 
 ```text
 请读取 pressure-repair 仓库及其 README。为我的宿主安装一种 pressure-repair
-形态：支持插件时使用插件及其 hook；纯 Skill 环境复制完整的
-skills/pressure-repair 文件夹。使用我选择的来源版本。不要同时安装两种形态。
-规则只保存在本地。
+形态：支持插件时使用插件或现成适配包及其 hook；纯 Skill 环境复制完整的
+skills/pressure-repair 文件夹。我的宿主没有现成适配包时照 ADAPTING.zh-CN.md 做。
+使用我选择的来源版本。不要同时安装两种形态。规则只保存在本地。
 ```
 
 ## 规则管理命令速查
@@ -282,6 +316,8 @@ B 阶段行为：
 - [`skills/pressure-repair/scripts/repair_rules.py`](skills/pressure-repair/scripts/repair_rules.py)：本地规则存储、文件锁、候选处理和 hook 上下文。
 - [`skills/pressure-repair/agents/openai.yaml`](skills/pressure-repair/agents/openai.yaml)：Skill UI 元数据。
 - [`.codex-plugin/plugin.json`](.codex-plugin/plugin.json)、[`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) 和 [`hooks/codex-hooks.json`](hooks/codex-hooks.json)：插件包装与 hook。
+- [`adapters/`](adapters/README.md)：已实测的 WorkBuddy、DSH、Antigravity 适配包，共用 `~/.pressure-repair/rules.json`。
+- [`ADAPTING.zh-CN.md`](ADAPTING.zh-CN.md)：没有现成适配包的宿主的自适配契约。
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)：第三方声明与许可引用。
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md)：维护与发布说明。
 

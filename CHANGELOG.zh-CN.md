@@ -2,6 +2,33 @@
 
 此处记录 Pressure Repair 的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本使用语义化版本风格标签。
 
+## [0.5.0] — 2026-12-19
+
+宿主适配包与自适配契约，随 v0.5.0 发布。核心协议与规则行为与 v0.4.0 一致，未改动。
+
+### 新增
+
+- 新增 `adapters/workbuddy/`：WorkBuddy 本地市场插件（SessionStart 注入、
+  UserPromptSubmit 候选提取），在真实 WorkBuddy 5.13.2 宿主实测。Hook 是
+  WorkBuddy 未公开能力；若未来收紧，skill 层可独立降级。
+- 新增 `adapters/dsh/`：DeepSeek Harness Cordis bundle 加 skill 副本，
+  在真实 DSH 0.3.0-rc.4 宿主实测。经 DSH 插件管理器安装，不要手改
+  profile 清单。
+- 新增 `adapters/antigravity/`：Antigravity 原生插件（SessionStart 注入、
+  PreInvocation 候选提取），在真实 Antigravity 2.41.3 宿主实测。出厂禁用，
+  须明确启用；`hooks.json` 的 hook 路径需按本机调整。
+- 新增 `ADAPTING.md` 与 `ADAPTING.zh-CN.md`：没有现成适配包的宿主的
+  自适配契约——规则库格式、注入（≤5）与候选上限、候选永不自动生效、
+  只问一次、共用 `~/.pressure-repair/rules.json`、标记验证、纯 Skill 降级。
+- 两份 README 增加宿主支持矩阵。Codex、WorkBuddy、DSH、Antigravity 已在
+  真实宿主实测；Claude Code 包装已包含，但仍未在真实宿主实测。
+
+### 限制与未变事项
+
+- 所有适配包共用一个本地规则库，不按宿主分裂。
+- 任何宿主上候选都不会自动批准。
+- 未加入模型权重更新、自主学习、原始转录抓取、网络化记忆或自动规则进化。
+
 ## [0.4.0] — 2026-12-19
 
 B 阶段候选 hook，随 v0.4.0 发布。
@@ -75,7 +102,8 @@ B 阶段候选 hook，随 v0.4.0 发布。
 - 中文覆盖是完整的四模型 0.2.0 探索性基线，不是 0.2.1 测试。
 - 单样本结果不能证明稳定性、通用性或独立跨模型验证。
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.4.0...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.0...main
+[0.5.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.2.1

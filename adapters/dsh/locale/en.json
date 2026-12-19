@@ -1,0 +1,1 @@
+{ "meta": { "title": "Pressure Repair", "description": "Injects user-approved rework rules into new sessions and captures suggested candidate rules when a rework prompt carries a clear rule cue. Candidates stay inactive until approved." } }

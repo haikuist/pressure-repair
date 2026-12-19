@@ -13,7 +13,7 @@ Turn user dissatisfaction into one evidence-based, minimal-scope repair instead 
 
 When an agent is rejected, it should not rewrite everything or keep defending the same output. It should find the real problem first, fix only what needs fixing, and keep what was already right.
 
-> **Version note:** the latest Release is **v0.4.0**. It includes the Stage B `UserPromptSubmit` hook that detects rework signals, stores inactive `suggested` candidates, and surfaces relevant approved rules.
+> **Version note:** the latest Release is **v0.5.0**. It adds tested host adapters for WorkBuddy, DeepSeek Harness (DSH), and Antigravity, plus [ADAPTING.md](ADAPTING.md), a self-adaptation contract for hosts without a shipped adapter. The Stage B hook behavior from v0.4.0 is unchanged.
 
 ## The behavior change
 
@@ -45,6 +45,7 @@ Pressure Repair ships as one package:
 
 - The complete `skills/pressure-repair/` folder contains the recovery protocol, domain checks, and the local rule helper.
 - The plugin manifests and hooks under `.codex-plugin/`, `.claude-plugin/`, and `hooks/` load approved rules at session start. Stage B also listens to rework prompts and manages candidate suggestions.
+- Host adapters under [`adapters/`](adapters/README.md) provide the same injection and listening on WorkBuddy, DSH, and Antigravity. All hosts share one local rule store: `~/.pressure-repair/rules.json`.
 
 The old Core/Plus split is retired: there is one package and one behavior identity.
 
@@ -54,7 +55,7 @@ The old Core/Plus split is retired: there is one package and one behavior identi
 
 Choose your source first:
 
-- **v0.4.0:** the latest tagged Release and its `pressure-repair-0.4.0.zip` asset.
+- **v0.5.0:** the latest tagged Release and its `pressure-repair-0.5.0.zip` asset.
 - **main:** the current development branch.
 
 Then choose either the plugin path or the skill-only path for your host.
@@ -65,10 +66,10 @@ Then choose either the plugin path or the skill-only path for your host.
 
 Add **one** marketplace source.
 
-For the v0.4.0 Release:
+For the v0.5.0 Release:
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.4.0
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.0
 ```
 
 For `main`:
@@ -130,12 +131,12 @@ claude plugin list
 
 Start a new session after installation to run the `SessionStart` hook. The plugin uses `.claude-plugin/plugin.json` and `hooks/hooks.json`.
 
-#### v0.4.0 Release archive: one-session plugin load
+#### v0.5.0 Release archive: one-session plugin load
 
-To test the exact v0.4.0 Release asset without a persistent installation:
+To test the exact v0.5.0 Release asset without a persistent installation:
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.4.0/pressure-repair-0.4.0.zip"
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.0/pressure-repair-0.5.0.zip"
 ```
 
 `--plugin-url` loads the archive for that session only. It does not install the plugin for future sessions.
@@ -156,15 +157,52 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.c
 
 Start a new Claude Code session after copying. This path provides the recovery protocol and local rule helper, but does not install the plugin hooks or automatically load rules into later sessions.
 
+### WorkBuddy, DSH, Antigravity
+
+Tested adapters ship in [`adapters/`](adapters/README.md). Each adapter
+README has the exact install steps for its host:
+
+- **WorkBuddy** (tested on 5.13.2): local-marketplace plugin in
+  [`adapters/workbuddy/`](adapters/workbuddy/README.md). SessionStart
+  injection and UserPromptSubmit candidate extraction. Hooks are an
+  undocumented WorkBuddy capability; if a future version tightens this,
+  the skill layer still works standalone.
+- **DeepSeek Harness / DSH** (tested on 0.3.0-rc.4): Cordis bundle plus
+  skill copy in [`adapters/dsh/`](adapters/dsh/README.md). Install through
+  the DSH plugin manager; do not hand-edit the profile manifest.
+- **Antigravity** (tested on 2.41.3): native plugin in
+  [`adapters/antigravity/`](adapters/antigravity/README.md). It ships
+  disabled; enable it explicitly with `agy plugin enable pressure-repair`
+  after adjusting the hook paths in `hooks.json` to your machine.
+
+### Other hosts
+
+No shipped adapter? Give your agent [ADAPTING.md](ADAPTING.md). It is the
+contract for adapting Pressure Repair to a new host: rule store format,
+injection and candidate limits, ask-once behavior, marker verification,
+and skill-only degradation when the host has no hook events.
+
+### Host support matrix
+
+| Host | Form | Status |
+| --- | --- | --- |
+| Codex | Plugin (repository root) | Tested on a real host |
+| WorkBuddy | Adapter plugin | Tested on a real host (5.13.2) |
+| DeepSeek Harness (DSH) | Adapter bundle + skill | Tested on a real host (0.3.0-rc.4) |
+| Antigravity | Adapter plugin, ships disabled | Tested on a real host (2.41.3) |
+| Claude Code | Plugin (repository root) | Manifest included, **not tested** on a real host |
+| Other hosts | Skill layer, or self-adapt via ADAPTING.md | Depends on host events |
+
 ### Ask your AI to install it
 
-Give your AI the repository URL, identify your host, and choose either `v0.4.0` or `main`, then paste:
+Give your AI the repository URL, identify your host, and choose either `v0.5.0` or `main`, then paste:
 
 ```text
 Read the pressure-repair repository and its README. Install one pressure-repair
-package for my host: use the plugin and its hooks on a plugin-capable host, or
-copy the complete skills/pressure-repair folder on a skill-only setup. Use the
-source version I selected. Do not install both forms. Keep rules local.
+package for my host: use the plugin or shipped adapter and its hooks on a
+plugin-capable host, or copy the complete skills/pressure-repair folder on a
+skill-only setup. If no adapter exists for my host, follow ADAPTING.md.
+Use the source version I selected. Do not install both forms. Keep rules local.
 ```
 
 ## Rule management quick reference
@@ -283,6 +321,8 @@ Experimental. Public validation records were removed from `main`; consult each v
 - [`skills/pressure-repair/scripts/repair_rules.py`](skills/pressure-repair/scripts/repair_rules.py): local rule storage, file locking, candidate handling, and hook context.
 - [`skills/pressure-repair/agents/openai.yaml`](skills/pressure-repair/agents/openai.yaml): Skill UI metadata.
 - [`.codex-plugin/plugin.json`](.codex-plugin/plugin.json), [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json), and [`hooks/codex-hooks.json`](hooks/codex-hooks.json): plugin packaging and hooks.
+- [`adapters/`](adapters/README.md): tested WorkBuddy, DSH, and Antigravity adapters sharing `~/.pressure-repair/rules.json`.
+- [`ADAPTING.md`](ADAPTING.md): self-adaptation contract for hosts without a shipped adapter.
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md): third-party notices and license references.
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md): maintenance and release guidance.
 

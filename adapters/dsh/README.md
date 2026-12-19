@@ -1,0 +1,26 @@
+# dsh-pressure-repair
+
+DeepSeek Harness adapter for Pressure Repair 0.5.0.
+
+- System-prompt section injects up to 5 user-approved rules for the
+  session project (git root of the session working directory).
+- `agent/pre-step` listener watches rework prompts; a clear rule cue
+  becomes a `suggested` candidate (not active). After the repair the
+  agent asks once whether to approve or dismiss it.
+- Rule store: `~/.pressure-repair/rules.json`, shared with the
+  Codex/Claude/WorkBuddy adapters. Manage with the skill's
+  `repair_rules.py` (list/approve/dismiss).
+- Skill body: `~/.dsh/skills/pressure-repair/SKILL.md`.
+
+## Install
+
+1. Copy `skill/pressure-repair/` to `~/.dsh/skills/pressure-repair/`
+   (directory-watched, no restart needed for the skill layer).
+2. In DSH: Plugins → Add plugin → enter the local path of this
+   `adapters/dsh/` directory → Install → Enable. The plugin manager
+   registers the `link:` dependency and bundle entry itself; do not
+   hand-edit the profile `package.json`.
+3. Restart DSH and start a new session.
+
+Update: edit the linked directory, then recompose the plugin row or
+restart DSH.

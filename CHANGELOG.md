@@ -2,6 +2,40 @@
 
 All notable changes to Pressure Repair are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use semantic-version-style tags.
 
+## [0.5.0] — 2026-12-19
+
+Host adapters and a self-adaptation contract, released as v0.5.0. Core
+protocol and rule behavior are unchanged from v0.4.0.
+
+### Added
+
+- Added `adapters/workbuddy/`: WorkBuddy local-marketplace plugin
+  (SessionStart injection, UserPromptSubmit candidate extraction), tested
+  on a real WorkBuddy 5.13.2 host. Hooks are an undocumented WorkBuddy
+  capability; the skill layer degrades standalone if that changes.
+- Added `adapters/dsh/`: DeepSeek Harness Cordis bundle plus skill copy,
+  tested on a real DSH 0.3.0-rc.4 host. Install through the DSH plugin
+  manager; do not hand-edit the profile manifest.
+- Added `adapters/antigravity/`: native Antigravity plugin (SessionStart
+  injection, PreInvocation candidate extraction), tested on a real
+  Antigravity 2.41.3 host. It ships disabled and must be enabled
+  explicitly; hook paths in `hooks.json` need local adjustment.
+- Added `ADAPTING.md` and `ADAPTING.zh-CN.md`: the self-adaptation
+  contract for hosts without a shipped adapter — rule store format,
+  injection (≤5) and candidate limits, suggested candidates never
+  auto-active, ask-once behavior, shared `~/.pressure-repair/rules.json`,
+  marker verification, and skill-only degradation.
+- Added a host support matrix to both READMEs. Codex, WorkBuddy, DSH, and
+  Antigravity are tested on real hosts; Claude Code packaging is included
+  but still not tested on a real host.
+
+### Limits and non-changes
+
+- All adapters share one local rule store; no per-host store split.
+- Candidates are never auto-approved on any host.
+- No model-weight updates, autonomous learning, raw transcript capture,
+  network-backed memory, or automatic rule evolution were added.
+
 ## [0.4.0] — 2026-12-19
 
 Stage B candidate hooks, released as v0.4.0.
@@ -75,7 +109,8 @@ This prerelease was explicitly labeled **experimental** and was not independentl
 - Chinese coverage was a complete four-model 0.2.0 exploratory baseline, not a test of 0.2.1.
 - Single-sample results did not establish stability, generality, or independent cross-model validation.
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.4.0...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.0...main
+[0.5.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.2.1

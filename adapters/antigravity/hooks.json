@@ -1,0 +1,18 @@
+{
+  "pressure-repair": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "\"D:/Python312/python.exe\" -X utf8 \"C:/Users/<your-user>/.gemini/config/plugins/pressure-repair/hooks/pr_hook.py\" SessionStart",
+        "timeout": 15
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "\"D:/Python312/python.exe\" -X utf8 \"C:/Users/<your-user>/.gemini/config/plugins/pressure-repair/hooks/pr_hook.py\" PreInvocation",
+        "timeout": 15
+      }
+    ]
+  }
+}
