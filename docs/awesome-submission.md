@@ -16,7 +16,7 @@ An experimental recovery layer that helps AI agents recheck rejected work, prese
 
 Pressure Repair supplements existing coding, writing, research, design, and media workflows. It interprets failure feedback, limits the repair scope, protects working details, and returns execution to the domain workflow for production and verification.
 
-The v0.5.2 Release is one package with local, project-scoped approved-rule memory, Stage B candidate hooks, and tested adapters for WorkBuddy, DSH, and Antigravity. Supported rework signals can create inactive `suggested` candidates, relevant approved rules can be surfaced during prompts, and candidates become active only after explicit approval. Hosts share one local rule store; the helper uses Python 3 standard-library modules and local JSON storage, does not train a model, and does not capture raw conversation transcripts.
+The v0.5.3 Release is one package with local, project-scoped approved-rule memory, Stage B candidate hooks, and tested adapters for WorkBuddy, DSH, and Antigravity. Supported rework signals can create inactive `suggested` candidates, relevant approved rules can be surfaced during prompts, and candidates become active only after explicit approval. Hosts share one local rule store; the helper uses Python 3 standard-library modules and local JSON storage, does not train a model, and does not capture raw conversation transcripts.
 
 ## Suggested categories
 
@@ -33,14 +33,14 @@ Choose the closest existing section in the target list rather than creating a ne
 ## Links
 
 - Repository: https://github.com/hchengrui9-del/pressure-repair
-- Latest Release (v0.5.2): https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.5.2
+- Latest Release (v0.5.3): https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.5.3
 - English README: https://github.com/hchengrui9-del/pressure-repair/blob/main/README.md
 - Chinese README: https://github.com/hchengrui9-del/pressure-repair/blob/main/README.zh-CN.md
 - License: https://github.com/hchengrui9-del/pressure-repair/blob/main/LICENSE
 
 ## Accuracy notes for reviewers
 
-- Latest tagged Release: v0.5.2, including host adapters and Stage B candidate hooks.
+- Latest tagged Release: v0.5.3, including host adapters and Stage B candidate hooks.
 - Claude Code packaging is included, but it is not claimed as real-host tested.
 - Experimental; no claim of independent cross-model validation or equal results across models.
 - It is a recovery layer, not a domain production workflow.

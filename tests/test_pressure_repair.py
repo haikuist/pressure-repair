@@ -95,6 +95,14 @@ class RepairRulesTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         return json.loads(out)["rule"]
 
+    def load_adapter_hook(self, rel_path: str, module_name: str):
+        script = REPO_ROOT / rel_path
+        spec = importlib.util.spec_from_file_location(module_name, script)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
     def read_store(self) -> dict:
         return json.loads(self.store_path.read_text(encoding="utf-8"))
 
@@ -333,6 +341,92 @@ class RepairRulesTests(unittest.TestCase):
         self.assertEqual(listing.returncode, 0, listing.stderr.decode("utf-8", "replace"))
         result = json.loads(listing.stdout.decode("utf-8"))
         self.assertEqual(result["rules"][0]["then"], "保留数据表")
+
+    def test_workbuddy_normalizes_timestamp_directory_to_parent(self) -> None:
+        wb = self.load_adapter_hook(
+            "adapters/workbuddy/hooks/pr_hook.py", "wb_pr_hook_normalize"
+        )
+        self.assertEqual(
+            wb._normalize_project_dir(r"C:\workbuddy\2026-12-19-17-26-31"),
+            r"C:\workbuddy",
+        )
+        self.assertEqual(
+            wb._normalize_project_dir(r"C:\workbuddy\2026-12-19-17-26-31/"),
+            r"C:\workbuddy",
+        )
+        self.assertEqual(
+            wb._normalize_project_dir(r"C:\workbuddy\real-project"),
+            r"C:\workbuddy\real-project",
+        )
+
+    def test_workbuddy_slug_decoding_handles_dashes(self) -> None:
+        wb = self.load_adapter_hook(
+            "adapters/workbuddy/hooks/pr_hook.py", "wb_pr_hook_slug"
+        )
+        plain = wb._decode_slug_candidates("c-demo-project")
+        self.assertEqual(plain[0], r"C:\demo\project")
+
+        ambiguous = wb._decode_slug_candidates("c-demo-my-project")
+        self.assertEqual(ambiguous[0], r"C:\demo\my\project")
+        self.assertIn(r"C:\demo\my-project", ambiguous)
+
+    def test_workbuddy_parses_timestamped_transcript_slug(self) -> None:
+        wb = self.load_adapter_hook(
+            "adapters/workbuddy/hooks/pr_hook.py", "wb_pr_hook_transcript"
+        )
+        transcript = (
+            Path(self._temp.name)
+            / "c-demo-project-2026-12-19-17-26-31"
+            / "transcript.jsonl"
+        )
+        with mock.patch.object(
+            wb.os.path, "isdir", side_effect=lambda path: path == r"C:\demo\project"
+        ):
+            resolved = wb._project_from_transcript(str(transcript))
+        self.assertEqual(resolved, r"C:\demo\project")
+
+    def test_workbuddy_resolve_project_prefers_cwd_then_transcript(self) -> None:
+        wb = self.load_adapter_hook(
+            "adapters/workbuddy/hooks/pr_hook.py", "wb_pr_hook_resolve"
+        )
+        transcript = (
+            Path(self._temp.name)
+            / "c-demo-project-2026-12-19-17-26-31"
+            / "transcript.jsonl"
+        )
+        self.assertEqual(
+            wb.resolve_project_dir(
+                {
+                    "cwd": r"C:\workbuddy\2026-12-19-17-26-31",
+                    "transcript_path": str(transcript),
+                }
+            ),
+            r"C:\workbuddy",
+        )
+        with mock.patch.object(
+            wb.os.path, "isdir", side_effect=lambda path: path == r"C:\demo\project"
+        ):
+            resolved = wb.resolve_project_dir({"transcript_path": str(transcript)})
+        self.assertEqual(resolved, r"C:\demo\project")
+
+    def test_antigravity_brain_scratch_scopes_to_home(self) -> None:
+        ag = self.load_adapter_hook(
+            "adapters/antigravity/hooks/pr_hook.py", "ag_pr_hook_scope"
+        )
+        scratch = self.home / ".gemini" / "antigravity" / "brain" / "cid" / "scratch"
+        self.assertEqual(
+            Path(ag._project_dir({"cwd": str(scratch)})).resolve(),
+            self.home.resolve(),
+        )
+        self.assertEqual(
+            Path(ag._project_dir({"cwd": str(self.project_a)})).resolve(),
+            self.project_a.resolve(),
+        )
+        self.assertEqual(
+            Path(ag._project_dir({"workspacePaths": [str(self.project_b)]})).resolve(),
+            self.project_b.resolve(),
+        )
+        self.assertEqual(Path(ag._project_dir({})).resolve(), self.home.resolve())
 
 
 if __name__ == "__main__":

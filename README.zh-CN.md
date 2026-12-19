@@ -13,7 +13,7 @@
 
 AI 被否定后，不是全盘重写，也不是继续硬撑——它应该先查清真正的问题，只修该修的部分，把已经做对的留下来。
 
-> **版本说明：**最新 Release 是 **v0.5.2**，新增轻量宿主实测清单、标准库回归测试、可移植的适配包 hook 路径和安装后冒烟检查，并在 Release notes 记录三模型 E7 A/B 复测。核心 Skill 行为与 v0.5.1 一致。
+> **版本说明：**最新 Release 是 **v0.5.3**，修复 WorkBuddy 5.13.2 的 hook 执行（该宿主不认 `commandWindows`，改为在其内置 Git Bash 中探测可用 Python），让 Antigravity hook 通过 `PLUGIN_ROOT` 不再依赖 cwd，在 `docs/tested-environments.md` 补充 0.5.2 的 E7 结果表并注明模型组不同，新增 5 个路径/slug 单测（共 18 个）。核心 Skill 行为与 v0.5.2 一致。
 
 ### 为什么需要规则记忆
 
@@ -63,7 +63,7 @@ Pressure Repair 只发布一个安装包：
 
 先选择来源：
 
-- **v0.5.2：**最新 tagged Release 及其 `pressure-repair-0.5.2.zip` 资产。
+- **v0.5.3：**最新 tagged Release 及其 `pressure-repair-0.5.3.zip` 资产。
 - **main：**当前开发分支。
 
 然后按宿主选择插件路径或纯 Skill 路径。
@@ -74,10 +74,10 @@ Pressure Repair 只发布一个安装包：
 
 添加**一个**市场来源。
 
-安装 v0.5.2 Release：
+安装 v0.5.3 Release：
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.2
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.3
 ```
 
 安装 `main`：
@@ -139,12 +139,12 @@ claude plugin list
 
 安装后启动新会话，让 `SessionStart` hook 执行。插件使用 `.claude-plugin/plugin.json` 和 `hooks/hooks.json`。
 
-#### v0.5.2 Release 压缩包：单会话插件加载
+#### v0.5.3 Release 压缩包：单会话插件加载
 
-只测试 v0.5.2 Release 资产、不做持久安装时：
+只测试 v0.5.3 Release 资产、不做持久安装时：
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.2/pressure-repair-0.5.2.zip"
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.3/pressure-repair-0.5.3.zip"
 ```
 
 `--plugin-url` 只为该会话加载压缩包，不会为未来会话安装插件。
@@ -208,7 +208,7 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.c
 
 ### 让你的 AI 帮你安装
 
-把仓库地址交给 AI，说明宿主，并选择 `v0.5.2` 或 `main`，然后粘贴：
+把仓库地址交给 AI，说明宿主，并选择 `v0.5.3` 或 `main`，然后粘贴：
 
 ```text
 请读取 pressure-repair 仓库及其 README。为我的宿主安装一种 pressure-repair

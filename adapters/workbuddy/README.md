@@ -1,6 +1,6 @@
 # Pressure Repair — WorkBuddy adapter
 
-Adapter package **1.0.0** wrapping Pressure Repair **0.5.2**
+Adapter package **1.0.0** wrapping Pressure Repair **0.5.3**
 (https://github.com/hchengrui9-del/pressure-repair) for WorkBuddy 5.13.2.
 
 ## What it does
@@ -37,10 +37,12 @@ automatic injection/extraction degrades.
    `register_plugin.py <plugin-dir>` (generates `marketplace.json`).
 3. In WorkBuddy: 专家·技能·连接器 → 技能 → 套件 → + 添加市场， enter the
    local marketplace path, then install the Pressure Repair card.
-4. Restart WorkBuddy. Hook commands use a `python3`/`python` fallback on
-   POSIX shells and `commandWindows` with `python` on Windows; no
-   machine-specific interpreter or plugin path needs editing. Python 3 must
-   be on `PATH`.
+4. Restart WorkBuddy. WorkBuddy 5.13.2 executes hook commands through its
+   bundled Git Bash and reads the `command` field; `commandWindows` is not
+   recognized. `hooks/hooks.json` uses a shell loop that probes `python3`
+   then `python` with `-c "import sys"` before running the bundled hook,
+   so no machine-specific interpreter or plugin path needs editing.
+   Python 3 must be on `PATH`.
 
 ## Updating
 

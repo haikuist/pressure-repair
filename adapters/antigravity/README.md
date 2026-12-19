@@ -1,6 +1,6 @@
 # Pressure Repair — Antigravity adapter
 
-Native Antigravity plugin wrapping pressure-repair 0.5.2: skill protocol,
+Native Antigravity plugin wrapping pressure-repair 0.5.3: skill protocol,
 SessionStart injection of up to 5 user-approved rework rules, and
 PreInvocation rework listening that stores `suggested` candidate rules
 (never auto-active; the agent asks once after the repair).
@@ -32,10 +32,12 @@ agy plugin list
 
 - `hooks.json` must sit at the plugin root (native plugin discovery does
   not relocate `hooks/hooks.json`).
-- Hook commands in `hooks.json` run the bundled `hooks/pr_hook.py` relative
-  to the plugin root. They use a `python3 ... || python ...` fallback that
-  works under both `sh -c` and `cmd /c`; no machine-specific interpreter or
-  user path needs editing. Python 3 must be on `PATH`.
+- Antigravity exposes `PLUGIN_ROOT` and `PLUGIN_DATA` (not
+  `AGY_PLUGIN_ROOT`) to plugin hooks. `hooks.json` resolves
+  `hooks/pr_hook.py` from `PLUGIN_ROOT` in Python, falling back to the
+  documented plugin-folder cwd on older hosts without `PLUGIN_ROOT`, and
+  tries `python` then `python3`. It needs no machine-specific install
+  path, and current hosts do not depend on cwd. Python 3 must be on `PATH`.
 - PreInvocation fires before every model call; candidate extraction is
   deduped per (conversation, user prompt) in
   `~/.pressure-repair/antigravity-seen.json`.

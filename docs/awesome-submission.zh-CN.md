@@ -16,7 +16,7 @@
 
 Pressure Repair 补充已有编程、写作、研究、设计和媒体工作流。它解释失败反馈、限制修复范围、保护有效细节，再把生产与验证交还领域工作流。
 
-v0.5.2 Release 是单包，包含本地、按项目隔离的已批准规则记忆、B 阶段候选 hook，以及 WorkBuddy、DSH、Antigravity 的已实测适配包。支持的返工信号可以生成不生效的 `suggested` 候选，提示时可注入相关已批准规则，候选只有明确批准后才生效。各宿主共用一个本地规则库；助手只使用 Python 3 标准库和本地 JSON，不训练模型，也不抓取原始对话转录。
+v0.5.3 Release 是单包，包含本地、按项目隔离的已批准规则记忆、B 阶段候选 hook，以及 WorkBuddy、DSH、Antigravity 的已实测适配包。支持的返工信号可以生成不生效的 `suggested` 候选，提示时可注入相关已批准规则，候选只有明确批准后才生效。各宿主共用一个本地规则库；助手只使用 Python 3 标准库和本地 JSON，不训练模型，也不抓取原始对话转录。
 
 ## 分类建议
 
@@ -33,14 +33,14 @@ v0.5.2 Release 是单包，包含本地、按项目隔离的已批准规则记�
 ## 链接
 
 - 仓库：https://github.com/hchengrui9-del/pressure-repair
-- 最新 Release（v0.5.2）：https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.5.2
+- 最新 Release（v0.5.3）：https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.5.3
 - 英文 README：https://github.com/hchengrui9-del/pressure-repair/blob/main/README.md
 - 中文 README：https://github.com/hchengrui9-del/pressure-repair/blob/main/README.zh-CN.md
 - 许可证：https://github.com/hchengrui9-del/pressure-repair/blob/main/LICENSE
 
 ## 供审核者核对的边界
 
-- 最新 tagged Release 是 v0.5.2，包含宿主适配包与 B 阶段候选 hook。
+- 最新 tagged Release 是 v0.5.3，包含宿主适配包与 B 阶段候选 hook。
 - 仓库包含 Claude Code 包装，但不声称已在真实宿主实测。
 - 实验版；不声称已完成独立跨模型验证，也不声称不同模型效果一致。
 - 它是恢复层，不是领域生产工作流。

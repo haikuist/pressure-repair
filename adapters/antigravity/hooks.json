@@ -3,14 +3,14 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "python3 -X utf8 hooks/pr_hook.py SessionStart || python -X utf8 hooks/pr_hook.py SessionStart",
+        "command": "python -X utf8 -c \"import os,runpy,sys; p=os.path.join(os.environ.get('PLUGIN_ROOT') or os.getcwd(),'hooks','pr_hook.py'); sys.argv=[p,'SessionStart']; runpy.run_path(p,run_name='__main__')\" || python3 -X utf8 -c \"import os,runpy,sys; p=os.path.join(os.environ.get('PLUGIN_ROOT') or os.getcwd(),'hooks','pr_hook.py'); sys.argv=[p,'SessionStart']; runpy.run_path(p,run_name='__main__')\"",
         "timeout": 15
       }
     ],
     "PreInvocation": [
       {
         "type": "command",
-        "command": "python3 -X utf8 hooks/pr_hook.py PreInvocation || python -X utf8 hooks/pr_hook.py PreInvocation",
+        "command": "python -X utf8 -c \"import os,runpy,sys; p=os.path.join(os.environ.get('PLUGIN_ROOT') or os.getcwd(),'hooks','pr_hook.py'); sys.argv=[p,'PreInvocation']; runpy.run_path(p,run_name='__main__')\" || python3 -X utf8 -c \"import os,runpy,sys; p=os.path.join(os.environ.get('PLUGIN_ROOT') or os.getcwd(),'hooks','pr_hook.py'); sys.argv=[p,'PreInvocation']; runpy.run_path(p,run_name='__main__')\"",
         "timeout": 15
       }
     ]

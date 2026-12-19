@@ -13,7 +13,7 @@ Turn user dissatisfaction into one evidence-based, minimal-scope repair instead 
 
 When an agent is rejected, it should not rewrite everything or keep defending the same output. It should find the real problem first, fix only what needs fixing, and keep what was already right.
 
-> **Version note:** the latest Release is **v0.5.2**. It adds a lightweight tested-environments checklist, standard-library regression tests, portable adapter hook paths, a post-install smoke check, and a three-model E7 A/B check in the Release notes. Core skill behavior is unchanged from v0.5.1.
+> **Version note:** the latest Release is **v0.5.3**. It fixes WorkBuddy 5.13.2 hook execution (the host ignores `commandWindows`; the hook now probes Python through its bundled Git Bash), makes Antigravity hooks independent of cwd via `PLUGIN_ROOT`, adds the 0.5.2 E7 result table with a model-group warning to `docs/tested-environments.md`, and adds five path/slug tests (18 total). Core skill behavior is unchanged from v0.5.2.
 
 ### Why rule memory exists
 
@@ -63,7 +63,7 @@ The old Core/Plus split is retired: there is one package and one behavior identi
 
 Choose your source first:
 
-- **v0.5.2:** the latest tagged Release and its `pressure-repair-0.5.2.zip` asset.
+- **v0.5.3:** the latest tagged Release and its `pressure-repair-0.5.3.zip` asset.
 - **main:** the current development branch.
 
 Then choose either the plugin path or the skill-only path for your host.
@@ -74,10 +74,10 @@ Then choose either the plugin path or the skill-only path for your host.
 
 Add **one** marketplace source.
 
-For the v0.5.2 Release:
+For the v0.5.3 Release:
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.2
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.3
 ```
 
 For `main`:
@@ -139,12 +139,12 @@ claude plugin list
 
 Start a new session after installation to run the `SessionStart` hook. The plugin uses `.claude-plugin/plugin.json` and `hooks/hooks.json`.
 
-#### v0.5.2 Release archive: one-session plugin load
+#### v0.5.3 Release archive: one-session plugin load
 
-To test the exact v0.5.2 Release asset without a persistent installation:
+To test the exact v0.5.3 Release asset without a persistent installation:
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.2/pressure-repair-0.5.2.zip"
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.3/pressure-repair-0.5.3.zip"
 ```
 
 `--plugin-url` loads the archive for that session only. It does not install the plugin for future sessions.
@@ -212,7 +212,7 @@ Run these three checks after installation:
 
 ### Ask your AI to install it
 
-Give your AI the repository URL, identify your host, and choose either `v0.5.2` or `main`, then paste:
+Give your AI the repository URL, identify your host, and choose either `v0.5.3` or `main`, then paste:
 
 ```text
 Read the pressure-repair repository and its README. Install one pressure-repair

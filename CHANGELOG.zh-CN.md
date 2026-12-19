@@ -8,6 +8,31 @@
 - **0.4——安全的候选规则：**如果自动把每次返工线索都存成永久规则，误读或一次性抱怨会变成长期约束。候选只保持 `suggested` 状态，不会自动生效，修复结束后最多询问一次。
 - **0.5——多宿主适配：**只有一个宿主不够用。轻量适配包和 `ADAPTING.zh-CN.md` 把同样的行为带到更多宿主，同时保持同一个本地规则库。
 
+## [0.5.3] — 2026-12-19
+
+宿主兼容性与路径测试版本。核心 Skill 行为与 0.5.2 一致，未改动。
+
+### 修复
+
+- WorkBuddy 5.13.2：真宿主复测确认它不认 `commandWindows`，而是通过内置 Git Bash 执行
+  `command` 字段。改为用 shell 循环实际执行 `-c "import sys"` 来探测
+  `python3`/`python`，避免命中 Windows Store 的 `python3` 假入口。
+- Antigravity：不支持 `AGY_PLUGIN_ROOT`，宿主提供的是 `PLUGIN_ROOT` 和
+  `PLUGIN_DATA`。Hook 命令改为在 Python 中从 `PLUGIN_ROOT` 解析
+  `hooks/pr_hook.py`（没有 `PLUGIN_ROOT` 的旧宿主回退到文档保证的插件
+  目录 cwd），因此当前宿主不依赖 cwd；并重新通过 `agy plugin validate --strict`。
+
+### 新增
+
+- 将 0.5.2 E7 三模型单样本 A/B 结果表补入 `docs/tested-environments.md`，并明确标注
+  这轮模型组与 0.2.1 那批不同、不要混比。
+- 新增 5 个 WorkBuddy / Antigravity 路径与 slug 回归测试（共 18 个），覆盖时间戳目录归一、
+  transcript slug 解析、cwd 优先级和 Antigravity brain scratch 作用域。
+
+### 变更
+
+- 将当前版本引用同步到 0.5.3。
+
 ## [0.5.2] — 2026-12-19
 
 文档、测试与适配包可移植性版本。核心 Skill 行为与 0.5.1 一致，未改动。
@@ -140,7 +165,8 @@ B 阶段候选 hook，随 v0.4.0 发布。
 - 中文覆盖是完整的四模型 0.2.0 探索性基线，不是 0.2.1 测试。
 - 单样本结果不能证明稳定性、通用性或独立跨模型验证。
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.2...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.3...main
+[0.5.3]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.4.0...v0.5.0

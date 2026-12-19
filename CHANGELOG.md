@@ -8,6 +8,37 @@ All notable changes to Pressure Repair are documented here. The format follows [
 - **0.4 - safe candidates:** automatically saving every rework cue could turn a misread or one-off complaint into a permanent rule. Candidates stay `suggested`, never activate on their own, and the agent asks once after the repair.
 - **0.5 - host adapters:** one host was not enough. Thin adapters and `ADAPTING.md` bring the same behavior to more hosts without splitting the local rule store.
 
+## [0.5.3] — 2026-12-19
+
+Host compatibility and path-testing release. Core skill behavior is unchanged
+from 0.5.2.
+
+### Fixed
+
+- WorkBuddy 5.13.2: real-host retest showed that the host ignores
+  `commandWindows` and executes the `command` field through its bundled Git
+  Bash. Replaced it with a shell loop that probes `python3` then `python` by
+  executing `-c "import sys"`, avoiding the Windows Store `python3` stub.
+- Antigravity: `AGY_PLUGIN_ROOT` is not supported; the host provides
+  `PLUGIN_ROOT` and `PLUGIN_DATA`. Hook commands now resolve
+  `hooks/pr_hook.py` from `PLUGIN_ROOT` in Python (falling back to the
+  documented plugin-folder cwd on older hosts without `PLUGIN_ROOT`), so
+  current hosts do not depend on cwd. Revalidated with
+  `agy plugin validate --strict`.
+
+### Added
+
+- Added the 0.5.2 E7 single-sample three-model A/B result table to
+  `docs/tested-environments.md`, explicitly separating this model group from
+  the 0.2.1 batch.
+- Added five WorkBuddy and Antigravity path/slug regression tests (18 tests
+  total), covering timestamp directory normalization, transcript slug parsing,
+  cwd precedence, and Antigravity brain-scratch scoping.
+
+### Changed
+
+- Synchronized current version references to 0.5.3.
+
 ## [0.5.2] — 2026-12-19
 
 Documentation, test, and adapter-portability release. Core skill behavior is
@@ -157,7 +188,8 @@ This prerelease was explicitly labeled **experimental** and was not independentl
 - Chinese coverage was a complete four-model 0.2.0 exploratory baseline, not a test of 0.2.1.
 - Single-sample results did not establish stability, generality, or independent cross-model validation.
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.2...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.3...main
+[0.5.3]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.4.0...v0.5.0
