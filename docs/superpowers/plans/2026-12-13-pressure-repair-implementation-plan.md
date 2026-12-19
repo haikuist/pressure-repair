@@ -19,7 +19,7 @@
 
 ## 2. 执行假设
 
-1. 现有 `D:\发现与构建` Git 根目录就是产品仓库，不另建嵌套仓库。
+1. 现有 Git 根目录就是产品仓库，不另建嵌套仓库。
 2. 已提交的设计规格保持当前位置并纳入最终仓库。
 3. 现存未跟踪备份目录不移动、不删除，只通过 `.gitignore` 避免误提交。
 4. 首版版本号为 `0.1.0`。
@@ -126,7 +126,7 @@ rg -n "真实性|范围保护|下一步行动" evaluations/rubric.md
 **命令**
 
 ```powershell
-python "C:\Users\Arthur\.codex\skills\.system\skill-creator\scripts\init_skill.py" `
+python "<path-to-skill-creator>\scripts\init_skill.py" `
   pressure-repair `
   --path "skills" `
   --resources "references" `
@@ -182,7 +182,7 @@ Get-Content -Raw "skills/pressure-repair/agents/openai.yaml"
 **验证**
 
 ```powershell
-python "C:\Users\Arthur\.codex\skills\.system\skill-creator\scripts\quick_validate.py" "skills/pressure-repair"
+python "<path-to-skill-creator>\scripts\quick_validate.py" "skills/pressure-repair"
 rg -n "TODO|TBD|placeholder" "skills/pressure-repair"
 (Get-Content "skills/pressure-repair/SKILL.md").Count
 ```
@@ -280,7 +280,7 @@ rg -n "硬性门槛|SKILL.md|跨模型|dist" docs/maintainer-iteration.md
 执行：
 
 ```powershell
-python "C:\Users\Arthur\.codex\skills\.system\skill-creator\scripts\quick_validate.py" "skills/pressure-repair"
+python "<path-to-skill-creator>\scripts\quick_validate.py" "skills/pressure-repair"
 git diff --check
 rg -n "T[O]DO|T[B]D|placeh[o]lder" skills evaluations README.md README.zh-CN.md docs/maintainer-iteration.md
 ```
@@ -318,7 +318,7 @@ rg -n "T[O]DO|T[B]D|placeh[o]lder" skills evaluations README.md README.zh-CN.md 
 ```powershell
 git status --short --branch
 git diff --check 3296c78..HEAD
-python "C:\Users\Arthur\.codex\skills\.system\skill-creator\scripts\quick_validate.py" "skills/pressure-repair"
+python "<path-to-skill-creator>\scripts\quick_validate.py" "skills/pressure-repair"
 ```
 
 预期：

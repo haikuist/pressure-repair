@@ -87,7 +87,7 @@ reference rather than deleting concrete behavior.
 Run:
 
 ```powershell
-python "C:\Users\Arthur\.codex\skills\.system\skill-creator\scripts\quick_validate.py" "skills/pressure-repair"
+python "<path-to-skill-creator>\scripts\quick_validate.py" "skills/pressure-repair"
 git diff --check
 ```
 

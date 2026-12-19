@@ -1,6 +1,6 @@
 # Pressure Repair — WorkBuddy adapter
 
-Adapter package **1.0.0** wrapping Pressure Repair **0.5.0**
+Adapter package **1.0.0** wrapping Pressure Repair **0.5.1**
 (https://github.com/hchengrui9-del/pressure-repair) for WorkBuddy 5.13.2.
 
 ## What it does

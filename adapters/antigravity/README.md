@@ -1,6 +1,6 @@
 # Pressure Repair — Antigravity adapter
 
-Native Antigravity plugin wrapping pressure-repair 0.5.0: skill protocol,
+Native Antigravity plugin wrapping pressure-repair 0.5.1: skill protocol,
 SessionStart injection of up to 5 user-approved rework rules, and
 PreInvocation rework listening that stores `suggested` candidate rules
 (never auto-active; the agent asks once after the repair).
@@ -10,16 +10,17 @@ Rules are local-only and shared with the Codex / WorkBuddy / DSH adapters:
 
 ## Install
 
+Adjust the hook paths in `hooks.json` to your machine before installing:
+
 ```text
 agy plugin install <path-to-this-folder>
-agy plugin enable pressure-repair
 ```
 
-The plugin ships `"disabled": true` in `plugin.json`, so it stays off
-until explicitly enabled. Enable/disable state is recorded in
-`~/.gemini/config/config.json` under `plugins.pressure-repair.enabled`
-and survives reinstalls; the settings UI plugin section toggles the same
-entry.
+The plugin is enabled by default on a fresh install. Enable/disable state is
+recorded in `~/.gemini/config/config.json` under
+`plugins.pressure-repair.enabled` and survives reinstalls; the settings UI
+plugin section toggles the same entry. To keep it off, run
+`agy plugin disable pressure-repair`.
 
 ## Disable / re-enable
 

@@ -13,7 +13,7 @@ Turn user dissatisfaction into one evidence-based, minimal-scope repair instead 
 
 When an agent is rejected, it should not rewrite everything or keep defending the same output. It should find the real problem first, fix only what needs fixing, and keep what was already right.
 
-> **Version note:** the latest Release is **v0.5.0**. It adds tested host adapters for WorkBuddy, DeepSeek Harness (DSH), and Antigravity, plus [ADAPTING.md](ADAPTING.md), a self-adaptation contract for hosts without a shipped adapter. The Stage B hook behavior from v0.4.0 is unchanged.
+> **Version note:** the latest Release is **v0.5.1**. It includes the tested host adapters for WorkBuddy, DeepSeek Harness (DSH), and Antigravity, and enables the Antigravity adapter by default. Core hook and rule behavior are unchanged from v0.4.0.
 
 ## The behavior change
 
@@ -55,7 +55,7 @@ The old Core/Plus split is retired: there is one package and one behavior identi
 
 Choose your source first:
 
-- **v0.5.0:** the latest tagged Release and its `pressure-repair-0.5.0.zip` asset.
+- **v0.5.1:** the latest tagged Release and its `pressure-repair-0.5.1.zip` asset.
 - **main:** the current development branch.
 
 Then choose either the plugin path or the skill-only path for your host.
@@ -66,10 +66,10 @@ Then choose either the plugin path or the skill-only path for your host.
 
 Add **one** marketplace source.
 
-For the v0.5.0 Release:
+For the v0.5.1 Release:
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.0
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.1
 ```
 
 For `main`:
@@ -131,12 +131,12 @@ claude plugin list
 
 Start a new session after installation to run the `SessionStart` hook. The plugin uses `.claude-plugin/plugin.json` and `hooks/hooks.json`.
 
-#### v0.5.0 Release archive: one-session plugin load
+#### v0.5.1 Release archive: one-session plugin load
 
-To test the exact v0.5.0 Release asset without a persistent installation:
+To test the exact v0.5.1 Release asset without a persistent installation:
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.0/pressure-repair-0.5.0.zip"
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.1/pressure-repair-0.5.1.zip"
 ```
 
 `--plugin-url` loads the archive for that session only. It does not install the plugin for future sessions.
@@ -171,9 +171,10 @@ README has the exact install steps for its host:
   skill copy in [`adapters/dsh/`](adapters/dsh/README.md). Install through
   the DSH plugin manager; do not hand-edit the profile manifest.
 - **Antigravity** (tested on 2.41.3): native plugin in
-  [`adapters/antigravity/`](adapters/antigravity/README.md). It ships
-  disabled; enable it explicitly with `agy plugin enable pressure-repair`
-  after adjusting the hook paths in `hooks.json` to your machine.
+  [`adapters/antigravity/`](adapters/antigravity/README.md). It is enabled
+  by default after installation. Adjust the hook paths in `hooks.json` to
+  your machine before installing; use `agy plugin disable pressure-repair`
+  if you want to keep it off.
 
 ### Other hosts
 
@@ -189,13 +190,13 @@ and skill-only degradation when the host has no hook events.
 | Codex | Plugin (repository root) | Tested on a real host |
 | WorkBuddy | Adapter plugin | Tested on a real host (5.13.2) |
 | DeepSeek Harness (DSH) | Adapter bundle + skill | Tested on a real host (0.3.0-rc.4) |
-| Antigravity | Adapter plugin, ships disabled | Tested on a real host (2.41.3) |
+| Antigravity | Adapter plugin, enabled by default | Tested on a real host (2.41.3) |
 | Claude Code | Plugin (repository root) | Manifest included, **not tested** on a real host |
 | Other hosts | Skill layer, or self-adapt via ADAPTING.md | Depends on host events |
 
 ### Ask your AI to install it
 
-Give your AI the repository URL, identify your host, and choose either `v0.5.0` or `main`, then paste:
+Give your AI the repository URL, identify your host, and choose either `v0.5.1` or `main`, then paste:
 
 ```text
 Read the pressure-repair repository and its README. Install one pressure-repair

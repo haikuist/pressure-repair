@@ -2,6 +2,18 @@
 
 此处记录 Pressure Repair 的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本使用语义化版本风格标签。
 
+## [0.5.1] — 2026-12-19
+
+修正版：Antigravity 适配包在全新安装时默认启用。核心协议、规则存储、hook、
+候选处理及其他适配包与 v0.5.0 一致，未改动。
+
+### 修复
+
+- 移除 `adapters/antigravity/plugin.json` 中误加的 `"disabled": true` 字段。
+- 更新 Antigravity 安装与宿主支持文档，说明全新安装默认启用，同时保留
+  显式禁用和重新启用方式。
+- 同步当前包版本引用到 0.5.1。
+
 ## [0.5.0] — 2026-12-19
 
 宿主适配包与自适配契约，随 v0.5.0 发布。核心协议与规则行为与 v0.4.0 一致，未改动。
@@ -15,8 +27,8 @@
   在真实 DSH 0.3.0-rc.4 宿主实测。经 DSH 插件管理器安装，不要手改
   profile 清单。
 - 新增 `adapters/antigravity/`：Antigravity 原生插件（SessionStart 注入、
-  PreInvocation 候选提取），在真实 Antigravity 2.41.3 宿主实测。出厂禁用，
-  须明确启用；`hooks.json` 的 hook 路径需按本机调整。
+  PreInvocation 候选提取），在真实 Antigravity 2.41.3 宿主实测。
+  `hooks.json` 的 hook 路径需按本机调整；默认启用修正见 0.5.1。
 - 新增 `ADAPTING.md` 与 `ADAPTING.zh-CN.md`：没有现成适配包的宿主的
   自适配契约——规则库格式、注入（≤5）与候选上限、候选永不自动生效、
   只问一次、共用 `~/.pressure-repair/rules.json`、标记验证、纯 Skill 降级。
@@ -102,7 +114,8 @@ B 阶段候选 hook，随 v0.4.0 发布。
 - 中文覆盖是完整的四模型 0.2.0 探索性基线，不是 0.2.1 测试。
 - 单样本结果不能证明稳定性、通用性或独立跨模型验证。
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.0...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.1...main
+[0.5.1]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.2.1...v0.3.0

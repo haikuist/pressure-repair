@@ -13,7 +13,7 @@
 
 AI 被否定后，不是全盘重写，也不是继续硬撑——它应该先查清真正的问题，只修该修的部分，把已经做对的留下来。
 
-> **版本说明：**最新 Release 是 **v0.5.0**，新增 WorkBuddy、DeepSeek Harness（DSH）、Antigravity 三个已实测宿主适配包，以及 [ADAPTING.zh-CN.md](ADAPTING.zh-CN.md) 自适配指南（没有现成适配包的宿主照它自适配）。v0.4.0 的 B 阶段 hook 行为不变。
+> **版本说明：**最新 Release 是 **v0.5.1**，包含 WorkBuddy、DeepSeek Harness（DSH）、Antigravity 三个已实测宿主适配包，并将 Antigravity 适配包改为默认启用。核心 hook 与规则行为与 v0.4.0 一致。
 
 ## 带来的行为变化
 
@@ -55,7 +55,7 @@ Pressure Repair 只发布一个安装包：
 
 先选择来源：
 
-- **v0.5.0：**最新 tagged Release 及其 `pressure-repair-0.5.0.zip` 资产。
+- **v0.5.1：**最新 tagged Release 及其 `pressure-repair-0.5.1.zip` 资产。
 - **main：**当前开发分支。
 
 然后按宿主选择插件路径或纯 Skill 路径。
@@ -66,10 +66,10 @@ Pressure Repair 只发布一个安装包：
 
 添加**一个**市场来源。
 
-安装 v0.5.0 Release：
+安装 v0.5.1 Release：
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.0
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.1
 ```
 
 安装 `main`：
@@ -131,12 +131,12 @@ claude plugin list
 
 安装后启动新会话，让 `SessionStart` hook 执行。插件使用 `.claude-plugin/plugin.json` 和 `hooks/hooks.json`。
 
-#### v0.5.0 Release 压缩包：单会话插件加载
+#### v0.5.1 Release 压缩包：单会话插件加载
 
-只测试 v0.5.0 Release 资产、不做持久安装时：
+只测试 v0.5.1 Release 资产、不做持久安装时：
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.0/pressure-repair-0.5.0.zip"
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.1/pressure-repair-0.5.1.zip"
 ```
 
 `--plugin-url` 只为该会话加载压缩包，不会为未来会话安装插件。
@@ -169,9 +169,9 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.c
   见 [`adapters/dsh/`](adapters/dsh/README.md)。经 DSH 插件管理器安装，
   不要手改 profile 清单。
 - **Antigravity**（2.41.3 实测）：原生插件，见
-  [`adapters/antigravity/`](adapters/antigravity/README.md)。出厂禁用；
-  把 `hooks.json` 里的 hook 路径改成本机路径后，用
-  `agy plugin enable pressure-repair` 明确启用。
+  [`adapters/antigravity/`](adapters/antigravity/README.md)。安装后默认启用。
+  安装前请把 `hooks.json` 里的 hook 路径改成本机路径；若想保持关闭，用
+  `agy plugin disable pressure-repair`。
 
 ### 其他宿主
 
@@ -186,13 +186,13 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.c
 | Codex | 插件（仓库根目录） | 真实宿主实测 |
 | WorkBuddy | 适配插件 | 真实宿主实测（5.13.2） |
 | DeepSeek Harness（DSH） | 适配 bundle + skill | 真实宿主实测（0.3.0-rc.4） |
-| Antigravity | 适配插件，出厂禁用 | 真实宿主实测（2.41.3） |
+| Antigravity | 适配插件，默认启用 | 真实宿主实测（2.41.3） |
 | Claude Code | 插件（仓库根目录） | 清单已包含，**未在真实宿主实测** |
 | 其他宿主 | Skill 层，或照 ADAPTING 自适配 | 取决于宿主事件机制 |
 
 ### 让你的 AI 帮你安装
 
-把仓库地址交给 AI，说明宿主，并选择 `v0.5.0` 或 `main`，然后粘贴：
+把仓库地址交给 AI，说明宿主，并选择 `v0.5.1` 或 `main`，然后粘贴：
 
 ```text
 请读取 pressure-repair 仓库及其 README。为我的宿主安装一种 pressure-repair

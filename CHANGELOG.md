@@ -2,6 +2,21 @@
 
 All notable changes to Pressure Repair are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use semantic-version-style tags.
 
+## [0.5.1] — 2026-12-19
+
+Correction release: the Antigravity adapter is enabled by default on fresh
+installs. Core protocol, rule storage, hooks, candidate behavior, and the
+other adapters are unchanged from v0.5.0.
+
+### Fixed
+
+- Removed the erroneous `"disabled": true` field from
+  `adapters/antigravity/plugin.json`.
+- Updated the Antigravity install and host-support documentation for
+  default-enabled fresh installs while preserving explicit disable and
+  re-enable controls.
+- Synchronized current package version references to 0.5.1.
+
 ## [0.5.0] — 2026-12-19
 
 Host adapters and a self-adaptation contract, released as v0.5.0. Core
@@ -18,8 +33,8 @@ protocol and rule behavior are unchanged from v0.4.0.
   manager; do not hand-edit the profile manifest.
 - Added `adapters/antigravity/`: native Antigravity plugin (SessionStart
   injection, PreInvocation candidate extraction), tested on a real
-  Antigravity 2.41.3 host. It ships disabled and must be enabled
-  explicitly; hook paths in `hooks.json` need local adjustment.
+  Antigravity 2.41.3 host. Hook paths in `hooks.json` need local
+  adjustment; 0.5.1 fixes the adapter's default-enabled behavior.
 - Added `ADAPTING.md` and `ADAPTING.zh-CN.md`: the self-adaptation
   contract for hosts without a shipped adapter — rule store format,
   injection (≤5) and candidate limits, suggested candidates never
@@ -109,7 +124,8 @@ This prerelease was explicitly labeled **experimental** and was not independentl
 - Chinese coverage was a complete four-model 0.2.0 exploratory baseline, not a test of 0.2.1.
 - Single-sample results did not establish stability, generality, or independent cross-model validation.
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.0...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.1...main
+[0.5.1]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.2.1...v0.3.0

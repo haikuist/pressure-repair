@@ -10,7 +10,7 @@ adapter. All adapters share one local rule store:
 | Codex | repository root (`.codex-plugin/`, `hooks/codex-hooks.json`) | Tested on a real host |
 | WorkBuddy | [`workbuddy/`](workbuddy/README.md) | Tested on a real host (5.13.2) |
 | DeepSeek Harness (DSH) | [`dsh/`](dsh/README.md) | Tested on a real host (0.3.0-rc.4) |
-| Antigravity | [`antigravity/`](antigravity/README.md) | Tested on a real host (2.41.3); ships disabled, enable explicitly |
+| Antigravity | [`antigravity/`](antigravity/README.md) | Tested on a real host (2.41.3); enabled by default |
 | Claude Code | repository root (`.claude-plugin/`, `hooks/hooks.json`) | Manifest included, **not tested** on a real host |
 
 Install only one form per host. Do not combine an adapter with a manual
