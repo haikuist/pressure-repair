@@ -35,8 +35,8 @@ projects is bundled as a runtime dependency.
 - License: Apache-2.0
 - Referenced upstream files: `integrations/codex-plugin/hooks/hooks.json` and
   `integrations/codex-plugin/skills/{remember,forget,search}/SKILL.md`.
-- How used: explicit user-invoked management boundaries and confirmation/delete
-  behavior for saved memory entries.
+- How used: explicit user-invoked management boundaries, prompt-time context
+  injection, and confirmation/delete behavior for saved memory entries.
 - License text: `licenses/Apache-2.0.txt`
 - No separate root `NOTICE` file was present in the upstream repository when
   checked on 2026-12-19.
@@ -51,6 +51,18 @@ projects is bundled as a runtime dependency.
   lock-file pattern in `skills/pressure-repair/scripts/repair_rules.py`.
 - License and transition text: `licenses/MCP-memory-LICENSE.txt`
 
+## mcp-memory-service
+
+- Repository: https://github.com/doobidoo/mcp-memory-service
+- License: Apache-2.0
+- Copyright: Copyright 2024 Heinrich Krupp
+- Referenced upstream files: `claude-hooks/utilities/auto-capture-patterns.js`,
+  `claude-hooks/core/auto-capture-hook.js`, and `codex/memory-hook.js`.
+- How used: the prompt-level rework signal detection and candidate-capture
+  pattern in `skills/pressure-repair/scripts/repair_rules.py`.
+- License text: `licenses/Apache-2.0.txt`
+- Upstream notice: `licenses/NOTICE-mcp-memory-service.txt`
+
 ## License texts
 
 - `licenses/Apache-2.0.txt`: Apache License 2.0, applicable to Apache-2.0
@@ -58,5 +70,7 @@ projects is bundled as a runtime dependency.
 - `licenses/MIT-superpowers.txt`: MIT license and copyright notice for
   obra/superpowers.
 - `licenses/NOTICE-claude-mem.txt`: upstream NOTICE for claude-mem.
+- `licenses/NOTICE-mcp-memory-service.txt`: upstream NOTICE for
+  mcp-memory-service.
 - `licenses/MCP-memory-LICENSE.txt`: upstream transition notice and license for
   modelcontextprotocol/servers/src/memory.

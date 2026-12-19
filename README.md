@@ -110,17 +110,25 @@ Do not trigger it for ordinary local edits such as "make the title shorter."
 
 ## Approved rework rules
 
-Only explicitly approved rules are saved. A rule is a short, project-scoped
-if-then sentence stored locally by `skills/pressure-repair/scripts/repair_rules.py`.
-New sessions load at most five active rules for the current project. Users can
-ask to list, disable, enable, or delete rules. The current user instruction
-always overrides stored rules, and disabled or deleted rules are not reactivated
-automatically. Only the approved rule text, project tag, status, and timestamps
+Only explicitly approved rules become active. The plugin's prompt hook watches
+rework signals, saves a `suggested` candidate for review, and surfaces relevant
+approved rules during rework prompts. Suggested candidates are never active
+until the user approves them; after finishing a repair, the agent can ask once
+whether to approve or dismiss the candidate.
+
+A rule is a short, project-scoped if-then sentence stored locally by
+`skills/pressure-repair/scripts/repair_rules.py`. New sessions load at most five
+active rules for the current project. Users can ask to list rules, approve or
+dismiss candidates, disable or enable approved rules, or delete rules. The
+current user instruction always overrides stored rules; if a stored rule
+conflicts with it, the conflict is disclosed and the user is asked whether to
+disable the old rule. Disabled, dismissed, and deleted rules are not reactivated
+automatically. Only rule text, project tag, status, seen count, and timestamps
 are stored; raw conversation transcripts are not captured, and the helper does
 not filter rule text by content type.
 
-The bundled helper supports `add`, `list`, `disable`, `enable`, `delete`, and
-`context`; it uses only the Python 3 standard library.
+The bundled helper supports `add`, `list`, `approve`, `dismiss`, `disable`,
+`enable`, `delete`, and `context`; it uses only the Python 3 standard library.
 
 ## Validation status
 

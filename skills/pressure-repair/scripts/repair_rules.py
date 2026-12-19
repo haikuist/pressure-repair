@@ -29,11 +29,15 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 
 MAX_LOAD_RULES = 5
+MAX_SUGGESTED_RULES = 5
+MAX_RELEVANT_RULES = 3
+RELEVANCE_THRESHOLD = 0.12
 MAX_WHEN_CHARS = 240
 MAX_THEN_CHARS = 500
 LOCK_TIMEOUT_SECONDS = 2.0
 LOCK_STALE_SECONDS = 30.0
-STATUSES = ("on", "off")
+STATUSES = ("on", "off", "suggested", "dismissed")
+STATUS_ORDER = {"on": 0, "suggested": 1, "off": 2, "dismissed": 3}
 
 _CJK_RUN_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+")
 _LATIN_WORD_RE = re.compile(r"[a-z0-9]+")
@@ -67,6 +71,30 @@ _DIRECTION_RE = re.compile(
     re.IGNORECASE,
 )
 _NAME_RE = re.compile(r"[\w.-]+(?:/[\w.-]+)+|[\w-]+\.[a-zA-Z]+|\b[A-Z][A-Z0-9_]{1,}\b")
+
+_REWORK_SIGNAL_RE = re.compile(
+    r"还是不对|又不对|又跑偏|跑偏了|又错了|你?改坏了?|又改坏|重做|返工|重来|根本没修|根本没改|"
+    r"\b(?:still wrong|wrong again|redo|rework|you broke|didn't fix|did not fix|not fixed|again)\b",
+    re.IGNORECASE,
+)
+_RULE_CUE_RE = re.compile(
+    r"不要|不能|不准|不许|保留|保持|只修|只改|只调整|必须|应该|以后|下次|别再|不要再|"
+    r"别改|别动|别把|别让|别用|别加|别删|避免|"
+    r"\b(?:do not|don't|never|keep|preserve|only|must|should|next time|from now on|avoid|stop)\b",
+    re.IGNORECASE,
+)
+_META_CLAUSE_RE = re.compile(
+    r"^(?:请)?(?:别|不要)?(?:解释|说明|废话|道歉)|^直接给|^直接告诉|^只回复|^不要说太多|"
+    r"^(?:no explanation|don't explain|do not explain|just give|reply only|say only)\b",
+    re.IGNORECASE,
+)
+_REWORK_PREFIX_ZH_RE = re.compile(
+    r"^(?:(?:还是不对|又不对|又错了|又跑偏了?|跑偏了?|你?改坏了?|重做|返工|重来)[，,：:\s-]*)"
+)
+_REWORK_PREFIX_EN_RE = re.compile(
+    r"^(?:(?:still wrong|wrong again|redo|rework|you broke it|it broke)[\s,:;\-]*)",
+    re.IGNORECASE,
+)
 
 
 class RuleError(Exception):
@@ -186,6 +214,14 @@ def _constraint_signature(when: str, then: str) -> Tuple[Any, ...]:
         tuple(sorted(direction)),
         tuple(sorted(numbers)),
         tuple(sorted(names)),
+    )
+
+
+def _same_rule_kind(left: Dict[str, Any], right: Dict[str, Any]) -> bool:
+    return (
+        _constraint_signature(left.get("when", ""), left.get("then", ""))
+        == _constraint_signature(right.get("when", ""), right.get("then", ""))
+        and rule_similarity(left, right) >= 0.9
     )
 
 
@@ -343,6 +379,8 @@ def _public_rule(rule: Dict[str, Any]) -> Dict[str, Any]:
         "status": rule["status"],
         "created_at": rule["created_at"],
         "updated_at": rule["updated_at"],
+        "origin": rule.get("origin", "user"),
+        "seen_count": int(rule.get("seen_count", 1) or 1),
     }
 
 
@@ -360,11 +398,15 @@ def add_rule(when_raw: str, then_raw: str, project_start: Optional[str] = None) 
                 existing["when"].casefold() == when.casefold()
                 and existing["then"].casefold() == then.casefold()
             )
-            same_constraints = (
-                _constraint_signature(existing["when"], existing["then"])
-                == _constraint_signature(when, then)
-            )
-            if same_text or (same_constraints and rule_similarity(existing, {"when": when, "then": then}) >= 0.9):
+            if same_text or _same_rule_kind(existing, {"when": when, "then": then}):
+                if existing["status"] == "suggested":
+                    existing["status"] = "on"
+                    existing["updated_at"] = _utc_now()
+                    _write_store(path, store)
+                    return {
+                        "action": "approved",
+                        "rule": _public_rule(existing),
+                    }
                 return {
                     "action": "unchanged",
                     "reason": "matching rule already exists",
@@ -380,6 +422,8 @@ def add_rule(when_raw: str, then_raw: str, project_start: Optional[str] = None) 
             "status": "on",
             "created_at": now,
             "updated_at": now,
+            "origin": "user",
+            "seen_count": 1,
         }
         store["rules"].append(rule)
         _write_store(path, store)
@@ -394,7 +438,7 @@ def list_rules(project_start: Optional[str] = None, show_all: bool = False) -> D
     ]
     rules = sorted(rules, key=lambda rule: rule["id"])
     rules = sorted(rules, key=lambda rule: rule["updated_at"], reverse=True)
-    rules = sorted(rules, key=lambda rule: 0 if rule["status"] == "on" else 1)
+    rules = sorted(rules, key=lambda rule: STATUS_ORDER.get(rule["status"], 99))
     return {
         "project": project,
         "show_all": show_all,
@@ -420,6 +464,10 @@ def change_status(
         if match["project_id"] != project["id"]:
             raise RuleError(
                 "Rule belongs to a different project; run this command from that project."
+            )
+        if match["status"] in ("suggested", "dismissed"):
+            raise RuleError(
+                "Candidate rules use approve or dismiss; enable/disable applies only to approved rules."
             )
         if match["status"] == status:
             return {"action": "unchanged", "rule": _public_rule(match)}
@@ -451,6 +499,190 @@ def delete_rule(rule_id: str, project_start: Optional[str] = None) -> Dict[str, 
         del store["rules"][index]
         _write_store(path, store)
     return {"action": "deleted", "rule": _public_rule(match)}
+
+
+def approve_rule(rule_id: str, project_start: Optional[str] = None) -> Dict[str, Any]:
+    project = project_identity(project_start)
+    path = store_path()
+    with _store_lock(path):
+        store = _read_store(path)
+        match = next((rule for rule in store["rules"] if rule["id"] == rule_id), None)
+        if match is None:
+            raise RuleError(f"Rule not found: {rule_id}")
+        if match["project_id"] != project["id"]:
+            raise RuleError(
+                "Rule belongs to a different project; run this command from that project."
+            )
+        if match["status"] == "on":
+            return {"action": "unchanged", "rule": _public_rule(match)}
+        match["status"] = "on"
+        match["updated_at"] = _utc_now()
+        _write_store(path, store)
+    return {"action": "approved", "rule": _public_rule(match)}
+
+
+def dismiss_rule(rule_id: str, project_start: Optional[str] = None) -> Dict[str, Any]:
+    project = project_identity(project_start)
+    path = store_path()
+    with _store_lock(path):
+        store = _read_store(path)
+        match = next((rule for rule in store["rules"] if rule["id"] == rule_id), None)
+        if match is None:
+            raise RuleError(f"Rule not found: {rule_id}")
+        if match["project_id"] != project["id"]:
+            raise RuleError(
+                "Rule belongs to a different project; run this command from that project."
+            )
+        if match["status"] == "dismissed":
+            return {"action": "unchanged", "rule": _public_rule(match)}
+        if match["status"] != "suggested":
+            raise RuleError(
+                "Only suggested candidate rules can be dismissed; use disable or delete for approved rules."
+            )
+        match["status"] = "dismissed"
+        match["updated_at"] = _utc_now()
+        _write_store(path, store)
+    return {"action": "dismissed", "rule": _public_rule(match)}
+
+
+def _split_prompt_clauses(prompt: str) -> List[str]:
+    normalized = _normalize_text(prompt)
+    clauses: List[str] = []
+    for chunk in re.split(r"[。！？!?；;\n]+|(?<!\d)\.(?!\d)", normalized):
+        for piece in re.split(r"[，,]+", chunk):
+            piece = piece.strip(" \t\r\n：:-\"'“”‘’")
+            if piece:
+                clauses.append(piece)
+    return clauses
+
+
+def _strip_rework_prefix(clause: str) -> str:
+    clause = clause.strip(" \t\r\n：:-\"'“”‘’")
+    previous = None
+    while clause and clause != previous:
+        previous = clause
+        clause = _REWORK_PREFIX_ZH_RE.sub("", clause, count=1).strip(" \t\r\n：:-\"'“”‘’")
+        clause = _REWORK_PREFIX_EN_RE.sub("", clause, count=1).strip(" \t\r\n：:-\"'“”‘’")
+    return clause
+
+
+def extract_candidate_rule(prompt: str) -> str:
+    normalized = _normalize_text(prompt)
+    if not normalized or not _REWORK_SIGNAL_RE.search(normalized):
+        return ""
+    selected: List[str] = []
+    seen = set()
+    for clause in _split_prompt_clauses(prompt):
+        clause = _strip_rework_prefix(clause)
+        if not clause or _META_CLAUSE_RE.search(clause):
+            continue
+        if not _RULE_CUE_RE.search(clause):
+            continue
+        key = clause.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        selected.append(clause)
+        if len(selected) >= 3:
+            break
+    if not selected:
+        return ""
+    separator = "；" if any(_CJK_RUN_RE.search(clause) for clause in selected) else ". "
+    candidate = ""
+    for clause in selected:
+        trial = f"{candidate}{separator if candidate else ''}{clause}"
+        if len(trial) > MAX_THEN_CHARS:
+            break
+        candidate = trial
+    return candidate or selected[0][:MAX_THEN_CHARS].rstrip()
+
+
+def suggest_candidate(then_raw: str, project_start: Optional[str] = None) -> Dict[str, Any]:
+    then = _clean_field(then_raw, field="then", max_length=MAX_THEN_CHARS, required=True)
+    project = project_identity(project_start)
+    path = store_path()
+    with _store_lock(path):
+        store = _read_store(path)
+        candidate_shape = {"when": "", "then": then}
+        for existing in store["rules"]:
+            if existing["project_id"] != project["id"]:
+                continue
+            if not _same_rule_kind(existing, candidate_shape):
+                continue
+            if existing["status"] == "suggested":
+                existing["seen_count"] = int(existing.get("seen_count", 1) or 1) + 1
+                existing["updated_at"] = _utc_now()
+                _write_store(path, store)
+                return {"action": "updated", "rule": _public_rule(existing)}
+            if existing["status"] == "dismissed":
+                return {"action": "suppressed", "reason": "matching rule was dismissed", "rule": _public_rule(existing)}
+            return {"action": "existing", "rule": _public_rule(existing)}
+        suggested_count = sum(
+            1
+            for rule in store["rules"]
+            if rule["project_id"] == project["id"] and rule["status"] == "suggested"
+        )
+        if suggested_count >= MAX_SUGGESTED_RULES:
+            return {"action": "capped", "reason": "suggested rule limit reached", "rule": None}
+        now = _utc_now()
+        rule = {
+            "id": _rule_id(project["id"], "", then),
+            "project_id": project["id"],
+            "project_name": project["name"],
+            "when": "",
+            "then": then,
+            "status": "suggested",
+            "created_at": now,
+            "updated_at": now,
+            "origin": "hook-candidate",
+            "seen_count": 1,
+        }
+        store["rules"].append(rule)
+        _write_store(path, store)
+    return {"action": "created", "rule": _public_rule(rule)}
+
+
+def _format_rule(rule: Dict[str, Any]) -> str:
+    when = str(rule.get("when", "")).strip()
+    then = str(rule.get("then", "")).strip()
+    return f"When {when}: {then}" if when else then
+
+
+def find_relevant_rules(
+    project_id: str,
+    prompt: str,
+    limit: int = MAX_RELEVANT_RULES,
+) -> List[Dict[str, Any]]:
+    store = _read_store(store_path())
+    scored: List[Tuple[float, Dict[str, Any]]] = []
+    prompt_features = _feature_weights(prompt)
+    for rule in store["rules"]:
+        if rule["project_id"] != project_id or rule["status"] != "on":
+            continue
+        score = _weighted_similarity(_feature_weights(_format_rule(rule)), prompt_features)
+        if score >= RELEVANCE_THRESHOLD:
+            scored.append((score, rule))
+    scored.sort(key=lambda item: (item[0], item[1]["updated_at"], item[1]["id"]), reverse=True)
+    return [_public_rule(rule) for _, rule in scored[:limit]]
+
+
+def _read_hook_payload() -> Dict[str, Any]:
+    stdin_data = "" if sys.stdin.isatty() else sys.stdin.read(1_000_000)
+    if not stdin_data.strip():
+        return {}
+    try:
+        payload = json.loads(stdin_data)
+    except json.JSONDecodeError:
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _hook_prompt(payload: Dict[str, Any]) -> str:
+    for key in ("prompt", "user_prompt", "message"):
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            return value
+    return ""
 
 
 def build_context(project_start: Optional[str] = None) -> Tuple[Dict[str, str], int, int, str]:
@@ -498,9 +730,8 @@ def context_summary(project_start: Optional[str] = None) -> Dict[str, Any]:
 def hook_session_start() -> int:
     context = ""
     try:
-        stdin_data = "" if sys.stdin.isatty() else sys.stdin.read(1_000_000)
-        payload = json.loads(stdin_data) if stdin_data.strip() else {}
-        cwd = payload.get("cwd") if isinstance(payload, dict) else None
+        payload = _read_hook_payload()
+        cwd = payload.get("cwd")
         if not isinstance(cwd, str) or not cwd.strip():
             cwd = os.getcwd()
         _, _, _, context = build_context(cwd)
@@ -518,6 +749,61 @@ def hook_session_start() -> int:
             ensure_ascii=False,
         )
     )
+    return 0
+
+
+def hook_user_prompt() -> int:
+    try:
+        payload = _read_hook_payload()
+        prompt = _hook_prompt(payload)
+        if not prompt or not _REWORK_SIGNAL_RE.search(_normalize_text(prompt)):
+            return 0
+        cwd = payload.get("cwd")
+        if not isinstance(cwd, str) or not cwd.strip():
+            cwd = os.getcwd()
+        project = project_identity(cwd)
+        candidate = None
+        candidate_text = extract_candidate_rule(prompt)
+        if candidate_text:
+            outcome = suggest_candidate(candidate_text, cwd)
+            if outcome["action"] in ("created", "updated"):
+                candidate = outcome["rule"]
+        relevant = find_relevant_rules(project["id"], prompt)
+        if not candidate and not relevant:
+            return 0
+        lines = [
+            f'Pressure Repair rework prompt detected for project "{project["name"]}". '
+            "The current user instruction always overrides stored rules."
+        ]
+        if relevant:
+            lines.append("Relevant approved project rules:")
+            for rule in relevant:
+                lines.append(f"- {_format_rule(rule)}")
+            lines.append(
+                "If a stored rule conflicts with the current user instruction, you MUST explicitly "
+                "disclose the conflict and ask whether to disable the old rule."
+            )
+        if candidate is not None:
+            lines.append("Candidate rule for user approval (status: suggested; NOT active):")
+            lines.append(f"- {_format_rule(candidate)} [id: {candidate['id']}]")
+            lines.append(
+                "Do not treat this candidate as active or interrupt the current repair for it. "
+                "After completing the repair, ask once whether the user wants to approve or dismiss it; "
+                "if the wording needs changes, ask for the corrected wording before saving it."
+            )
+        print(
+            json.dumps(
+                {
+                    "hookSpecificOutput": {
+                        "hookEventName": "UserPromptSubmit",
+                        "additionalContext": "\n".join(lines),
+                    }
+                },
+                ensure_ascii=False,
+            )
+        )
+    except Exception as exc:
+        print(f"[pressure-repair] {type(exc).__name__}: {exc}", file=sys.stderr)
     return 0
 
 
@@ -549,6 +835,11 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("rule_id", help="rule id from list")
         command.add_argument("--project", default="", help="project path (default: current directory)")
 
+    for name in ("approve", "dismiss"):
+        command = subparsers.add_parser(name, help=f"{name} a suggested rule by id")
+        command.add_argument("rule_id", help="rule id from list")
+        command.add_argument("--project", default="", help="project path (default: current directory)")
+
     delete = subparsers.add_parser("delete", help="delete a saved rule by id")
     delete.add_argument("rule_id", help="rule id from list")
     delete.add_argument("--project", default="", help="project path (default: current directory)")
@@ -562,6 +853,7 @@ def build_parser() -> argparse.ArgumentParser:
     context.add_argument("--project", default="", help="project path (default: current directory)")
 
     subparsers.add_parser("hook-session-start", help="emit Codex/Claude SessionStart JSON")
+    subparsers.add_parser("hook-user-prompt", help="detect rework signals and emit prompt context")
     return parser
 
 
@@ -572,6 +864,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         if args.command == "hook-session-start":
             return hook_session_start()
+        if args.command == "hook-user-prompt":
+            return hook_user_prompt()
         project = args.project or None
         if args.command == "add":
             result = add_rule(args.when, args.then, project)
@@ -581,6 +875,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             result = change_status(args.rule_id, "off", project)
         elif args.command == "enable":
             result = change_status(args.rule_id, "on", project)
+        elif args.command == "approve":
+            result = approve_rule(args.rule_id, project)
+        elif args.command == "dismiss":
+            result = dismiss_rule(args.rule_id, project)
         elif args.command == "delete":
             if not args.yes:
                 raise RuleError(

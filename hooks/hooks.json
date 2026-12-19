@@ -12,6 +12,18 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'PY=python3; command -v \"$PY\" >/dev/null 2>&1 || PY=python; exec \"$PY\" \"$CLAUDE_PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-user-prompt'",
+            "powershell": "& python \"${CLAUDE_PLUGIN_ROOT}/skills/pressure-repair/scripts/repair_rules.py\" hook-user-prompt",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

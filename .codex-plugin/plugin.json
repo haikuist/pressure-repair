@@ -1,7 +1,7 @@
 {
   "name": "pressure-repair",
   "version": "0.3.0",
-  "description": "Recover from failed feedback with bounded repairs and apply user-approved project rework rules across sessions.",
+  "description": "Recover from failed feedback with bounded repairs, hook-suggested project rules, and user-approved cross-session rule memory.",
   "author": {
     "name": "hchengrui9-del",
     "url": "https://github.com/hchengrui9-del"
@@ -21,7 +21,7 @@
   "interface": {
     "displayName": "Pressure Repair",
     "shortDescription": "Recover from rework with approved rules",
-    "longDescription": "Turn rejection and repeated rework into bounded, evidence-based repairs while preserving working parts. Save explicitly approved project rules locally and load up to five in new sessions; current user instructions always take priority.",
+    "longDescription": "Turn rejection and repeated rework into bounded, evidence-based repairs while preserving working parts. The prompt hook watches rework feedback and suggests candidate project rules for approval while surfacing relevant approved rules; up to five active rules load in new sessions. Current user instructions always take priority.",
     "developerName": "hchengrui9-del",
     "category": "Developer Tools",
     "capabilities": [

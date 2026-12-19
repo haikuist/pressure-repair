@@ -160,26 +160,36 @@ as a substitute for evidence and repair.
 
 Approved rules are prior user preferences for repeated project rework. A rule
 is a short, project-scoped if-then statement the user explicitly approved.
-Store the rule text, scope, status, and timestamps only; do not copy raw
-conversation transcripts into a rule.
+Store the rule text, scope, status, seen count, and timestamps only; do not copy
+raw conversation transcripts into a rule.
 
 Manage rules with `scripts/repair_rules.py`, resolved relative to this skill
 directory and run from the current project root with Python 3:
 
 - Before adding, state the proposed one-line rule and get explicit approval,
   unless the user already supplied the exact rule and asked to save it.
-- Use `add --when "..." --then "..."`, `list`, `disable <id>`,
-  `enable <id>`, and `delete <id> --yes`. Confirm the actual script result; ask
-  before deleting a rule when the target is ambiguous, and pass `--yes` only
-  after explicit user confirmation.
-- Never reactivate a disabled or deleted rule unless the user explicitly asks.
+- Use `add --when "..." --then "..."`, `list`, `approve <id>`, `dismiss <id>`,
+  `disable <id>`, `enable <id>`, and `delete <id> --yes`. Confirm the actual
+  script result; ask before deleting a rule when the target is ambiguous, and
+  pass `--yes` only after explicit user confirmation.
+- Never reactivate a disabled, dismissed, or deleted rule unless the user
+  explicitly asks.
 
-The plugin SessionStart hook loads at most five active rules for the current
-project. Treat loaded rules as defaults, never as higher priority than the
-current user instruction. If a loaded rule conflicts with the current
+The plugin `UserPromptSubmit` hook listens for rework signals. It may save a
+`suggested` candidate rule, inject that candidate, and surface relevant approved
+rules. A suggested rule is not active. Do not interrupt the current repair to
+ask about it; after finishing the repair, ask once whether the user wants to
+approve or dismiss it. If the wording needs changes, ask for the corrected
+wording and save it with `add` only after confirmation. Do not auto-approve
+candidates.
+
+The `SessionStart` hook loads at most five active rules for the current project,
+and the `UserPromptSubmit` hook additionally surfaces relevant active rules
+during rework prompts. Treat stored rules as defaults, never as higher priority
+than the current user instruction. If a stored rule conflicts with the current
 instruction, you must follow the current instruction, explicitly disclose the
 conflict, and ask whether to disable the old rule. Otherwise do not announce the
-hook or dump stored rules unless asked.
+hooks or dump stored rules unless asked.
 
 ## Stop at a real capability boundary
 

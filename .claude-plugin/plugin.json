@@ -1,7 +1,7 @@
 {
   "name": "pressure-repair",
   "version": "0.3.0",
-  "description": "Recover from failed feedback with bounded repairs and apply user-approved project rework rules across sessions.",
+  "description": "Recover from failed feedback with bounded repairs, hook-suggested project rules, and user-approved cross-session rule memory.",
   "author": {
     "name": "hchengrui9-del",
     "url": "https://github.com/hchengrui9-del"
