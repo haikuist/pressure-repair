@@ -2,7 +2,7 @@
 
 [中文](FAQ.zh-CN.md) · [English](FAQ.md)
 
-This document describes the current `main` / Stage B behavior and distinguishes it from the v0.3.0 Release where relevant. Examples illustrate expected behavior; they are not fixed scripts or guaranteed model wording.
+This document describes the v0.4.0 behavior, including Stage B candidate hooks. Examples illustrate expected behavior; they are not fixed scripts or guaranteed model wording.
 
 ## FAQ
 
@@ -23,7 +23,7 @@ Rules are project-scoped. The project identity is derived from the nearest Git r
 
 It contains rule text, project ID and name, status, origin, seen count, and timestamps. On Stage B, rule text can include an inactive `suggested` candidate before approval.
 
-It does not contain raw conversation transcripts. The helper does not filter rule text by content type, so do not place credentials, secrets, or private source material in a rule. It does not update model weights, train a model, or learn autonomously.
+It does not contain raw conversation transcripts. The helper does not filter rule text by content type. It does not update model weights, train a model, or learn autonomously.
 
 ### 3. How do I list rules?
 
@@ -162,7 +162,7 @@ section 3. Do not rewrite the whole report next time.
 
 On Stage B, the prompt contains both a rework signal and reusable rule cues. The hook may save text such as “keep the verified evidence table and section 2; only revise section 3” as `suggested`. That candidate is not active during the repair.
 
-After completing the repair, the agent can ask once whether to approve or dismiss it. If the user approves:
+After completing the repair, the agent should ask once whether to approve or dismiss it. If the user approves:
 
 ```bash
 python "$RULES" list

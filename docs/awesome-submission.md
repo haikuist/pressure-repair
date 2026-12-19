@@ -16,7 +16,7 @@ An experimental recovery layer that helps AI agents recheck rejected work, prese
 
 Pressure Repair supplements existing coding, writing, research, design, and media workflows. It interprets failure feedback, limits the repair scope, protects working details, and returns execution to the domain workflow for production and verification.
 
-The v0.3.0 Release combines the former Core/Plus packages into one package and adds local, project-scoped approved-rule memory. The current `main` branch adds Stage B `UserPromptSubmit` hooks: supported rework signals can create inactive `suggested` candidates, relevant approved rules can be surfaced during prompts, and candidates become active only after explicit approval. The helper uses Python 3 standard-library modules and local JSON storage; it does not train a model or capture raw conversation transcripts.
+The v0.4.0 Release is one package with local, project-scoped approved-rule memory and Stage B `UserPromptSubmit` hooks: supported rework signals can create inactive `suggested` candidates, relevant approved rules can be surfaced during prompts, and candidates become active only after explicit approval. The helper uses Python 3 standard-library modules and local JSON storage; it does not train a model or capture raw conversation transcripts.
 
 ## Suggested categories
 
@@ -33,14 +33,14 @@ Choose the closest existing section in the target list rather than creating a ne
 ## Links
 
 - Repository: https://github.com/hchengrui9-del/pressure-repair
-- Latest Release (v0.3.0): https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.3.0
+- Latest Release (v0.4.0): https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.4.0
 - English README: https://github.com/hchengrui9-del/pressure-repair/blob/main/README.md
 - Chinese README: https://github.com/hchengrui9-del/pressure-repair/blob/main/README.zh-CN.md
 - License: https://github.com/hchengrui9-del/pressure-repair/blob/main/LICENSE
 
 ## Accuracy notes for reviewers
 
-- Latest tagged Release: v0.3.0. Stage B candidate hooks are post-release changes on `main`, not a separate published Release.
+- Latest tagged Release: v0.4.0, including Stage B candidate hooks.
 - Experimental; no claim of independent cross-model validation or equal results across models.
 - It is a recovery layer, not a domain production workflow.
 - It does not update model weights, self-train, or automatically evolve its rules.

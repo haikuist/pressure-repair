@@ -9,8 +9,8 @@
 | 显示名 | Pressure Repair |
 | Slug / 包名 | `pressure-repair` |
 | 一句话标语 | 修复已核实的缺口，而不是重做整个交付物。 |
-| 当前 Release | v0.3.0 |
-| 开发状态 | 实验版；B 阶段候选 hook 位于 v0.3.0 之后的 `main` |
+| 当前 Release | v0.4.0 |
+| 开发状态 | 实验版；B 阶段候选 hook 已包含在 v0.4.0 |
 | 许可证 | MIT |
 | 作者 / 发布者 | `hchengrui9-del` |
 
@@ -32,7 +32,7 @@ Pressure Repair 是与领域 Skill 协作的恢复层，不替代领域 Skill。
 
 规则层：
 
-- v0.3.0 提供本地、按项目隔离的已批准规则，并通过插件 hook 在会话开始时加载。
+- v0.4.0 提供本地、按项目隔离的已批准规则、会话开始加载，以及通过插件 hook 的 B 阶段候选功能。
 - `main` 的 B 阶段新增返工提示检测、不生效的 `suggested` 候选、明确的 `approve` / `dismiss` 管理，以及提示时注入相关已批准规则。
 - 只有 `on` 规则生效；当前用户指令始终优先于已保存规则。
 - 使用本地 JSON；助手只依赖 Python 3 标准库，不发起网络调用。
@@ -59,7 +59,7 @@ Pressure Repair 是与领域 Skill 协作的恢复层，不替代领域 Skill。
 | 字段 | URL |
 | --- | --- |
 | 主页 / 仓库 | https://github.com/hchengrui9-del/pressure-repair |
-| Release | https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.3.0 |
+| Release | https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.4.0 |
 | Installation (English) | https://github.com/hchengrui9-del/pressure-repair/blob/main/README.md#install |
 | 安装说明（中文） | https://github.com/hchengrui9-del/pressure-repair/blob/main/README.zh-CN.md#安装 |
 | 规则助手源码 | https://github.com/hchengrui9-del/pressure-repair/blob/main/skills/pressure-repair/scripts/repair_rules.py |
@@ -69,5 +69,5 @@ Pressure Repair 是与领域 Skill 协作的恢复层，不替代领域 Skill。
 
 - 不要描述为自我改进、自我训练或自动进化。
 - 不要声称候选规则在批准前已经生效。
-- 不要把 v0.3.0 Release 与发布后的 B 阶段 `main` 改动合并成同一个版本号。
+- B 阶段候选 hook 是 v0.4.0 Release 的一部分。
 - 本备稿不声称已完成独立跨模型验证。

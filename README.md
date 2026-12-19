@@ -13,7 +13,7 @@ Turn user dissatisfaction into one evidence-based, minimal-scope repair instead 
 
 When an agent is rejected, it should not rewrite everything or keep defending the same output. It should find the real problem first, fix only what needs fixing, and keep what was already right.
 
-> **Version note:** the latest Release is **v0.3.0**. The `main` branch also contains post-release **Stage B** changes: a `UserPromptSubmit` hook that detects rework signals, stores inactive `suggested` candidates, and surfaces relevant approved rules. The plugin manifests on `main` may still display `0.3.0` until the next release.
+> **Version note:** the latest Release is **v0.4.0**. It includes the Stage B `UserPromptSubmit` hook that detects rework signals, stores inactive `suggested` candidates, and surfaces relevant approved rules.
 
 ## The behavior change
 
@@ -54,8 +54,8 @@ The old Core/Plus split is retired: there is one package and one behavior identi
 
 Choose your source first:
 
-- **v0.3.0:** the latest tagged Release and its `pressure-repair-0.3.0.zip` asset.
-- **main:** the current Stage B implementation described above.
+- **v0.4.0:** the latest tagged Release and its `pressure-repair-0.4.0.zip` asset.
+- **main:** the current development branch.
 
 Then choose either the plugin path or the skill-only path for your host.
 
@@ -65,25 +65,26 @@ Then choose either the plugin path or the skill-only path for your host.
 
 Add **one** marketplace source.
 
-For the v0.3.0 Release:
+For the v0.4.0 Release:
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.3.0
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.4.0
 ```
 
-For Stage B on `main`:
+For `main`:
 
 ```bash
 codex plugin marketplace add hchengrui9-del/pressure-repair --ref main
 ```
 
-Open the Codex CLI plugin browser:
+Install the plugin and verify it:
 
 ```bash
-codex /plugins
+codex plugin add pressure-repair@pressure-repair
+codex plugin list
 ```
 
-In the browser, select the `pressure-repair` marketplace, open **Pressure Repair**, and install it. Start a new CLI session after installation so the bundled skill and hooks are loaded.
+Start a new CLI session after installation so the bundled skill and hooks are loaded.
 
 Verify the configured marketplace:
 
@@ -111,7 +112,9 @@ Start a new Codex session after copying. This path provides the recovery protoco
 
 ### Claude Code
 
-#### Plugin from Git: recommended for current `main`, includes hooks
+> **Verification status — BLOCKED:** The Claude Code host path was not tested in this release because the `claude` CLI was unavailable in the verification environment. The manifest and hook files are included, but the commands below are unverified reference commands; do not treat them as tested.
+
+#### Plugin from Git: includes hooks
 
 Claude Code v2.1.337 or later can install a single-plugin repository directly. Type this command yourself in an interactive Claude Code terminal session:
 
@@ -119,7 +122,7 @@ Claude Code v2.1.337 or later can install a single-plugin repository directly. T
 /plugin install hchengrui9-del/pressure-repair
 ```
 
-This installs the repository's current default branch at user scope and reloads plugins. It therefore includes Stage B when `main` is the default branch. Verify installation from the shell:
+This installs the repository's current default branch at user scope and reloads plugins.  Verify installation from the shell:
 
 ```bash
 claude plugin list
@@ -127,12 +130,12 @@ claude plugin list
 
 Start a new session after installation to run the `SessionStart` hook. The plugin uses `.claude-plugin/plugin.json` and `hooks/hooks.json`.
 
-#### v0.3.0 Release archive: one-session plugin load
+#### v0.4.0 Release archive: one-session plugin load
 
-To test the exact v0.3.0 Release asset without a persistent installation:
+To test the exact v0.4.0 Release asset without a persistent installation:
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.3.0/pressure-repair-0.3.0.zip"
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.4.0/pressure-repair-0.4.0.zip"
 ```
 
 `--plugin-url` loads the archive for that session only. It does not install the plugin for future sessions.
@@ -155,7 +158,7 @@ Start a new Claude Code session after copying. This path provides the recovery p
 
 ### Ask your AI to install it
 
-Give your AI the repository URL, identify your host, and choose either `v0.3.0` or `main`, then paste:
+Give your AI the repository URL, identify your host, and choose either `v0.4.0` or `main`, then paste:
 
 ```text
 Read the pressure-repair repository and its README. Install one pressure-repair
@@ -250,7 +253,7 @@ Stage B behavior:
 
 - The `UserPromptSubmit` hook watches supported rework signals and rule cues. Not every rework prompt produces a candidate.
 - A detected candidate is saved as `suggested`; it is never active until approved.
-- After finishing the repair, the agent can ask once whether to approve or dismiss the candidate. It should not interrupt the repair to ask.
+- After finishing the repair, the agent should ask once whether to approve or dismiss the candidate. It should not interrupt the repair to ask.
 - A project can hold at most five `suggested` candidates at a time.
 - A new session loads at most five `on` rules for the current project.
 - During a rework prompt, the hook surfaces at most three relevant `on` rules in addition to any candidate.
@@ -266,7 +269,7 @@ The helper selects the first available location in this order:
 3. `CODEX_HOME`: `pressure-repair/rules.json` under that directory.
 4. Default: `~/.pressure-repair/rules.json`.
 
-The store contains rule text, project identity, status, origin, seen count, and timestamps. On Stage B this includes inactive candidate text. It does not contain raw conversation transcripts. The helper does not filter rule text by content type, so do not put secrets or private material into a rule.
+The store contains rule text, project identity, status, origin, seen count, and timestamps. On Stage B this includes inactive candidate text. It does not contain raw conversation transcripts. The helper does not filter rule text by content type.
 
 The helper uses only the Python 3 standard library and local files. No database, network call, model training, or third-party package is required.
 

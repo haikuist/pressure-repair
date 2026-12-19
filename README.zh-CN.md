@@ -13,7 +13,7 @@
 
 AI 被否定后，不是全盘重写，也不是继续硬撑——它应该先查清真正的问题，只修该修的部分，把已经做对的留下来。
 
-> **版本说明：**最新 Release 是 **v0.3.0**。`main` 还包含 Release 之后的 **B 阶段**改动：`UserPromptSubmit` hook 会检测返工信号、保存不生效的 `suggested` 候选规则，并注入相关的已批准规则。下一次发布前，`main` 上的插件清单可能仍显示 `0.3.0`。
+> **版本说明：**最新 Release 是 **v0.4.0**，包含 B 阶段的 `UserPromptSubmit` hook：检测返工信号、保存不生效的 `suggested` 候选规则，并注入相关的已批准规则。
 
 ## 带来的行为变化
 
@@ -54,8 +54,8 @@ Pressure Repair 只发布一个安装包：
 
 先选择来源：
 
-- **v0.3.0：**最新 tagged Release 及其 `pressure-repair-0.3.0.zip` 资产。
-- **main：**上述当前 B 阶段实现。
+- **v0.4.0：**最新 tagged Release 及其 `pressure-repair-0.4.0.zip` 资产。
+- **main：**当前开发分支。
 
 然后按宿主选择插件路径或纯 Skill 路径。
 
@@ -65,25 +65,26 @@ Pressure Repair 只发布一个安装包：
 
 添加**一个**市场来源。
 
-安装 v0.3.0 Release：
+安装 v0.4.0 Release：
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.3.0
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.4.0
 ```
 
-安装 `main` 的 B 阶段：
+安装 `main`：
 
 ```bash
 codex plugin marketplace add hchengrui9-del/pressure-repair --ref main
 ```
 
-打开 Codex CLI 插件浏览器：
+安装插件并核对：
 
 ```bash
-codex /plugins
+codex plugin add pressure-repair@pressure-repair
+codex plugin list
 ```
 
-在浏览器中选择 `pressure-repair` 市场，打开 **Pressure Repair** 并安装。安装后启动新的 CLI 会话，让随包 Skill 和 hook 加载。
+安装后启动新的 CLI 会话，让随包 Skill 和 hook 加载。
 
 核对已配置市场：
 
@@ -111,7 +112,9 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.a
 
 ### Claude Code
 
-#### 从 Git 安装插件：推荐用于当前 `main`，包含 hook
+> **验证状态 — BLOCKED：** 验证环境没有 `claude` CLI，本次发布未实际测试 Claude Code 宿主路径。仓库包含对应的 manifest 与 hook 文件，但下面的命令只能作为未经验证的参考命令，不要视为已测试通过。
+
+#### 从 Git 安装插件：包含 hook
 
 Claude Code v2.1.337 或更新版本可以直接安装单插件仓库。在交互式 Claude Code 终端会话中亲自输入：
 
@@ -119,7 +122,7 @@ Claude Code v2.1.337 或更新版本可以直接安装单插件仓库。在交�
 /plugin install hchengrui9-del/pressure-repair
 ```
 
-该命令把仓库当前默认分支安装到用户作用域并重新加载插件。默认分支是 `main` 时，因此会包含 B 阶段。可在 shell 中核对：
+该命令把仓库当前默认分支安装到用户作用域并重新加载插件。可在 shell 中核对：
 
 ```bash
 claude plugin list
@@ -127,12 +130,12 @@ claude plugin list
 
 安装后启动新会话，让 `SessionStart` hook 执行。插件使用 `.claude-plugin/plugin.json` 和 `hooks/hooks.json`。
 
-#### v0.3.0 Release 压缩包：单会话插件加载
+#### v0.4.0 Release 压缩包：单会话插件加载
 
-只测试 v0.3.0 Release 资产、不做持久安装时：
+只测试 v0.4.0 Release 资产、不做持久安装时：
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.3.0/pressure-repair-0.3.0.zip"
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.4.0/pressure-repair-0.4.0.zip"
 ```
 
 `--plugin-url` 只为该会话加载压缩包，不会为未来会话安装插件。
@@ -155,7 +158,7 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.c
 
 ### 让你的 AI 帮你安装
 
-把仓库地址交给 AI，说明宿主，并选择 `v0.3.0` 或 `main`，然后粘贴：
+把仓库地址交给 AI，说明宿主，并选择 `v0.4.0` 或 `main`，然后粘贴：
 
 ```text
 请读取 pressure-repair 仓库及其 README。为我的宿主安装一种 pressure-repair
@@ -249,7 +252,7 @@ B 阶段行为：
 
 - `UserPromptSubmit` hook 监听已支持的返工信号和规则线索，不是每条返工提示都会生成候选。
 - 检测到的候选保存为 `suggested`，批准前绝不生效。
-- 完成修复后，Agent 可以一次询问是否批准或忽略候选，不应打断当前修复来询问。
+- 完成修复后，Agent 应询问一次是否批准或忽略候选，不应打断当前修复来询问。
 - 每个项目最多同时保存 5 条 `suggested` 候选。
 - 新会话最多加载当前项目 5 条 `on` 规则。
 - 返工提示中，hook 除候选外最多注入 3 条相关的 `on` 规则。
@@ -265,7 +268,7 @@ B 阶段行为：
 3. `CODEX_HOME`：该目录下的 `pressure-repair/rules.json`。
 4. 默认：`~/.pressure-repair/rules.json`。
 
-存储内容包括规则文本、项目标识、状态、来源、出现次数和时间戳。B 阶段还包括不生效的候选文本；不包括原始对话转录。助手不按内容类型过滤规则文本，因此不要把密钥或隐私材料写进规则。
+存储内容包括规则文本、项目标识、状态、来源、出现次数和时间戳。B 阶段还包括不生效的候选文本；不包括原始对话转录。助手不按内容类型过滤规则文本。
 
 助手只使用 Python 3 标准库和本地文件，不需要数据库、网络调用、模型训练或第三方包。
 

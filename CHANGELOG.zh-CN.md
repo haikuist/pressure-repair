@@ -2,9 +2,9 @@
 
 此处记录 Pressure Repair 的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本使用语义化版本风格标签。
 
-## [Unreleased] — `main` 的 B 阶段
+## [0.4.0] — 2026-12-19
 
-B 阶段位于 v0.3.0 之后的 `main`，不是单独的 tagged Release。下一次提升版本前，插件清单可能仍声明 `0.3.0`。
+B 阶段候选 hook，随 v0.4.0 发布。
 
 ### 新增
 
@@ -75,6 +75,7 @@ B 阶段位于 v0.3.0 之后的 `main`，不是单独的 tagged Release。下一
 - 中文覆盖是完整的四模型 0.2.0 探索性基线，不是 0.2.1 测试。
 - 单样本结果不能证明稳定性、通用性或独立跨模型验证。
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.3.0...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.4.0...main
+[0.4.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.2.1

@@ -9,8 +9,8 @@
 | Display name | Pressure Repair |
 | Slug / package name | `pressure-repair` |
 | Tagline | Repair the verified gap, not the whole deliverable. |
-| Current Release | v0.3.0 |
-| Development status | Experimental; Stage B candidate hooks are on `main` after v0.3.0 |
+| Current Release | v0.4.0 |
+| Development status | Experimental; Stage B candidate hooks included in v0.4.0 |
 | License | MIT |
 | Author / publisher | `hchengrui9-del` |
 
@@ -32,7 +32,7 @@ Key behavior:
 
 Rule layer:
 
-- v0.3.0 provides local, project-scoped approved rules and session-start loading through plugin hooks.
+- v0.4.0 provides local, project-scoped approved rules, session-start loading, and Stage B candidate hooks through plugin hooks.
 - Stage B on `main` adds rework-prompt detection, inactive `suggested` candidates, explicit `approve` / `dismiss` management, and prompt-time surfacing of relevant approved rules.
 - Only `on` rules are active. Current user instructions always override stored rules.
 - Storage is local JSON; the helper uses only the Python 3 standard library and makes no network calls.
@@ -59,7 +59,7 @@ If the target directory uses a flat taxonomy, select **Developer Tools** or **AI
 | Field | URL |
 | --- | --- |
 | Homepage / repository | https://github.com/hchengrui9-del/pressure-repair |
-| Release | https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.3.0 |
+| Release | https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.4.0 |
 | Installation (English) | https://github.com/hchengrui9-del/pressure-repair/blob/main/README.md#install |
 | 安装说明（中文） | https://github.com/hchengrui9-del/pressure-repair/blob/main/README.zh-CN.md#安装 |
 | Rule helper source | https://github.com/hchengrui9-del/pressure-repair/blob/main/skills/pressure-repair/scripts/repair_rules.py |
@@ -69,5 +69,5 @@ If the target directory uses a flat taxonomy, select **Developer Tools** or **AI
 
 - Do not describe the project as self-improving, self-training, or automatically evolving.
 - Do not claim candidate rules are active before approval.
-- Do not merge the v0.3.0 Release and post-release Stage B `main` changes into one version number.
+- Stage B candidate hooks are part of the v0.4.0 Release.
 - No independent cross-model validation claim is made in this draft.

@@ -2,9 +2,9 @@
 
 All notable changes to Pressure Repair are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use semantic-version-style tags.
 
-## [Unreleased] — Stage B on `main`
+## [0.4.0] — 2026-12-19
 
-Stage B is present on `main` after v0.3.0. It is not a separate tagged Release, and the plugin manifests may still declare `0.3.0` until the next version bump.
+Stage B candidate hooks, released as v0.4.0.
 
 ### Added
 
@@ -75,6 +75,7 @@ This prerelease was explicitly labeled **experimental** and was not independentl
 - Chinese coverage was a complete four-model 0.2.0 exploratory baseline, not a test of 0.2.1.
 - Single-sample results did not establish stability, generality, or independent cross-model validation.
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.3.0...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.4.0...main
+[0.4.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.2.1
