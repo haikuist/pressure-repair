@@ -1,0 +1,339 @@
+"""Standard-library regression tests for Pressure Repair's local rule helper.
+
+All tests point HOME/USERPROFILE at a temporary directory and call
+``repair_rules.main([...])`` directly unless a test specifically exercises
+Windows stdout encoding in a subprocess.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_PATH = REPO_ROOT / "skills" / "pressure-repair" / "scripts" / "repair_rules.py"
+
+
+def _load_repair_rules():
+    spec = importlib.util.spec_from_file_location("pressure_repair_rules", SCRIPT_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+RR = _load_repair_rules()
+
+
+class RepairRulesTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._saved_env = os.environ.copy()
+        self._temp = tempfile.TemporaryDirectory()
+        root = Path(self._temp.name)
+        self.home = root / "home"
+        self.home.mkdir()
+        self.project_a = root / "project-a"
+        self.project_b = root / "project-b"
+        (self.project_a / ".git").mkdir(parents=True)
+        (self.project_b / ".git").mkdir(parents=True)
+
+        for key in (
+            "PRESSURE_REPAIR_RULES_FILE",
+            "PLUGIN_DATA",
+            "CLAUDE_PLUGIN_DATA",
+            "CODEX_HOME",
+        ):
+            os.environ.pop(key, None)
+        os.environ["HOME"] = str(self.home)
+        os.environ["USERPROFILE"] = str(self.home)
+        os.environ["HOMEDRIVE"] = self.home.drive or "C:"
+        os.environ["HOMEPATH"] = str(self.home)[len(self.home.drive):] or "\\"
+
+    def tearDown(self) -> None:
+        os.environ.clear()
+        os.environ.update(self._saved_env)
+        self._temp.cleanup()
+
+    @property
+    def store_path(self) -> Path:
+        return self.home / ".pressure-repair" / "rules.json"
+
+    def run_main(self, args: list[str], stdin: str = "") -> tuple[int, str, str]:
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        original_stdin = sys.stdin
+        try:
+            sys.stdin = io.StringIO(stdin)
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = RR.main(args)
+        finally:
+            sys.stdin = original_stdin
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def add_rule(self, project: Path, then: str, when: str = "") -> dict:
+        code, out, err = self.run_main(
+            [
+                "add",
+                "--when",
+                when,
+                "--then",
+                then,
+                "--project",
+                str(project),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        return json.loads(out)["rule"]
+
+    def read_store(self) -> dict:
+        return json.loads(self.store_path.read_text(encoding="utf-8"))
+
+    def test_add_list_and_project_isolation(self) -> None:
+        rule_a = self.add_rule(self.project_a, "only revise section 3", "when editing the report")
+        rule_b = self.add_rule(self.project_b, "keep the navigation unchanged")
+
+        code, out, err = self.run_main(["list", "--project", str(self.project_a)])
+        self.assertEqual(code, 0, err)
+        listed_a = json.loads(out)
+        self.assertEqual(listed_a["count"], 1)
+        self.assertEqual(listed_a["rules"][0]["id"], rule_a["id"])
+        self.assertNotEqual(rule_a["id"], rule_b["id"])
+
+        code, out, err = self.run_main(["list", "--project", str(self.project_b)])
+        self.assertEqual(code, 0, err)
+        listed_b = json.loads(out)
+        self.assertEqual(listed_b["rules"][0]["then"], "keep the navigation unchanged")
+
+    def test_cross_project_status_and_delete_are_rejected(self) -> None:
+        rule = self.add_rule(self.project_a, "only change the intro paragraph")
+        for args in (
+            ["disable", rule["id"], "--project", str(self.project_b)],
+            ["approve", rule["id"], "--project", str(self.project_b)],
+            ["delete", rule["id"], "--yes", "--project", str(self.project_b)],
+        ):
+            code, _, err = self.run_main(args)
+            self.assertEqual(code, 1)
+            self.assertIn("different project", json.loads(err)["error"])
+
+        listed = self.read_store()["rules"]
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(listed[0]["status"], "on")
+
+    def test_file_lock_blocks_and_recovers(self) -> None:
+        self.store_path.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = Path(f"{self.store_path}.lock")
+        lock_path.write_text("another-owner\n", encoding="utf-8")
+
+        with mock.patch.object(RR, "LOCK_TIMEOUT_SECONDS", 0.05):
+            code, _, err = self.run_main(
+                ["add", "--then", "preserve the table", "--project", str(self.project_a)]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("busy", json.loads(err)["error"].lower())
+        self.assertFalse(self.store_path.exists())
+
+        lock_path.unlink()
+        code, out, err = self.run_main(
+            ["add", "--then", "preserve the table", "--project", str(self.project_a)]
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["action"], "added")
+        self.assertFalse(lock_path.exists())
+
+    def test_candidate_is_not_active_until_explicit_approval(self) -> None:
+        prompt = "still wrong, from now on only change the title color"
+        code, _, err = self.run_main(
+            ["hook-user-prompt"],
+            stdin=json.dumps({"cwd": str(self.project_a), "prompt": prompt}),
+        )
+        self.assertEqual(code, 0, err)
+        rules = self.read_store()["rules"]
+        self.assertEqual(len(rules), 1)
+        self.assertEqual(rules[0]["status"], "suggested")
+        rule_id = rules[0]["id"]
+
+        code, out, err = self.run_main(
+            ["hook-session-start"], stdin=json.dumps({"cwd": str(self.project_a)})
+        )
+        self.assertEqual(code, 0, err)
+        context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(context, "")
+
+        code, _, err = self.run_main(
+            ["approve", rule_id, "--project", str(self.project_a)]
+        )
+        self.assertEqual(code, 0, err)
+        code, out, err = self.run_main(
+            ["hook-session-start"], stdin=json.dumps({"cwd": str(self.project_a)})
+        )
+        self.assertEqual(code, 0, err)
+        context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("only change the title color", context)
+
+    def test_dismissed_candidate_is_suppressed(self) -> None:
+        prompt = "wrong again, keep the original data table"
+        self.run_main(
+            ["hook-user-prompt"],
+            stdin=json.dumps({"cwd": str(self.project_a), "prompt": prompt}),
+        )
+        rule_id = self.read_store()["rules"][0]["id"]
+        code, _, err = self.run_main(
+            ["dismiss", rule_id, "--project", str(self.project_a)]
+        )
+        self.assertEqual(code, 0, err)
+
+        code, out, err = self.run_main(
+            ["hook-user-prompt"],
+            stdin=json.dumps({"cwd": str(self.project_a), "prompt": prompt}),
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, "")
+        rules = self.read_store()["rules"]
+        self.assertEqual(len(rules), 1)
+        self.assertEqual(rules[0]["status"], "dismissed")
+
+    def test_candidate_limit_is_five(self) -> None:
+        prompts = [
+            "still wrong, from now on only change the title color",
+            "wrong again, keep the original data table",
+            "redo, must output a test checklist",
+            "you broke it, do not touch the navigation module",
+            "still wrong, should check the footer field",
+            "rework, next time write a short summary first",
+        ]
+        for prompt in prompts:
+            code, _, err = self.run_main(
+                ["hook-user-prompt"],
+                stdin=json.dumps({"cwd": str(self.project_a), "prompt": prompt}),
+            )
+            self.assertEqual(code, 0, err)
+
+        rules = self.read_store()["rules"]
+        self.assertEqual(len(rules), 5)
+        self.assertTrue(all(rule["status"] == "suggested" for rule in rules))
+
+    def test_session_context_loads_at_most_five_rules(self) -> None:
+        for index in range(6):
+            self.add_rule(self.project_a, f"preserve approved detail {index}")
+        code, out, err = self.run_main(["context", "--project", str(self.project_a)])
+        self.assertEqual(code, 0, err)
+        result = json.loads(out)
+        self.assertEqual(result["loaded_count"], 5)
+        self.assertEqual(result["active_count"], 6)
+        self.assertIn("1 older active rule(s) are not loaded", result["context"])
+
+    def test_disable_enable_and_confirmed_delete_lifecycle(self) -> None:
+        rule = self.add_rule(self.project_a, "keep the footer unchanged")
+        code, _, err = self.run_main(
+            ["disable", rule["id"], "--project", str(self.project_a)]
+        )
+        self.assertEqual(code, 0, err)
+
+        code, out, err = self.run_main(["context", "--project", str(self.project_a)])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["loaded_count"], 0)
+
+        code, _, err = self.run_main(
+            ["enable", rule["id"], "--project", str(self.project_a)]
+        )
+        self.assertEqual(code, 0, err)
+        code, out, err = self.run_main(["context", "--project", str(self.project_a)])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["loaded_count"], 1)
+
+        code, _, err = self.run_main(
+            ["delete", rule["id"], "--project", str(self.project_a)]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("requires explicit confirmation", json.loads(err)["error"])
+
+        code, _, err = self.run_main(
+            ["delete", rule["id"], "--yes", "--project", str(self.project_a)]
+        )
+        self.assertEqual(code, 0, err)
+        code, out, err = self.run_main(["list", "--project", str(self.project_a)])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["count"], 0)
+
+    def test_non_json_stdin_is_handled_safely(self) -> None:
+        code, out, err = self.run_main(["hook-session-start"], stdin="{not json")
+        self.assertEqual(code, 0, err)
+        payload = json.loads(out)
+        self.assertEqual(payload["hookSpecificOutput"]["additionalContext"], "")
+
+        code, out, err = self.run_main(["hook-user-prompt"], stdin="{not json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, "")
+
+    def test_ordinary_prompt_creates_no_candidate(self) -> None:
+        code, out, err = self.run_main(
+            ["hook-user-prompt"],
+            stdin=json.dumps({"cwd": str(self.project_a), "prompt": "Please shorten the title."}),
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, "")
+        self.assertFalse(self.store_path.exists())
+
+    def test_malformed_store_is_rejected_without_overwrite(self) -> None:
+        self.store_path.parent.mkdir(parents=True, exist_ok=True)
+        broken = "{broken"
+        self.store_path.write_text(broken, encoding="utf-8")
+        code, _, err = self.run_main(["list", "--project", str(self.project_a)])
+        self.assertEqual(code, 1)
+        self.assertIn("Cannot read rule store", json.loads(err)["error"])
+        self.assertEqual(self.store_path.read_text(encoding="utf-8"), broken)
+
+    def test_chinese_rule_round_trip(self) -> None:
+        self.add_rule(self.project_a, "只修改第二部分，保留数据表", "改稿时")
+        code, out, err = self.run_main(["list", "--project", str(self.project_a)])
+        self.assertEqual(code, 0, err)
+        rule = json.loads(out)["rules"][0]
+        self.assertEqual(rule["when"], "改稿时")
+        # _normalize_text uses NFKC, which normalizes the full-width comma.
+        self.assertEqual(rule["then"], "只修改第二部分,保留数据表")
+
+    def test_windows_cp1252_environment_still_emits_utf8(self) -> None:
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "cp1252"
+        add = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT_PATH),
+                "add",
+                "--when",
+                "改稿时",
+                "--then",
+                "保留数据表",
+                "--project",
+                str(self.project_a),
+            ],
+            capture_output=True,
+            env=env,
+            timeout=20,
+        )
+        self.assertEqual(add.returncode, 0, add.stderr.decode("utf-8", "replace"))
+        self.assertEqual(json.loads(add.stdout.decode("utf-8"))["action"], "added")
+
+        listing = subprocess.run(
+            [sys.executable, str(SCRIPT_PATH), "list", "--project", str(self.project_a)],
+            capture_output=True,
+            env=env,
+            timeout=20,
+        )
+        self.assertEqual(listing.returncode, 0, listing.stderr.decode("utf-8", "replace"))
+        result = json.loads(listing.stdout.decode("utf-8"))
+        self.assertEqual(result["rules"][0]["then"], "保留数据表")
+
+
+if __name__ == "__main__":
+    unittest.main()

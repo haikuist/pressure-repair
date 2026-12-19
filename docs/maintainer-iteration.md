@@ -88,6 +88,7 @@ Run:
 
 ```powershell
 python "<path-to-skill-creator>\scripts\quick_validate.py" "skills/pressure-repair"
+python -m unittest discover -s tests -v
 git diff --check
 ```
 

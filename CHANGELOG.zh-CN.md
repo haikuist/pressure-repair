@@ -2,6 +2,32 @@
 
 此处记录 Pressure Repair 的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本使用语义化版本风格标签。
 
+## 0.3–0.5 的动机
+
+- **0.3——批准的规则记忆：**无状态修复协议记不住会话之间反复出现的返工要求，用户只能每次重说。现在规则按项目保存在本地，且只有用户明确批准后才生效。
+- **0.4——安全的候选规则：**如果自动把每次返工线索都存成永久规则，误读或一次性抱怨会变成长期约束。候选只保持 `suggested` 状态，不会自动生效，修复结束后最多询问一次。
+- **0.5——多宿主适配：**只有一个宿主不够用。轻量适配包和 `ADAPTING.zh-CN.md` 把同样的行为带到更多宿主，同时保持同一个本地规则库。
+
+## [0.5.2] — 2026-12-19
+
+文档、测试与适配包可移植性版本。核心 Skill 行为与 0.5.1 一致，未改动。
+
+### 新增
+
+- 新增 `docs/tested-environments.md`：轻量记录宿主版本、已跑检查、结果和未测范围。
+- 在 `tests/` 新增 13 个标准库 `unittest` 用例，覆盖文件锁、项目隔离、候选批准、5 条上限、非 JSON stdin 和 Windows UTF-8 输出。
+- 中英文 README 增加三条安装后冒烟 checklist。
+- 中英文 README 与 CHANGELOG 增加 0.3–0.5 动机说明。
+
+### 修复
+
+- 移除适配包配置和命令示例中硬编码的 Windows Python 路径与用户相关路径。
+- WorkBuddy hook 改用 `python3`/`python` 回退并增加 `commandWindows`；Antigravity hook 改为相对插件根目录的随包路径，并带 `python3`/`python` 回退。
+
+### 备注
+
+- 单样本 E7 A/B 复测结果记录在 v0.5.2 Release notes。
+
 ## [0.5.1] — 2026-12-19
 
 修正版：Antigravity 适配包在全新安装时默认启用。核心协议、规则存储、hook、
@@ -114,7 +140,8 @@ B 阶段候选 hook，随 v0.4.0 发布。
 - 中文覆盖是完整的四模型 0.2.0 探索性基线，不是 0.2.1 测试。
 - 单样本结果不能证明稳定性、通用性或独立跨模型验证。
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.1...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.2...main
+[0.5.2]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.3.0...v0.4.0

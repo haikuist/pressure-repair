@@ -13,7 +13,15 @@
 
 AI 被否定后，不是全盘重写，也不是继续硬撑——它应该先查清真正的问题，只修该修的部分，把已经做对的留下来。
 
-> **版本说明：**最新 Release 是 **v0.5.1**，包含 WorkBuddy、DeepSeek Harness（DSH）、Antigravity 三个已实测宿主适配包，并将 Antigravity 适配包改为默认启用。核心 hook 与规则行为与 v0.4.0 一致。
+> **版本说明：**最新 Release 是 **v0.5.2**，新增轻量宿主实测清单、标准库回归测试、可移植的适配包 hook 路径和安装后冒烟检查，并在 Release notes 记录三模型 E7 A/B 复测。核心 Skill 行为与 v0.5.1 一致。
+
+### 为什么需要规则记忆
+
+修复协议本身是无状态的。0.3–0.5 只补了针对具体失败的最小能力：
+
+- **0.3——批准的规则记忆：**用户反复强调的返工要求原本会在会话之间丢失，只能每次重说。现在规则按项目保存在本地，且只有用户明确批准后才生效。
+- **0.4——安全的候选规则：**如果自动把每次返工线索都存成永久规则，误读或一次性抱怨会变成长期约束。候选只保持 `suggested` 状态，不会自动生效，修复结束后最多询问一次是否批准。
+- **0.5——多宿主适配：**只有一个宿主不够用。轻量适配包和 `ADAPTING.zh-CN.md` 把同样的行为带到更多宿主，同时保持同一个本地规则库。
 
 ## 带来的行为变化
 
@@ -55,7 +63,7 @@ Pressure Repair 只发布一个安装包：
 
 先选择来源：
 
-- **v0.5.1：**最新 tagged Release 及其 `pressure-repair-0.5.1.zip` 资产。
+- **v0.5.2：**最新 tagged Release 及其 `pressure-repair-0.5.2.zip` 资产。
 - **main：**当前开发分支。
 
 然后按宿主选择插件路径或纯 Skill 路径。
@@ -66,10 +74,10 @@ Pressure Repair 只发布一个安装包：
 
 添加**一个**市场来源。
 
-安装 v0.5.1 Release：
+安装 v0.5.2 Release：
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.1
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.2
 ```
 
 安装 `main`：
@@ -131,12 +139,12 @@ claude plugin list
 
 安装后启动新会话，让 `SessionStart` hook 执行。插件使用 `.claude-plugin/plugin.json` 和 `hooks/hooks.json`。
 
-#### v0.5.1 Release 压缩包：单会话插件加载
+#### v0.5.2 Release 压缩包：单会话插件加载
 
-只测试 v0.5.1 Release 资产、不做持久安装时：
+只测试 v0.5.2 Release 资产、不做持久安装时：
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.1/pressure-repair-0.5.1.zip"
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.2/pressure-repair-0.5.2.zip"
 ```
 
 `--plugin-url` 只为该会话加载压缩包，不会为未来会话安装插件。
@@ -170,8 +178,8 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.c
   不要手改 profile 清单。
 - **Antigravity**（2.41.3 实测）：原生插件，见
   [`adapters/antigravity/`](adapters/antigravity/README.md)。安装后默认启用。
-  安装前请把 `hooks.json` 里的 hook 路径改成本机路径；若想保持关闭，用
-  `agy plugin disable pressure-repair`。
+  它直接运行随包 hook 并使用 `python3`/`python` 回退，不需要修改本机路径；
+  若想保持关闭，用 `agy plugin disable pressure-repair`。
 
 ### 其他宿主
 
@@ -190,9 +198,17 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.c
 | Claude Code | 插件（仓库根目录） | 清单已包含，**未在真实宿主实测** |
 | 其他宿主 | Skill 层，或照 ADAPTING 自适配 | 取决于宿主事件机制 |
 
+### 安装后冒烟检查
+
+安装后做这三项确认：
+
+1. **插件列表：**运行宿主的插件列表命令（例如 `codex plugin list` 或 `agy plugin list`），确认 Pressure Repair 已列出，启用状态符合预期。
+2. **context 输出非空：**当前项目至少有一条已批准规则时，运行 `python "<plugin>/skills/pressure-repair/scripts/repair_rules.py" context --project .`（Unix 可按需改用 `python3`），确认 `loaded_count > 0` 且 `context` 非空。
+3. **默认启用确认（Antigravity）：**全新安装后确认 `agy plugin list` 或插件设置中 `pressure-repair` 默认已启用，无需手动执行 `enable`；若你主动关闭，则保持禁用。
+
 ### 让你的 AI 帮你安装
 
-把仓库地址交给 AI，说明宿主，并选择 `v0.5.1` 或 `main`，然后粘贴：
+把仓库地址交给 AI，说明宿主，并选择 `v0.5.2` 或 `main`，然后粘贴：
 
 ```text
 请读取 pressure-repair 仓库及其 README。为我的宿主安装一种 pressure-repair
@@ -308,7 +324,7 @@ B 阶段行为：
 
 ## 验证状态
 
-实验版。公开验证记录已从 `main` 移除；各版本已记录的范围请查对应 Release notes。本 README 不声称已完成独立跨模型验证，也不声称不同模型效果一致。
+实验版。公开验证记录已从 `main` 移除；各版本已记录的范围请查对应 Release notes，轻量宿主实测清单见 [docs/tested-environments.md](docs/tested-environments.md)。本 README 不声称已完成独立跨模型验证，也不声称不同模型效果一致。
 
 ## 仓库内容
 
@@ -318,6 +334,8 @@ B 阶段行为：
 - [`.codex-plugin/plugin.json`](.codex-plugin/plugin.json)、[`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) 和 [`hooks/codex-hooks.json`](hooks/codex-hooks.json)：插件包装与 hook。
 - [`adapters/`](adapters/README.md)：已实测的 WorkBuddy、DSH、Antigravity 适配包，共用 `~/.pressure-repair/rules.json`。
 - [`ADAPTING.zh-CN.md`](ADAPTING.zh-CN.md)：没有现成适配包的宿主的自适配契约。
+- [`docs/tested-environments.md`](docs/tested-environments.md)：轻量宿主兼容清单。
+- [`tests/`](tests/test_pressure_repair.py)：本地规则助手的标准库回归测试。
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)：第三方声明与许可引用。
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md)：维护与发布说明。
 

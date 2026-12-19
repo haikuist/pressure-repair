@@ -3,14 +3,14 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "\"D:/Python312/python.exe\" -X utf8 \"C:/Users/<your-user>/.gemini/config/plugins/pressure-repair/hooks/pr_hook.py\" SessionStart",
+        "command": "python3 -X utf8 hooks/pr_hook.py SessionStart || python -X utf8 hooks/pr_hook.py SessionStart",
         "timeout": 15
       }
     ],
     "PreInvocation": [
       {
         "type": "command",
-        "command": "\"D:/Python312/python.exe\" -X utf8 \"C:/Users/<your-user>/.gemini/config/plugins/pressure-repair/hooks/pr_hook.py\" PreInvocation",
+        "command": "python3 -X utf8 hooks/pr_hook.py PreInvocation || python -X utf8 hooks/pr_hook.py PreInvocation",
         "timeout": 15
       }
     ]

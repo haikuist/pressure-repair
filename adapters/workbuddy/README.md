@@ -1,6 +1,6 @@
 # Pressure Repair — WorkBuddy adapter
 
-Adapter package **1.0.0** wrapping Pressure Repair **0.5.1**
+Adapter package **1.0.0** wrapping Pressure Repair **0.5.2**
 (https://github.com/hchengrui9-del/pressure-repair) for WorkBuddy 5.13.2.
 
 ## What it does
@@ -37,10 +37,10 @@ automatic injection/extraction degrades.
    `register_plugin.py <plugin-dir>` (generates `marketplace.json`).
 3. In WorkBuddy: 专家·技能·连接器 → 技能 → 套件 → + 添加市场， enter the
    local marketplace path, then install the Pressure Repair card.
-4. Restart WorkBuddy. Hook commands must use forward-slash paths
-   (already the case in `hooks/hooks.json`); the Python interpreter path
-   `D:/Python312/python.exe` is machine-specific — adjust if Python lives
-   elsewhere.
+4. Restart WorkBuddy. Hook commands use a `python3`/`python` fallback on
+   POSIX shells and `commandWindows` with `python` on Windows; no
+   machine-specific interpreter or plugin path needs editing. Python 3 must
+   be on `PATH`.
 
 ## Updating
 
@@ -53,11 +53,13 @@ manually and restart.
 ## Rule management
 
 ```text
-"D:/Python312/python.exe" -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" list --project "D:\workbuddy"
+python -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" list --project "D:\workbuddy"
 ... approve <rule-id> --project "D:\workbuddy"
 ... dismiss <rule-id> --project "D:\workbuddy"
 ... delete <rule-id> --project "D:\workbuddy" --yes
 ```
+
+Use `python3` instead of `python` where only `python3` is on `PATH`.
 
 Candidate rules never activate without explicit approval. The current user
 instruction always overrides a stored rule; conflicts must be disclosed.

@@ -1,6 +1,6 @@
 # Pressure Repair — Antigravity adapter
 
-Native Antigravity plugin wrapping pressure-repair 0.5.1: skill protocol,
+Native Antigravity plugin wrapping pressure-repair 0.5.2: skill protocol,
 SessionStart injection of up to 5 user-approved rework rules, and
 PreInvocation rework listening that stores `suggested` candidate rules
 (never auto-active; the agent asks once after the repair).
@@ -9,8 +9,6 @@ Rules are local-only and shared with the Codex / WorkBuddy / DSH adapters:
 `~/.pressure-repair/rules.json`.
 
 ## Install
-
-Adjust the hook paths in `hooks.json` to your machine before installing:
 
 ```text
 agy plugin install <path-to-this-folder>
@@ -34,10 +32,10 @@ agy plugin list
 
 - `hooks.json` must sit at the plugin root (native plugin discovery does
   not relocate `hooks/hooks.json`).
-- Hook commands in `hooks.json` call `D:/Python312/python.exe` and
-  `C:/Users/<your-user>/.gemini/config/plugins/pressure-repair/hooks/pr_hook.py`.
-  Replace `<your-user>` with your Windows user name (and adjust the Python
-  path if Python lives elsewhere) before installing.
+- Hook commands in `hooks.json` run the bundled `hooks/pr_hook.py` relative
+  to the plugin root. They use a `python3 ... || python ...` fallback that
+  works under both `sh -c` and `cmd /c`; no machine-specific interpreter or
+  user path needs editing. Python 3 must be on `PATH`.
 - PreInvocation fires before every model call; candidate extraction is
   deduped per (conversation, user prompt) in
   `~/.pressure-repair/antigravity-seen.json`.

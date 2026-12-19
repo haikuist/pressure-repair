@@ -285,9 +285,9 @@ Codex/WorkBuddy/DSH adapters). Manage them with the bundled script.
 Installed plugin root: `~/.gemini/config/plugins/pressure-repair`
 
 ```text
-"D:/Python312/python.exe" -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" list --project "<project-dir>"
-"D:/Python312/python.exe" -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" approve <rule-id> --project "<project-dir>"
-"D:/Python312/python.exe" -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" dismiss <rule-id> --project "<project-dir>"
+python -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" list --project "<project-dir>"
+python -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" approve <rule-id> --project "<project-dir>"
+python -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" dismiss <rule-id> --project "<project-dir>"
 ```
 
 `<project-dir>` is the workspace path of the current session. Run approve or

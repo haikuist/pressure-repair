@@ -13,7 +13,15 @@ Turn user dissatisfaction into one evidence-based, minimal-scope repair instead 
 
 When an agent is rejected, it should not rewrite everything or keep defending the same output. It should find the real problem first, fix only what needs fixing, and keep what was already right.
 
-> **Version note:** the latest Release is **v0.5.1**. It includes the tested host adapters for WorkBuddy, DeepSeek Harness (DSH), and Antigravity, and enables the Antigravity adapter by default. Core hook and rule behavior are unchanged from v0.4.0.
+> **Version note:** the latest Release is **v0.5.2**. It adds a lightweight tested-environments checklist, standard-library regression tests, portable adapter hook paths, a post-install smoke check, and a three-model E7 A/B check in the Release notes. Core skill behavior is unchanged from v0.5.1.
+
+### Why rule memory exists
+
+The repair protocol itself is stateless. Versions 0.3-0.5 added only the pieces needed to address concrete failures:
+
+- **0.3 — approved rule memory:** repeated rework preferences were forgotten between sessions, so users had to restate them. Rules are now stored locally per project and become active only after explicit approval.
+- **0.4 — safe candidates:** automatically saving every rework cue could turn a misread or one-off complaint into a permanent rule. Candidates stay `suggested`, never activate on their own, and the agent asks once after the repair.
+- **0.5 — host adapters:** one host was not enough. Thin adapters and `ADAPTING.md` bring the same behavior to more hosts without splitting the local rule store.
 
 ## The behavior change
 
@@ -55,7 +63,7 @@ The old Core/Plus split is retired: there is one package and one behavior identi
 
 Choose your source first:
 
-- **v0.5.1:** the latest tagged Release and its `pressure-repair-0.5.1.zip` asset.
+- **v0.5.2:** the latest tagged Release and its `pressure-repair-0.5.2.zip` asset.
 - **main:** the current development branch.
 
 Then choose either the plugin path or the skill-only path for your host.
@@ -66,10 +74,10 @@ Then choose either the plugin path or the skill-only path for your host.
 
 Add **one** marketplace source.
 
-For the v0.5.1 Release:
+For the v0.5.2 Release:
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.1
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.2
 ```
 
 For `main`:
@@ -131,12 +139,12 @@ claude plugin list
 
 Start a new session after installation to run the `SessionStart` hook. The plugin uses `.claude-plugin/plugin.json` and `hooks/hooks.json`.
 
-#### v0.5.1 Release archive: one-session plugin load
+#### v0.5.2 Release archive: one-session plugin load
 
-To test the exact v0.5.1 Release asset without a persistent installation:
+To test the exact v0.5.2 Release asset without a persistent installation:
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.1/pressure-repair-0.5.1.zip"
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.2/pressure-repair-0.5.2.zip"
 ```
 
 `--plugin-url` loads the archive for that session only. It does not install the plugin for future sessions.
@@ -172,9 +180,9 @@ README has the exact install steps for its host:
   the DSH plugin manager; do not hand-edit the profile manifest.
 - **Antigravity** (tested on 2.41.3): native plugin in
   [`adapters/antigravity/`](adapters/antigravity/README.md). It is enabled
-  by default after installation. Adjust the hook paths in `hooks.json` to
-  your machine before installing; use `agy plugin disable pressure-repair`
-  if you want to keep it off.
+  by default after installation and runs its bundled hook with a
+  `python3`/`python` fallback, so no machine-specific hook path is needed.
+  Use `agy plugin disable pressure-repair` if you want to keep it off.
 
 ### Other hosts
 
@@ -194,9 +202,17 @@ and skill-only degradation when the host has no hook events.
 | Claude Code | Plugin (repository root) | Manifest included, **not tested** on a real host |
 | Other hosts | Skill layer, or self-adapt via ADAPTING.md | Depends on host events |
 
+### Post-install smoke check
+
+Run these three checks after installation:
+
+1. **Plugin list:** run the host's plugin-list command (for example `codex plugin list` or `agy plugin list`) and confirm Pressure Repair is listed with the expected enabled state.
+2. **Context output is non-empty:** with at least one approved rule in the project, run `python "<plugin>/skills/pressure-repair/scripts/repair_rules.py" context --project .` (use `python3` on Unix if needed). Confirm `loaded_count > 0` and `context` is non-empty.
+3. **Default-enabled check (Antigravity):** on a fresh install, confirm `agy plugin list` or the plugin settings show `pressure-repair` enabled without a manual `enable` step. Keep it disabled if you intentionally turned it off.
+
 ### Ask your AI to install it
 
-Give your AI the repository URL, identify your host, and choose either `v0.5.1` or `main`, then paste:
+Give your AI the repository URL, identify your host, and choose either `v0.5.2` or `main`, then paste:
 
 ```text
 Read the pressure-repair repository and its README. Install one pressure-repair
@@ -314,7 +330,7 @@ The helper uses only the Python 3 standard library and local files. No database,
 
 ## Validation status
 
-Experimental. Public validation records were removed from `main`; consult each version's Release notes for its recorded scope. This README does not claim independent cross-model validation or equal effectiveness across models.
+Experimental. Public validation records were removed from `main`; consult each version's Release notes for its recorded scope, and see [docs/tested-environments.md](docs/tested-environments.md) for the lightweight host checklist. This README does not claim independent cross-model validation or equal effectiveness across models.
 
 ## Repository contents
 
@@ -324,6 +340,8 @@ Experimental. Public validation records were removed from `main`; consult each v
 - [`.codex-plugin/plugin.json`](.codex-plugin/plugin.json), [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json), and [`hooks/codex-hooks.json`](hooks/codex-hooks.json): plugin packaging and hooks.
 - [`adapters/`](adapters/README.md): tested WorkBuddy, DSH, and Antigravity adapters sharing `~/.pressure-repair/rules.json`.
 - [`ADAPTING.md`](ADAPTING.md): self-adaptation contract for hosts without a shipped adapter.
+- [`docs/tested-environments.md`](docs/tested-environments.md): lightweight host compatibility checklist.
+- [`tests/`](tests/test_pressure_repair.py): standard-library regression tests for the local rule helper.
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md): third-party notices and license references.
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md): maintenance and release guidance.
 

@@ -287,9 +287,9 @@ the bundled script. Installed plugin root:
 `~/.workbuddy/plugins/cache/workbuddy-plugins-local/pressure-repair/1.0.0`
 
 ```text
-"D:/Python312/python.exe" -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" list --project "<project-dir>"
-"D:/Python312/python.exe" -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" approve <rule-id> --project "<project-dir>"
-"D:/Python312/python.exe" -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" dismiss <rule-id> --project "<project-dir>"
+python -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" list --project "<project-dir>"
+python -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" approve <rule-id> --project "<project-dir>"
+python -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" dismiss <rule-id> --project "<project-dir>"
 ```
 
 `<project-dir>` is the project scope above (for ad-hoc sessions, the parent

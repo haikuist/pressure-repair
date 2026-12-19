@@ -9,8 +9,8 @@
 | 显示名 | Pressure Repair |
 | Slug / 包名 | `pressure-repair` |
 | 一句话标语 | 修复已核实的缺口，而不是重做整个交付物。 |
-| 当前 Release | v0.4.0 |
-| 开发状态 | 实验版；B 阶段候选 hook 已包含在 v0.4.0 |
+| 当前 Release | v0.5.2 |
+| 开发状态 | 实验版；宿主适配包与 B 阶段候选 hook 已包含在 v0.5.2 |
 | 许可证 | MIT |
 | 作者 / 发布者 | `hchengrui9-del` |
 
@@ -32,8 +32,8 @@ Pressure Repair 是与领域 Skill 协作的恢复层，不替代领域 Skill。
 
 规则层：
 
-- v0.4.0 提供本地、按项目隔离的已批准规则、会话开始加载，以及通过插件 hook 的 B 阶段候选功能。
-- `main` 的 B 阶段新增返工提示检测、不生效的 `suggested` 候选、明确的 `approve` / `dismiss` 管理，以及提示时注入相关已批准规则。
+- v0.5.2 提供本地、按项目隔离的已批准规则、会话开始加载、候选 hook，以及共用本地规则库的 WorkBuddy、DSH、Antigravity 适配包。
+- B 阶段已包含在 v0.5.2：返工提示检测、不生效的 `suggested` 候选、明确的 `approve` / `dismiss` 管理，以及提示时注入相关已批准规则。
 - 只有 `on` 规则生效；当前用户指令始终优先于已保存规则。
 - 使用本地 JSON；助手只依赖 Python 3 标准库，不发起网络调用。
 
@@ -49,8 +49,9 @@ Pressure Repair 是与领域 Skill 协作的恢复层，不替代领域 Skill。
 
 ## 兼容性与要求
 
-- Codex：插件市场与 CLI 插件浏览器；拟议 README 也记录用户级或仓库级手动 Skill 放置方式。
-- Claude Code：支持版本可从 Git 直接安装插件；也可按文档手动放置用户级或项目级 Skill。
+- Codex：插件市场与 CLI 插件浏览器已在真实宿主实测；README 也记录用户级或仓库级手动 Skill 放置方式。
+- WorkBuddy 5.13.2、DSH 0.3.0-rc.4、Antigravity 2.41.3：适配包已在真实宿主实测。
+- Claude Code：已包含 manifest 与 hook 文件，但不声称已在真实宿主实测。
 - 本地规则助手和 hook 需要 Python 3。
 - 不需要运行时服务、数据库、第三方 Python 包、模型训练或网络化记忆。
 
@@ -59,7 +60,7 @@ Pressure Repair 是与领域 Skill 协作的恢复层，不替代领域 Skill。
 | 字段 | URL |
 | --- | --- |
 | 主页 / 仓库 | https://github.com/hchengrui9-del/pressure-repair |
-| Release | https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.4.0 |
+| Release | https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.5.2 |
 | Installation (English) | https://github.com/hchengrui9-del/pressure-repair/blob/main/README.md#install |
 | 安装说明（中文） | https://github.com/hchengrui9-del/pressure-repair/blob/main/README.zh-CN.md#安装 |
 | 规则助手源码 | https://github.com/hchengrui9-del/pressure-repair/blob/main/skills/pressure-repair/scripts/repair_rules.py |
@@ -69,5 +70,6 @@ Pressure Repair 是与领域 Skill 协作的恢复层，不替代领域 Skill。
 
 - 不要描述为自我改进、自我训练或自动进化。
 - 不要声称候选规则在批准前已经生效。
-- B 阶段候选 hook 是 v0.4.0 Release 的一部分。
+- B 阶段候选 hook 与宿主适配包是 v0.5.2 Release 的一部分。
+- 仓库包含 Claude Code 包装，但不声称已在真实宿主实测。
 - 本备稿不声称已完成独立跨模型验证。

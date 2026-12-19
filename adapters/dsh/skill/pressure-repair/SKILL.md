@@ -285,9 +285,9 @@ Rules live in `~/.pressure-repair/rules.json` (local only, shared with the
 Codex/Claude/WorkBuddy adapters). Manage them with the bundled script:
 
 ```text
-"D:/Python312/python.exe" -X utf8 "$HOME/.dsh/skills/pressure-repair/scripts/repair_rules.py" list --project "<project-dir>"
-"D:/Python312/python.exe" -X utf8 "$HOME/.dsh/skills/pressure-repair/scripts/repair_rules.py" approve <rule-id> --project "<project-dir>"
-"D:/Python312/python.exe" -X utf8 "$HOME/.dsh/skills/pressure-repair/scripts/repair_rules.py" dismiss <rule-id> --project "<project-dir>"
+python -X utf8 "$HOME/.dsh/skills/pressure-repair/scripts/repair_rules.py" list --project "<project-dir>"
+python -X utf8 "$HOME/.dsh/skills/pressure-repair/scripts/repair_rules.py" approve <rule-id> --project "<project-dir>"
+python -X utf8 "$HOME/.dsh/skills/pressure-repair/scripts/repair_rules.py" dismiss <rule-id> --project "<project-dir>"
 ```
 
 `<project-dir>` is the session working directory. Run approve or dismiss

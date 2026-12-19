@@ -2,6 +2,39 @@
 
 All notable changes to Pressure Repair are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use semantic-version-style tags.
 
+## Why 0.3-0.5 exists
+
+- **0.3 - approved rule memory:** a stateless repair protocol could not remember repeated rework preferences across sessions, so users had to restate them. Rules are now stored locally per project and only become active after explicit approval.
+- **0.4 - safe candidates:** automatically saving every rework cue could turn a misread or one-off complaint into a permanent rule. Candidates stay `suggested`, never activate on their own, and the agent asks once after the repair.
+- **0.5 - host adapters:** one host was not enough. Thin adapters and `ADAPTING.md` bring the same behavior to more hosts without splitting the local rule store.
+
+## [0.5.2] — 2026-12-19
+
+Documentation, test, and adapter-portability release. Core skill behavior is
+unchanged from 0.5.1.
+
+### Added
+
+- Added `docs/tested-environments.md` with lightweight host versions, checks,
+  results, and untested areas.
+- Added 13 standard-library `unittest` cases under `tests/` covering file
+  locking, project isolation, candidate approval, five-rule limits, non-JSON
+  stdin, and Windows UTF-8 output.
+- Added a three-item post-install smoke checklist to both READMEs.
+- Added a short 0.3-0.5 motivation note to both READMEs and changelogs.
+
+### Fixed
+
+- Removed hardcoded Windows Python paths and user-specific hook paths from
+  adapter configurations and command examples.
+- WorkBuddy hooks now use a `python3`/`python` fallback plus
+  `commandWindows`; Antigravity hooks use the bundled relative hook path
+  with a `python3`/`python` fallback.
+
+### Notes
+
+- Single-sample E7 A/B rerun results are recorded in the v0.5.2 Release notes.
+
 ## [0.5.1] — 2026-12-19
 
 Correction release: the Antigravity adapter is enabled by default on fresh
@@ -124,7 +157,8 @@ This prerelease was explicitly labeled **experimental** and was not independentl
 - Chinese coverage was a complete four-model 0.2.0 exploratory baseline, not a test of 0.2.1.
 - Single-sample results did not establish stability, generality, or independent cross-model validation.
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.1...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.2...main
+[0.5.2]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.3.0...v0.4.0
