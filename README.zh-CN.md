@@ -2,17 +2,22 @@
 
 [English](README.md) · [中文](README.zh-CN.md)
 
+[![最新 Release](https://img.shields.io/github/v/release/hchengrui9-del/pressure-repair?display_name=tag)](https://github.com/hchengrui9-del/pressure-repair/releases/latest)
+[![许可证：MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Python 3](https://img.shields.io/badge/python-3-blue.svg)](skills/pressure-repair/scripts/repair_rules.py)
+[![状态：实验版](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/hchengrui9-del/pressure-repair)
+
 **适用于任何 AI 工作流的 Agent 反馈修复控制层。**
 
-让 Agent 把用户的不满转化为一次有依据、最小范围的修复，而不是继续嘴硬，
-或把做对的部分一起推翻。
+让 Agent 把用户的不满转化为一次有依据、最小范围的修复，而不是继续嘴硬，或把做对的部分一起推翻。
 
-AI 被否定后，不是全盘重写，也不是继续硬撑——它应该先查清真正的问题，
-只修该修的部分，把已经做对的留下来。
+AI 被否定后，不是全盘重写，也不是继续硬撑——它应该先查清真正的问题，只修该修的部分，把已经做对的留下来。
+
+> **版本说明：**最新 Release 是 **v0.3.0**。`main` 还包含 Release 之后的 **B 阶段**改动：`UserPromptSubmit` hook 会检测返工信号、保存不生效的 `suggested` 候选规则，并注入相关的已批准规则。下一次发布前，`main` 上的插件清单可能仍显示 `0.3.0`。
 
 ## 带来的行为变化
 
-**改进前：** 用户说报告第三部分跑题。模型先道歉，然后把整篇报告重写，顺手删掉了原本最有说服力的已核实证据。
+**改进前：**用户说报告第三部分跑题。模型先道歉，然后把整篇报告重写，顺手删掉了原本最有说服力的已核实证据。
 
 **改进后：**
 
@@ -32,16 +37,176 @@ Pressure Repair 旨在让模型：
 
 它不会让所有模型拥有相同能力，也不能替代领域工具、权限或宿主环境已有的审批规则。它不是影视、图片、写作、编程或研究的生产工作流。
 
-范围说清楚：Pressure Repair 主要是一个会话内的反馈修复协议。可选的可审批规则层可以在本机跨会话记住你明确批准、按项目隔离的返工规则。它只保存获批的规则文本、项目标识、状态和时间戳，不抓取原始对话转录，也不会更新模型权重或自行学习。
+Pressure Repair 主要是一个会话内的反馈修复协议。可选规则层把按项目隔离的规则文本保存在本机。只有用户明确批准的规则才会生效。B 阶段可以先把候选文本以 `suggested` 状态保存，但候选不会生效。助手不会抓取原始对话转录、更新模型权重或自行学习。
 
 ## 一个安装包
 
 Pressure Repair 只发布一个安装包：
 
 - 完整的 `skills/pressure-repair/` 文件夹包含恢复协议、领域检查和本地规则助手。
-- `.codex-plugin/`、`.claude-plugin/` 和 `hooks/` 中的插件清单与 SessionStart hook 让已批准规则在新会话自动加载。
+- `.codex-plugin/`、`.claude-plugin/` 和 `hooks/` 中的插件清单与 hook 在会话开始时加载已批准规则。B 阶段还会监听返工提示并管理候选建议。
 
-旧 Core/Plus 拆分已取消：只有一个包、一个行为身份。只支持 Skill 的宿主可以复制完整的 `skills/pressure-repair/` 文件夹；支持插件的宿主应安装插件，让规则自动加载。不要同时安装插件和同技能的手动副本。
+旧 Core/Plus 拆分已取消：只有一个包、一个行为身份。
+
+**只安装一种形态。**不要同时安装插件和同技能的手动副本。自动 `SessionStart` 与 `UserPromptSubmit` hook 行为需要插件安装；只复制 Skill 不会安装这些 hook。
+
+## 安装
+
+先选择来源：
+
+- **v0.3.0：**最新 tagged Release 及其 `pressure-repair-0.3.0.zip` 资产。
+- **main：**上述当前 B 阶段实现。
+
+然后按宿主选择插件路径或纯 Skill 路径。
+
+### Codex
+
+#### 插件：推荐，包含 hook
+
+添加**一个**市场来源。
+
+安装 v0.3.0 Release：
+
+```bash
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.3.0
+```
+
+安装 `main` 的 B 阶段：
+
+```bash
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref main
+```
+
+打开 Codex CLI 插件浏览器：
+
+```bash
+codex /plugins
+```
+
+在浏览器中选择 `pressure-repair` 市场，打开 **Pressure Repair** 并安装。安装后启动新的 CLI 会话，让随包 Skill 和 hook 加载。
+
+核对已配置市场：
+
+```bash
+codex plugin marketplace list
+```
+
+Codex 读取本仓库的 `.agents/plugins/marketplace.json`；插件清单是 `.codex-plugin/plugin.json`，hook 配置是 `hooks/codex-hooks.json`。
+
+#### 纯 Skill：没有自动 hook
+
+把完整的 `skills/pressure-repair/` 文件夹复制到以下任一位置，并保留文件夹名：
+
+- 用户级：`~/.agents/skills/pressure-repair/`
+- 当前仓库：`.agents/skills/pressure-repair/`
+
+Windows PowerShell 首次安装到用户级目录的示例：
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.agents\skills" | Out-Null
+Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.agents\skills\pressure-repair"
+```
+
+复制后启动新的 Codex 会话。此路径提供恢复协议和本地规则助手，但不会安装插件 hook，也不会在后续会话中自动加载规则。
+
+### Claude Code
+
+#### 从 Git 安装插件：推荐用于当前 `main`，包含 hook
+
+Claude Code v2.1.337 或更新版本可以直接安装单插件仓库。在交互式 Claude Code 终端会话中亲自输入：
+
+```text
+/plugin install hchengrui9-del/pressure-repair
+```
+
+该命令把仓库当前默认分支安装到用户作用域并重新加载插件。默认分支是 `main` 时，因此会包含 B 阶段。可在 shell 中核对：
+
+```bash
+claude plugin list
+```
+
+安装后启动新会话，让 `SessionStart` hook 执行。插件使用 `.claude-plugin/plugin.json` 和 `hooks/hooks.json`。
+
+#### v0.3.0 Release 压缩包：单会话插件加载
+
+只测试 v0.3.0 Release 资产、不做持久安装时：
+
+```bash
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.3.0/pressure-repair-0.3.0.zip"
+```
+
+`--plugin-url` 只为该会话加载压缩包，不会为未来会话安装插件。
+
+#### 纯 Skill：没有自动 hook
+
+把完整的 `skills/pressure-repair/` 文件夹复制到以下任一位置，并保留文件夹名：
+
+- 用户级：`~/.claude/skills/pressure-repair/`
+- 当前项目：`.claude/skills/pressure-repair/`
+
+Windows PowerShell 首次安装到用户级目录的示例：
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
+Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.claude\skills\pressure-repair"
+```
+
+复制后启动新的 Claude Code 会话。此路径提供恢复协议和本地规则助手，但不会安装插件 hook，也不会在后续会话中自动加载规则。
+
+### 让你的 AI 帮你安装
+
+把仓库地址交给 AI，说明宿主，并选择 `v0.3.0` 或 `main`，然后粘贴：
+
+```text
+请读取 pressure-repair 仓库及其 README。为我的宿主安装一种 pressure-repair
+形态：支持插件时使用插件及其 hook；纯 Skill 环境复制完整的
+skills/pressure-repair 文件夹。使用我选择的来源版本。不要同时安装两种形态。
+规则只保存在本地。
+```
+
+## 规则管理命令速查
+
+助手位于安装包内的 `skills/pressure-repair/scripts/repair_rules.py`。从当前项目根目录运行命令；`--project` 默认使用当前目录。
+
+插件安装时，把下方示例路径替换成宿主显示的实际插件根目录。手动安装到用户级目录时，助手通常位于：
+
+- Codex：`~/.agents/skills/pressure-repair/scripts/repair_rules.py`
+- Claude Code：`~/.claude/skills/pressure-repair/scripts/repair_rules.py`
+
+Bash 设置：
+
+```bash
+RULES="/absolute/path/to/skills/pressure-repair/scripts/repair_rules.py"
+```
+
+PowerShell 设置：
+
+```powershell
+$RULES = "C:\absolute\path\to\skills\pressure-repair\scripts\repair_rules.py"
+```
+
+表格使用 Bash 语法。PowerShell 中把 `python "$RULES"` 改为 `python $RULES`。使用本机已有的 Python 3 命令（`python` 或 `python3`）。
+
+| 操作 | 命令 |
+| --- | --- |
+| 查看当前项目规则 | `python "$RULES" list` |
+| 查看所有项目规则 | `python "$RULES" list --all` |
+| 保存一条已明确批准的规则 | `python "$RULES" add --when "返工涉及报告章节" --then "保留已核实证据，只修改有缺陷的章节"` |
+| 按 ID 批准候选规则 | `python "$RULES" approve rule-...` |
+| 按 ID 忽略候选规则 | `python "$RULES" dismiss rule-...` |
+| 按 ID 禁用已批准规则 | `python "$RULES" disable rule-...` |
+| 按 ID 重新启用已批准规则 | `python "$RULES" enable rule-...` |
+| 用户明确确认后删除规则 | `python "$RULES" delete rule-... --yes` |
+| 预览当前项目的会话开始上下文 | `python "$RULES" context` |
+
+需要明确指定项目时添加 `--project "/path/to/project"`。修改规则时，如果规则属于另一个项目，命令会拒绝操作；请从所属项目运行，或传入该项目路径。
+
+命令行为要点：
+
+- `add` 前必须获得明确批准；它创建的是生效中的 `on` 规则。
+- 候选使用 `approve` 或 `dismiss`。`disable` 和 `enable` 只用于已批准规则，不用于 `suggested` 或 `dismissed` 候选。
+- `delete` 必须带 `--yes`；只有用户明确确认删除后才能传入。
+- 被禁用、忽略或删除的规则不会自动复活。
 
 ## 与已有工作流配合
 
@@ -54,7 +219,7 @@ Pressure Repair 可以补充领域专用 Skill：
 → 领域工作流执行和验证
 ```
 
-领域 Skill 继续负责技术生产、渲染、测试、来源核验及其他必要步骤。Pressure Repair 只决定失败意味着什么、可以修改什么、必须保留什么，以及何时把控制权交还领域工作流。
+领域 Skill 继续负责技术生产、渲染、测试、来源核验及其他必要步骤。Pressure Repair 决定失败意味着什么、可以修改什么、必须保留什么，以及何时把控制权交还领域工作流。
 
 组合提示示例：
 
@@ -63,46 +228,59 @@ Pressure Repair 可以补充领域专用 Skill：
 pressure-repair 判断最小修复范围，然后返回写作工作流执行并验证。
 ```
 
-## 让你的 AI 帮你安装
-
-先给你的 AI 提供本仓库的 GitHub 地址，然后复制：
-
-```text
-请读取 pressure-repair 仓库及其 README。安装单个 pressure-repair 包：支持插件的宿主
-使用插件和 SessionStart hook；只支持 Skill 的宿主复制完整的 skills/pressure-repair
-文件夹。规则只保存在本地。
-```
-
-如果你的智能体支持插件，把本仓库添加为插件市场并安装 `pressure-repair`。如果只支持 Skill，把完整的 `skills/pressure-repair/` 文件夹复制到智能体的 skills 目录，并保留 `pressure-repair` 文件夹名。跨会话加载已批准规则需要插件安装。
-
 ## 什么时候触发
 
 只有当前存在交付物或工作上下文，并且用户明确要求返工、再次指出同一问题、上一轮修复失败或要求重新检查时，才应触发。
 
 不要把“标题缩短一点”这类普通局部修改升级成完整恢复流程。
 
-## 已批准的返工规则
+## 已批准规则与候选返工规则
 
-只有用户明确批准的规则才会生效。插件的 prompt hook 会监听返工信号，保存一条 `suggested` 候选规则供确认，并在返工提示中主动注入相关的已批准规则。候选规则在用户批准前绝不会生效；完成修复后，Agent 可以一次询问用户是否批准或忽略候选。
+一条规则是一句按项目隔离的简短 if-then 规则，由 `skills/pressure-repair/scripts/repair_rules.py` 保存在本地。
 
-一条规则是一句按项目隔离的简短 if-then 规则，由 `skills/pressure-repair/scripts/repair_rules.py` 保存在本地。新会话最多加载当前项目 5 条有效规则。用户可以要求查看规则、批准或忽略候选、禁用或启用已批准规则，或删除规则。当前用户指令始终优先于已保存规则；如果已保存规则与当前指令冲突，会披露冲突并询问是否停用旧规则。被禁用、忽略或删除的规则不会自动复活。只保存规则文本、项目标识、状态、出现次数和时间戳；不抓取原始对话转录，也不按内容类型过滤规则文本。
+| 状态 | 含义 | 是否生效 |
+| --- | --- | --- |
+| `on` | 用户明确批准的规则 | 是 |
+| `off` | 已批准但被禁用的规则 | 否 |
+| `suggested` | 等待确认的候选；文本已保存在本地 | 否 |
+| `dismissed` | 用户已拒绝的候选 | 否 |
 
-内置助手支持 `add`、`list`、`approve`、`dismiss`、`disable`、`enable`、`delete` 和 `context`，只使用 Python 3 标准库。
+B 阶段行为：
+
+- `UserPromptSubmit` hook 监听已支持的返工信号和规则线索，不是每条返工提示都会生成候选。
+- 检测到的候选保存为 `suggested`，批准前绝不生效。
+- 完成修复后，Agent 可以一次询问是否批准或忽略候选，不应打断当前修复来询问。
+- 每个项目最多同时保存 5 条 `suggested` 候选。
+- 新会话最多加载当前项目 5 条 `on` 规则。
+- 返工提示中，hook 除候选外最多注入 3 条相关的 `on` 规则。
+
+当前用户指令始终优先于已保存规则。如果已保存规则与当前指令冲突，Agent 必须披露冲突并询问是否停用旧规则。Pressure Repair 不声称能自动解决多条已保存规则之间的所有冲突；请用 `list` 查看，再禁用或删除不需要的规则。
+
+### 规则存在哪里
+
+助手按以下顺序使用第一个可用位置：
+
+1. `PRESSURE_REPAIR_RULES_FILE`：JSON 文件的完整覆盖路径。
+2. `PLUGIN_DATA` 或 `CLAUDE_PLUGIN_DATA`：该插件数据目录下的 `rules.json`。
+3. `CODEX_HOME`：该目录下的 `pressure-repair/rules.json`。
+4. 默认：`~/.pressure-repair/rules.json`。
+
+存储内容包括规则文本、项目标识、状态、来源、出现次数和时间戳。B 阶段还包括不生效的候选文本；不包括原始对话转录。助手不按内容类型过滤规则文本，因此不要把密钥或隐私材料写进规则。
+
+助手只使用 Python 3 标准库和本地文件，不需要数据库、网络调用、模型训练或第三方包。
 
 ## 验证状态
 
-实测过：安装后返工更稳。
+实验版。公开验证记录已从 `main` 移除；各版本已记录的范围请查对应 Release notes。本 README 不声称已完成独立跨模型验证，也不声称不同模型效果一致。
 
 ## 仓库内容
 
 - [`skills/pressure-repair/SKILL.md`](skills/pressure-repair/SKILL.md)：恢复协议、领域检查和已批准规则行为。
-- [`skills/pressure-repair/scripts/repair_rules.py`](skills/pressure-repair/scripts/repair_rules.py)：本地规则存储、文件锁和 SessionStart 上下文。
+- [`skills/pressure-repair/scripts/repair_rules.py`](skills/pressure-repair/scripts/repair_rules.py)：本地规则存储、文件锁、候选处理和 hook 上下文。
 - [`skills/pressure-repair/agents/openai.yaml`](skills/pressure-repair/agents/openai.yaml)：Skill UI 元数据。
 - [`.codex-plugin/plugin.json`](.codex-plugin/plugin.json)、[`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) 和 [`hooks/codex-hooks.json`](hooks/codex-hooks.json)：插件包装与 hook。
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)：第三方声明与许可引用。
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md)：维护与发布说明。
-
-恢复协议不依赖运行时服务或第三方包。已批准规则记忆只使用 Python 3 标准库和本地文件，不需要数据库或网络调用。
 
 ## 许可证
 

@@ -1,0 +1,80 @@
+# Changelog
+
+All notable changes to Pressure Repair are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use semantic-version-style tags.
+
+## [Unreleased] — Stage B on `main`
+
+Stage B is present on `main` after v0.3.0. It is not a separate tagged Release, and the plugin manifests may still declare `0.3.0` until the next version bump.
+
+### Added
+
+- Added a `UserPromptSubmit` hook for both Codex and Claude Code alongside the existing `SessionStart` hook.
+- Added detection of supported rework signals and reusable rule cues in user prompts.
+- Added local `suggested` candidate records. Candidate text can be stored before approval, but candidates are not active.
+- Added `approve` and `dismiss` rule-management commands, plus `origin` and `seen_count` in public rule records.
+- Added candidate deduplication, seen-count updates, suppression of matching dismissed candidates, and a five-candidate limit per project.
+- Added prompt-time surfacing of up to three relevant active rules for the current project, in addition to candidate review context.
+- Added instructions to ask once about approving or dismissing a candidate after the repair, without interrupting the repair to ask.
+
+### Changed
+
+- Expanded local rule storage to include inactive candidate text as well as approved and disabled rules.
+- Kept current user instructions above stored rules and required disclosure when a stored rule conflicts with the current instruction.
+- Updated public README descriptions to distinguish approved active rules from inactive candidates.
+
+### Limits and non-changes
+
+- Candidates are never auto-approved and do not become active through repeated detection alone.
+- Session-start loading remains limited to five active rules for the current project.
+- Disabled, dismissed, and deleted rules are not automatically reactivated.
+- No model-weight updates, autonomous learning, raw transcript capture, network-backed memory, or automatic rule evolution were added.
+
+## [0.3.0] — 2026-12-19
+
+### Added
+
+- Added local, project-scoped approved rework-rule memory.
+- Added `skills/pressure-repair/scripts/repair_rules.py`, implemented with the Python 3 standard library and local JSON storage.
+- Added Codex and Claude Code plugin packaging and `SessionStart` hooks for loading up to five active project rules in a new session.
+- Added user-facing rule management for listing, disabling, enabling, and deleting saved rules; deletion requires explicit confirmation.
+- Added current-instruction priority and conflict-disclosure behavior for stored rules.
+- Added third-party notices and license references for adapted rule-model and storage mechanisms.
+
+### Changed
+
+- Merged the former Core and Plus distributions into one `pressure-repair` package and one behavior identity.
+- Moved domain checks into the single `skills/pressure-repair/SKILL.md` source instead of maintaining separate Core/Plus behavior.
+- Revised capability-boundary handling so a limitation must be accompanied by the strongest usable slice in the same reply, rather than a bluff, endless retry, or offer without content.
+- Clarified that Pressure Repair is a recovery layer and does not replace domain production workflows, host permissions, or approval rules.
+
+### Removed
+
+- Retired the Core/Plus package split and the obsolete `references/` packaging assumption.
+- Removed public validation records from the repository's `main` content. Historical validation details remain available in the v0.2.1 Release notes; no new validation coverage is claimed by this entry.
+
+## [0.2.1] — 2026-12-17
+
+This prerelease was explicitly labeled **experimental** and was not independently cross-model validated.
+
+### Added
+
+- Added the reviewed English evaluation prompt pack under `evaluations/prompts-en.md` at that revision.
+- Published Core and Plus archives containing the same `SKILL.md`.
+
+### Changed
+
+- Clarified capability-boundary behavior: stating a limitation or merely offering a fallback is incomplete unless the usable slice is delivered in the same reply.
+- Reconciled the validation record with the Chinese 0.2.0 baseline and the English 0.2.1 three-model A/B single-sample run.
+
+### Recorded validation scope
+
+- English 0.2.1: 60 valid responses across Qwen 3.8 Flash, DeepSeek Flash, and Gemini Hydrogen; 48 Pass / 12 Fail.
+- Without Skill: 20/30 Pass. With Skill: 28/30 Pass; the Release notes record 8 rescued and 0 harmed.
+- Two Skill-arm hard-gate failures remained: Qwen E7 and DeepSeek E8-Expert.
+- All three English model tiers were recorded as `Unknown`; none was classified as low-cost or small in that run.
+- Chinese coverage was a complete four-model 0.2.0 exploratory baseline, not a test of 0.2.1.
+- Single-sample results did not establish stability, generality, or independent cross-model validation.
+
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.3.0...main
+[0.3.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.2.1

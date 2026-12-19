@@ -1,0 +1,80 @@
+# 更新日志
+
+此处记录 Pressure Repair 的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本使用语义化版本风格标签。
+
+## [Unreleased] — `main` 的 B 阶段
+
+B 阶段位于 v0.3.0 之后的 `main`，不是单独的 tagged Release。下一次提升版本前，插件清单可能仍声明 `0.3.0`。
+
+### 新增
+
+- 在现有 `SessionStart` hook 之外，为 Codex 和 Claude Code 增加 `UserPromptSubmit` hook。
+- 增加对用户提示中已支持返工信号和可复用规则线索的检测。
+- 增加本地 `suggested` 候选记录。候选文本可在批准前保存，但候选不生效。
+- 增加 `approve` 与 `dismiss` 规则管理命令，并在公开规则记录中增加 `origin` 与 `seen_count`。
+- 增加候选去重、出现次数更新、相同已忽略候选抑制，以及每项目最多 5 条候选的限制。
+- 增加提示时注入当前项目最多 3 条相关有效规则，并可同时提供候选确认上下文。
+- 增加修复完成后一次询问是否批准或忽略候选的指令，不为询问而打断当前修复。
+
+### 变更
+
+- 本地规则存储从已批准和已禁用规则扩展到也包含不生效的候选文本。
+- 当前用户指令继续优先于已保存规则；已保存规则与当前指令冲突时必须披露。
+- 更新公开 README，区分已批准的有效规则和不生效候选。
+
+### 限制与未变事项
+
+- 候选不会自动批准，也不会只因重复检测而生效。
+- 会话开始时仍最多加载当前项目 5 条有效规则。
+- 被禁用、忽略或删除的规则不会自动复活。
+- 未加入模型权重更新、自主学习、原始转录抓取、网络化记忆或自动规则进化。
+
+## [0.3.0] — 2026-12-19
+
+### 新增
+
+- 新增本地、按项目隔离的已批准返工规则记忆。
+- 新增 `skills/pressure-repair/scripts/repair_rules.py`，使用 Python 3 标准库和本地 JSON 存储。
+- 新增 Codex 与 Claude Code 插件包装，以及在新会话中最多加载 5 条当前项目有效规则的 `SessionStart` hook。
+- 新增用户可查看、禁用、启用和删除已保存规则的管理能力；删除需要明确确认。
+- 新增当前指令优先和已保存规则冲突披露行为。
+- 为借鉴的规则模型和存储机制新增第三方声明与许可证引用。
+
+### 变更
+
+- 把原 Core 与 Plus 发行包合并为一个 `pressure-repair` 包和一个行为身份。
+- 把领域检查并入唯一的 `skills/pressure-repair/SKILL.md` 行为源，不再维护 Core/Plus 行为差异。
+- 修订能力边界处理：说明限制时必须同回复交付最强可用切片，不能硬撑、无限重试或只给要约不给内容。
+- 明确 Pressure Repair 是恢复层，不替代领域生产工作流、宿主权限或审批规则。
+
+### 移除
+
+- 取消 Core/Plus 分包和过时的 `references/` 打包假设。
+- 从仓库 `main` 内容中移除公开验证记录。历史验证详情仍见 v0.2.1 Release notes；本条目不声称新增验证覆盖。
+
+## [0.2.1] — 2026-12-17
+
+此预发布版本明确标记为**实验版**，未完成独立跨模型验证。
+
+### 新增
+
+- 在该版本的 `evaluations/prompts-en.md` 加入经过审阅的英文评测提示包。
+- 发布包含同一份 `SKILL.md` 的 Core 与 Plus 压缩包。
+
+### 变更
+
+- 澄清能力边界行为：只说明限制或只提出回退方案并不完整，必须在同一回复中交付可用切片。
+- 对照中文 0.2.0 基线和英文 0.2.1 三模型 A/B 单样本运行，校正验证记录。
+
+### 已记录验证范围
+
+- 英文 0.2.1：Qwen 3.8 Flash、DeepSeek Flash、Gemini Hydrogen 共 60 份有效响应，48 Pass / 12 Fail。
+- 无 Skill：20/30 Pass；有 Skill：28/30 Pass。Release notes 记录 8 个改善、0 个受损。
+- 仍有两个 Skill 组硬门槛失败：Qwen E7 与 DeepSeek E8-Expert。
+- 三个英文模型层级均记为 `Unknown`；该轮没有把任何一个归类为低价或小型模型。
+- 中文覆盖是完整的四模型 0.2.0 探索性基线，不是 0.2.1 测试。
+- 单样本结果不能证明稳定性、通用性或独立跨模型验证。
+
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.3.0...main
+[0.3.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.2.1

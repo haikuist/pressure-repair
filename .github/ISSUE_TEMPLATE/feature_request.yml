@@ -1,0 +1,56 @@
+name: "Feature request / 功能建议"
+description: "Propose a narrow improvement to recovery behavior, documentation, packaging, or rule management / 提出恢复行为、文档、包装或规则管理的窄范围改进"
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Pressure Repair is a recovery layer, not a domain production workflow.
+        Pressure Repair 是恢复层，不是领域生产工作流。建议应说明具体失败或缺口，不要求模型自动训练或自动进化。
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Observed problem or missing capability / 已观察问题或缺失能力"
+      description: "Describe a real failure or a concrete documentation/installation gap / 描述真实失败或具体文档、安装缺口"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Proposed change / 建议改动"
+      description: "State the smallest useful change and affected host or file / 说明最小有用改动及受影响宿主或文件"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: "Observable acceptance criteria / 可观察验收条件"
+      description: "List checks that distinguish success from failure / 列出能区分成功与失败的检查"
+    validations:
+      required: true
+  - type: textarea
+    id: preservation
+    attributes:
+      label: "Scope and preservation constraints / 范围与保留约束"
+      description: "What must not change? Does this affect ordinary local edits or existing approved rules? / 什么不能变？是否影响普通局部修改或现有已批准规则？"
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Area / 范围"
+      options:
+        - "Recovery protocol / 恢复协议"
+        - "Candidate or approved rules / 候选或已批准规则"
+        - "Codex packaging or hooks / Codex 包装或 hook"
+        - "Claude Code packaging or hooks / Claude Code 包装或 hook"
+        - "Documentation or examples / 文档或示例"
+        - "Other / 其他"
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Alternatives considered / 已考虑替代方案"
+    validations:
+      required: false

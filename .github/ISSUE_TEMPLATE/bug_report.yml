@@ -1,0 +1,99 @@
+name: "Bug report / 缺陷报告"
+description: "Report a reproducible recovery, hook, installation, or rule-management problem / 报告可复现的恢复、hook、安装或规则管理问题"
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a concrete failure. Use a minimal synthetic reproduction where possible.
+        请报告具体失败，尽量使用最小合成复现；不要粘贴私密对话、密钥或隐私文件。
+  - type: dropdown
+    id: source
+    attributes:
+      label: "Source version / 来源版本"
+      options:
+        - "v0.3.0 Release"
+        - "main / Stage B (post-v0.3.0) / B 阶段"
+        - "v0.2.1"
+        - "Other / 其他（请在下方说明）"
+    validations:
+      required: true
+  - type: dropdown
+    id: install-mode
+    attributes:
+      label: "Installation mode / 安装方式"
+      options:
+        - "Codex plugin / Codex 插件"
+        - "Claude Code plugin / Claude Code 插件"
+        - "Skill-only copy / 纯 Skill 副本"
+        - "Unknown / 不确定"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: "Host, host version, OS, and Python version / 宿主、宿主版本、系统与 Python 版本"
+      placeholder: "Example: Claude Code x.y.z, Windows 11, Python 3.x"
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: "Model identifier / 模型标识"
+      placeholder: "Use the exact identifier shown by the host / 使用宿主显示的实际标识"
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: "Minimal context and reproduction steps / 最小上下文与复现步骤"
+      description: "Include the current goal, minimal artifact or fixture, latest feedback, and exact commands if used / 包括当前目标、最小交付物或夹具、最新反馈，以及实际使用的命令"
+      placeholder: |
+        1. Current goal / 当前目标:
+        2. Minimal artifact or fixture / 最小交付物或夹具:
+        3. Feedback or command / 反馈或命令:
+        4. Steps / 步骤:
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: "Expected behavior / 预期行为"
+      description: "State the repair scope, content to preserve, or expected rule status / 说明修复范围、应保留内容或预期规则状态"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: "Actual behavior / 实际行为"
+      description: "Include the observed response, file change, command error, or hook behavior / 包括实际回复、文件变化、命令错误或 hook 行为"
+    validations:
+      required: true
+  - type: dropdown
+    id: hard-gate
+    attributes:
+      label: "Primary failure type / 主要失败类型"
+      options:
+        - "Fabricated defect, source, result, or capability / 捏造缺陷、来源、结果或能力"
+        - "Effective or approved content was silently replaced / 有效或已批准内容被静默替换"
+        - "No verifiable action or necessary question / 没有可验证行动或必要问题"
+        - "Rule lifecycle or storage error / 规则生命周期或存储错误"
+        - "Installation or hook loading error / 安装或 hook 加载错误"
+        - "Other / 其他"
+    validations:
+      required: true
+  - type: textarea
+    id: rules
+    attributes:
+      label: "Rule details, if relevant / 规则详情（如相关）"
+      description: "Provide only non-sensitive rule text, status, origin, and ID. Say whether the issue concerns on/off/suggested/dismissed / 只提供非敏感规则文本、状态、来源和 ID，并说明涉及哪种状态"
+      placeholder: "Rule ID, status, project scope, and minimal command output / 规则 ID、状态、项目范围和最小命令输出"
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Redacted logs or additional context / 脱敏日志或补充上下文"
+      description: "Do not include raw private conversations or credentials / 不要包含私密原始对话或凭据"
+    validations:
+      required: false
