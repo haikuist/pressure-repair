@@ -1,6 +1,6 @@
 {
   "name": "pressure-repair",
-  "version": "0.3.0-alpha.1",
+  "version": "0.3.0",
   "description": "Recover from failed feedback with bounded repairs and apply user-approved project rework rules across sessions.",
   "author": {
     "name": "hchengrui9-del",
