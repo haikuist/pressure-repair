@@ -263,6 +263,12 @@ def _store_location() -> Tuple[Path, str]:
     override = os.environ.get("PRESSURE_REPAIR_RULES_FILE")
     if override:
         return Path(override).expanduser(), "PRESSURE_REPAIR_RULES_FILE"
+    # Shared rule library: the home store is canonical across hosts.
+    # CLAUDE_PLUGIN_DATA/PLUGIN_DATA point at per-plugin sandboxes; using them
+    # would split the library (rules added via CLI invisible to hooks).
+    default_store = Path.home() / ".pressure-repair" / "rules.json"
+    if default_store.exists():
+        return default_store, "default"
     plugin_data = os.environ.get("PLUGIN_DATA") or os.environ.get("CLAUDE_PLUGIN_DATA")
     if plugin_data:
         source = "PLUGIN_DATA" if os.environ.get("PLUGIN_DATA") else "CLAUDE_PLUGIN_DATA"

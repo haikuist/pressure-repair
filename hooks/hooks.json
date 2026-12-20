@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c 'PY=python3; command -v \"$PY\" >/dev/null 2>&1 || PY=python; exec \"$PY\" \"$CLAUDE_PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-session-start'",
+            "command": "sh -c 'python \"$CLAUDE_PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-session-start || python3 \"$CLAUDE_PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-session-start'",
             "powershell": "& python \"${CLAUDE_PLUGIN_ROOT}/skills/pressure-repair/scripts/repair_rules.py\" hook-session-start",
             "timeout": 10
           }
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c 'PY=python3; command -v \"$PY\" >/dev/null 2>&1 || PY=python; exec \"$PY\" \"$CLAUDE_PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-user-prompt'",
+            "command": "sh -c 'python \"$CLAUDE_PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-user-prompt || python3 \"$CLAUDE_PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-user-prompt'",
             "powershell": "& python \"${CLAUDE_PLUGIN_ROOT}/skills/pressure-repair/scripts/repair_rules.py\" hook-user-prompt",
             "timeout": 10
           }
