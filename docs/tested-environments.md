@@ -16,8 +16,9 @@ what passed, and what remains untested.
 
 ## Local regression tests
 
-The 18 standard-library tests under `tests/` are a quick smoke check for
-the local rule helper plus WorkBuddy and Antigravity path/slug handling:
+The 22 standard-library tests under `tests/` are a quick smoke check for
+the local rule helper, `status`/`doctor` diagnostics, and WorkBuddy and
+Antigravity path/slug handling:
 
 ```powershell
 python -m unittest discover -s tests -v

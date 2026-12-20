@@ -52,6 +52,9 @@ class RepairRulesTests(unittest.TestCase):
             "PLUGIN_DATA",
             "CLAUDE_PLUGIN_DATA",
             "CODEX_HOME",
+            "PLUGIN_ROOT",
+            "CLAUDE_PLUGIN_ROOT",
+            "CODEBUDDY_PLUGIN_ROOT",
         ):
             os.environ.pop(key, None)
         os.environ["HOME"] = str(self.home)
@@ -300,6 +303,105 @@ class RepairRulesTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("Cannot read rule store", json.loads(err)["error"])
         self.assertEqual(self.store_path.read_text(encoding="utf-8"), broken)
+
+    def test_status_reports_project_counts_and_session_summary(self) -> None:
+        code, out, err = self.run_main(["status", "--project", str(self.project_a)])
+        self.assertEqual(code, 0, err)
+        fresh = json.loads(out)
+        self.assertEqual(Path(fresh["project"]["path"]).resolve(), self.project_a.resolve())
+        self.assertEqual(fresh["store"]["path"], str(self.store_path))
+        self.assertEqual(fresh["store"]["source"], "default")
+        self.assertFalse(fresh["store"]["exists"])
+        self.assertEqual(fresh["total"], 0)
+        self.assertTrue(all(value == 0 for value in fresh["counts"].values()))
+
+        self.add_rule(self.project_a, "keep the verified evidence", "when revising")
+        disabled = self.add_rule(self.project_a, "keep the footer unchanged")
+        code, _, err = self.run_main(
+            ["disable", disabled["id"], "--project", str(self.project_a)]
+        )
+        self.assertEqual(code, 0, err)
+        code, _, err = self.run_main(
+            ["hook-user-prompt"],
+            stdin=json.dumps(
+                {
+                    "cwd": str(self.project_a),
+                    "prompt": "still wrong, from now on only change the title color",
+                }
+            ),
+        )
+        self.assertEqual(code, 0, err)
+        self.add_rule(self.project_b, "another project rule")
+
+        code, out, err = self.run_main(["status", "--project", str(self.project_a)])
+        self.assertEqual(code, 0, err)
+        summary = json.loads(out)
+        self.assertTrue(summary["store"]["exists"])
+        self.assertEqual(summary["total"], 3)
+        self.assertEqual(
+            summary["counts"],
+            {"on": 1, "off": 1, "suggested": 1, "dismissed": 0},
+        )
+        self.assertEqual(
+            summary["session_start"],
+            {"loaded_count": 1, "active_count": 1, "not_loaded_count": 0},
+        )
+
+    def test_doctor_reports_healthy_fresh_install(self) -> None:
+        code, out, err = self.run_main(["doctor", "--project", str(self.project_a)])
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["summary"]["fail"], 0)
+        self.assertEqual(report["store"]["path"], str(self.store_path))
+        self.assertEqual(report["store"]["source"], "default")
+        self.assertFalse(report["store"]["exists"])
+        checks = {check["name"]: check for check in report["checks"]}
+        self.assertEqual(checks["python_runtime"]["status"], "pass")
+        self.assertEqual(checks["project_path"]["status"], "pass")
+        self.assertEqual(checks["rule_store"]["status"], "pass")
+        self.assertEqual(checks["hook_environment"]["status"], "warn")
+
+        with mock.patch.dict(os.environ, {"PLUGIN_ROOT": str(self.project_a)}):
+            code, out, err = self.run_main(["doctor", "--project", str(self.project_a)])
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        checks = {check["name"]: check for check in report["checks"]}
+        self.assertEqual(checks["hook_environment"]["status"], "pass")
+
+        self.add_rule(self.project_a, "preserve verified evidence")
+        code, out, err = self.run_main(["doctor", "--project", str(self.project_a)])
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        self.assertEqual(report["counts"]["on"], 1)
+        self.assertEqual(report["session_start"]["loaded_count"], 1)
+
+    def test_doctor_fails_safely_on_malformed_store(self) -> None:
+        self.store_path.parent.mkdir(parents=True, exist_ok=True)
+        broken = "{broken"
+        self.store_path.write_text(broken, encoding="utf-8")
+        code, out, err = self.run_main(["doctor", "--project", str(self.project_a)])
+        self.assertEqual(code, 1)
+        self.assertEqual(err, "")
+        report = json.loads(out)
+        self.assertFalse(report["ok"])
+        failed = {check["name"] for check in report["checks"] if check["status"] == "fail"}
+        self.assertIn("rule_store", failed)
+        self.assertIn("session_start_context", failed)
+        self.assertEqual(self.store_path.read_text(encoding="utf-8"), broken)
+
+    def test_doctor_rejects_unsupported_schema_version_without_overwrite(self) -> None:
+        self.store_path.parent.mkdir(parents=True, exist_ok=True)
+        original = json.dumps({"version": 2, "rules": []})
+        self.store_path.write_text(original, encoding="utf-8")
+        code, out, err = self.run_main(["doctor", "--project", str(self.project_a)])
+        self.assertEqual(code, 1)
+        self.assertEqual(err, "")
+        report = json.loads(out)
+        self.assertFalse(report["ok"])
+        checks = {check["name"]: check for check in report["checks"]}
+        self.assertEqual(checks["rule_store_version"]["status"], "fail")
+        self.assertEqual(self.store_path.read_text(encoding="utf-8"), original)
 
     def test_chinese_rule_round_trip(self) -> None:
         self.add_rule(self.project_a, "只修改第二部分，保留数据表", "改稿时")

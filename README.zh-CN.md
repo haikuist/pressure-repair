@@ -61,47 +61,35 @@ Pressure Repair 只发布一个安装包：
 
 ## 安装
 
-先选择来源：
+正常使用请安装最新 tagged Release；只有测试未发布改动时才用 `main`。每个宿主
+只装**一种**形态：插件/适配包（含 hook），或 `skills/pressure-repair/` 副本
+（无自动 hook）。不要同时安装。
 
-- **v0.5.3：**最新 tagged Release 及其 `pressure-repair-0.5.3.zip` 资产。
-- **main：**当前开发分支。
-
-然后按宿主选择插件路径或纯 Skill 路径。
+| 宿主 | 推荐路径 | 状态 |
+| --- | --- | --- |
+| [Codex](#codex) | 仓库根目录插件 | 插件安装与 hook 冒烟已通过 |
+| [Claude Code](#claude-code) | 插件（未验证）或纯 Skill | 未在真实宿主实测 |
+| [WorkBuddy](adapters/workbuddy/README.md) | 适配插件 | 5.13.2 实测 |
+| [DeepSeek Harness / DSH](adapters/dsh/README.md) | 适配 bundle + skill | 0.3.0-rc.4 实测 |
+| [Antigravity](adapters/antigravity/README.md) | 适配插件 | 2.41.3 实测；默认启用 |
+| [其他宿主](#其他宿主) | 纯 Skill 或 `ADAPTING.zh-CN.md` | 取决于宿主事件机制 |
 
 ### Codex
 
 #### 插件：推荐，包含 hook
 
-添加**一个**市场来源。
-
-安装 v0.5.3 Release：
+安装当前 v0.5.3 Release：
 
 ```bash
 codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.3
-```
-
-安装 `main`：
-
-```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref main
-```
-
-安装插件并核对：
-
-```bash
 codex plugin add pressure-repair@pressure-repair
 codex plugin list
 ```
 
-安装后启动新的 CLI 会话，让随包 Skill 和 hook 加载。
-
-核对已配置市场：
-
-```bash
-codex plugin marketplace list
-```
-
-Codex 读取本仓库的 `.agents/plugins/marketplace.json`；插件清单是 `.codex-plugin/plugin.json`，hook 配置是 `hooks/codex-hooks.json`。
+测试未发布的 `main` 时，把 `--ref v0.5.3` 换成 `--ref main`。安装后启动新的
+Codex 会话，让随包 Skill 和 hook 加载。市场使用
+`.agents/plugins/marketplace.json`，插件清单是 `.codex-plugin/plugin.json`，
+hook 配置是 `hooks/codex-hooks.json`。
 
 #### 纯 Skill：没有自动 hook
 
@@ -117,7 +105,8 @@ New-Item -ItemType Directory -Force "$HOME\.agents\skills" | Out-Null
 Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.agents\skills\pressure-repair"
 ```
 
-复制后启动新的 Codex 会话。此路径提供恢复协议和本地规则助手，但不会安装插件 hook，也不会在后续会话中自动加载规则。
+复制后启动新的 Codex 会话。此路径提供恢复协议和本地规则助手，但不会安装
+插件 hook，也不会自动加载规则。
 
 ### Claude Code
 
@@ -163,7 +152,8 @@ New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
 Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.claude\skills\pressure-repair"
 ```
 
-复制后启动新的 Claude Code 会话。此路径提供恢复协议和本地规则助手，但不会安装插件 hook，也不会在后续会话中自动加载规则。
+复制后启动新的 Claude Code 会话。此路径提供恢复协议和本地规则助手，但不会
+安装插件 hook，也不会自动加载规则。
 
 ### WorkBuddy、DSH、Antigravity
 
@@ -187,34 +177,32 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.c
 那是把 Pressure Repair 适配到新宿主的契约：规则库格式、注入与候选上限、
 只问一次、标记验证，以及宿主没有 hook 事件时的纯 Skill 降级。
 
-### 宿主支持矩阵
+### 安装后自检
 
-| 宿主 | 形态 | 状态 |
-| --- | --- | --- |
-| Codex | 插件（仓库根目录） | 真实宿主实测 |
-| WorkBuddy | 适配插件 | 真实宿主实测（5.13.2） |
-| DeepSeek Harness（DSH） | 适配 bundle + skill | 真实宿主实测（0.3.0-rc.4） |
-| Antigravity | 适配插件，默认启用 | 真实宿主实测（2.41.3） |
-| Claude Code | 插件（仓库根目录） | 清单已包含，**未在真实宿主实测** |
-| 其他宿主 | Skill 层，或照 ADAPTING 自适配 | 取决于宿主事件机制 |
-
-### 安装后冒烟检查
-
-安装后做这三项确认：
-
-1. **插件列表：**运行宿主的插件列表命令（例如 `codex plugin list` 或 `agy plugin list`），确认 Pressure Repair 已列出，启用状态符合预期。
-2. **context 输出非空：**当前项目至少有一条已批准规则时，运行 `python "<plugin>/skills/pressure-repair/scripts/repair_rules.py" context --project .`（Unix 可按需改用 `python3`），确认 `loaded_count > 0` 且 `context` 非空。
-3. **默认启用确认（Antigravity）：**全新安装后确认 `agy plugin list` 或插件设置中 `pressure-repair` 默认已启用，无需手动执行 `enable`；若你主动关闭，则保持禁用。
+1. **宿主能看到包：**运行宿主的插件列表命令（如 `codex plugin list` 或
+   `agy plugin list`），确认 Pressure Repair 已列出且启用状态符合预期。
+   Antigravity 全新安装默认启用；如果你主动关闭，则保持禁用。
+2. **运行规则助手诊断：**在项目根目录运行
+   `python "<plugin>/skills/pressure-repair/scripts/repair_rules.py" doctor --project .`
+   和 `status --project .`（按需改用 `python3`）。`doctor` 应显示
+   `"ok": true`、`"fail": 0`；在宿主之外的 shell 里看到
+   `hook_environment` 警告属正常。全新项目里 counts 全为 0 也属正常，说明该项目还没有规则，不代表没装上。`doctor` 和 `status` 从 0.6 开发分支
+   （`main`）起可用，v0.5.3 Release 不含这两个命令；v0.5.3 用 `list` 和
+   `context`。
+3. **验证宿主自动加载：**项目里至少有一条已批准规则时，启动新的宿主会话。
+   会话应加载该规则，`context --project .` 应显示 `loaded_count > 0` 且
+   `context` 非空。
 
 ### 让你的 AI 帮你安装
 
-把仓库地址交给 AI，说明宿主，并选择 `v0.5.3` 或 `main`，然后粘贴：
+把仓库地址和宿主告诉 AI；除非你明确要求 `main`，它应安装最新 tagged Release：
 
 ```text
 请读取 pressure-repair 仓库及其 README。为我的宿主安装一种 pressure-repair
 形态：支持插件时使用插件或现成适配包及其 hook；纯 Skill 环境复制完整的
 skills/pressure-repair 文件夹。我的宿主没有现成适配包时照 ADAPTING.zh-CN.md 做。
-使用我选择的来源版本。不要同时安装两种形态。规则只保存在本地。
+除非我明确要求 main，否则使用最新 tagged Release。不要同时安装两种形态。
+规则只保存在本地。安装后如果助手支持 doctor/status，请运行并报告失败项。
 ```
 
 ## 规则管理命令速查
@@ -242,6 +230,8 @@ $RULES = "C:\absolute\path\to\skills\pressure-repair\scripts\repair_rules.py"
 
 | 操作 | 命令 |
 | --- | --- |
+| 查看当前项目与规则库摘要（0.6+） | `python "$RULES" status` |
+| 运行安装诊断（0.6+） | `python "$RULES" doctor` |
 | 查看当前项目规则 | `python "$RULES" list` |
 | 查看所有项目规则 | `python "$RULES" list --all` |
 | 保存一条已明确批准的规则 | `python "$RULES" add --when "返工涉及报告章节" --then "保留已核实证据，只修改有缺陷的章节"` |
@@ -253,6 +243,9 @@ $RULES = "C:\absolute\path\to\skills\pressure-repair\scripts\repair_rules.py"
 | 预览当前项目的会话开始上下文 | `python "$RULES" context` |
 
 需要明确指定项目时添加 `--project "/path/to/project"`。修改规则时，如果规则属于另一个项目，命令会拒绝操作；请从所属项目运行，或传入该项目路径。
+
+`status` 和 `doctor` 是 0.6 开发分支（`main`）新增的；v0.5.3 Release 不含
+这两个命令。
 
 命令行为要点：
 
@@ -326,15 +319,18 @@ B 阶段行为：
 
 实验版。公开验证记录已从 `main` 移除；各版本已记录的范围请查对应 Release notes，轻量宿主实测清单见 [docs/tested-environments.md](docs/tested-environments.md)。本 README 不声称已完成独立跨模型验证，也不声称不同模型效果一致。
 
+计划冻结到 1.0 的稳定边界见 [docs/1.0-contract.zh-CN.md](docs/1.0-contract.zh-CN.md)。它是开发契约，不代表 1.0 已发布。
+
 ## 仓库内容
 
 - [`skills/pressure-repair/SKILL.md`](skills/pressure-repair/SKILL.md)：恢复协议、领域检查和已批准规则行为。
-- [`skills/pressure-repair/scripts/repair_rules.py`](skills/pressure-repair/scripts/repair_rules.py)：本地规则存储、文件锁、候选处理和 hook 上下文。
+- [`skills/pressure-repair/scripts/repair_rules.py`](skills/pressure-repair/scripts/repair_rules.py)：本地规则存储、文件锁、候选处理、hook 上下文，以及 `status`/`doctor` 诊断。
 - [`skills/pressure-repair/agents/openai.yaml`](skills/pressure-repair/agents/openai.yaml)：Skill UI 元数据。
 - [`.codex-plugin/plugin.json`](.codex-plugin/plugin.json)、[`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) 和 [`hooks/codex-hooks.json`](hooks/codex-hooks.json)：插件包装与 hook。
 - [`adapters/`](adapters/README.md)：已实测的 WorkBuddy、DSH、Antigravity 适配包，共用 `~/.pressure-repair/rules.json`。
 - [`ADAPTING.zh-CN.md`](ADAPTING.zh-CN.md)：没有现成适配包的宿主的自适配契约。
 - [`docs/tested-environments.md`](docs/tested-environments.md)：轻量宿主兼容清单。
+- [`docs/1.0-contract.zh-CN.md`](docs/1.0-contract.zh-CN.md)：到 1.0 的稳定契约与阶段门槛。
 - [`tests/`](tests/test_pressure_repair.py)：本地规则助手的标准库回归测试。
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)：第三方声明与许可引用。
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md)：维护与发布说明。

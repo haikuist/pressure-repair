@@ -61,47 +61,37 @@ The old Core/Plus split is retired: there is one package and one behavior identi
 
 ## Install
 
-Choose your source first:
+For normal use, install the latest tagged Release. Use `main` only when testing
+unreleased changes. Install **one** form for your host: a plugin/adapter (hooks
+included) or a copy of `skills/pressure-repair/` (no automatic hooks). Do not
+install both.
 
-- **v0.5.3:** the latest tagged Release and its `pressure-repair-0.5.3.zip` asset.
-- **main:** the current development branch.
-
-Then choose either the plugin path or the skill-only path for your host.
+| Host | Recommended path | Status |
+| --- | --- | --- |
+| [Codex](#codex) | Plugin from this repository | Plugin install and hook smoke checks passed |
+| [Claude Code](#claude-code) | Plugin (unverified) or skill-only | Not tested on a real host |
+| [WorkBuddy](adapters/workbuddy/README.md) | Adapter plugin | Tested on 5.13.2 |
+| [DeepSeek Harness / DSH](adapters/dsh/README.md) | Adapter bundle + skill | Tested on 0.3.0-rc.4 |
+| [Antigravity](adapters/antigravity/README.md) | Adapter plugin | Tested on 2.41.3; enabled by default |
+| [Other hosts](#other-hosts) | Skill-only or `ADAPTING.md` | Depends on host events |
 
 ### Codex
 
 #### Plugin: recommended, includes hooks
 
-Add **one** marketplace source.
-
-For the v0.5.3 Release:
+For the current v0.5.3 Release:
 
 ```bash
 codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.3
-```
-
-For `main`:
-
-```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref main
-```
-
-Install the plugin and verify it:
-
-```bash
 codex plugin add pressure-repair@pressure-repair
 codex plugin list
 ```
 
-Start a new CLI session after installation so the bundled skill and hooks are loaded.
-
-Verify the configured marketplace:
-
-```bash
-codex plugin marketplace list
-```
-
-Codex reads this repository's `.agents/plugins/marketplace.json`; the plugin manifest is `.codex-plugin/plugin.json`, and its hook configuration is `hooks/codex-hooks.json`.
+For unreleased `main`, replace `--ref v0.5.3` with `--ref main`. Start a new
+Codex session after installation so the bundled skill and hooks load. The
+marketplace uses `.agents/plugins/marketplace.json`, the plugin manifest is
+`.codex-plugin/plugin.json`, and the hook configuration is
+`hooks/codex-hooks.json`.
 
 #### Skill-only: no automatic hooks
 
@@ -117,7 +107,9 @@ New-Item -ItemType Directory -Force "$HOME\.agents\skills" | Out-Null
 Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.agents\skills\pressure-repair"
 ```
 
-Start a new Codex session after copying. This path provides the recovery protocol and local rule helper, but does not install the plugin hooks or automatically load rules into later sessions.
+Start a new Codex session after copying. This path provides the recovery
+protocol and local rule helper, but does not install plugin hooks or load rules
+automatically.
 
 ### Claude Code
 
@@ -147,7 +139,8 @@ To test the exact v0.5.3 Release asset without a persistent installation:
 claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.3/pressure-repair-0.5.3.zip"
 ```
 
-`--plugin-url` loads the archive for that session only. It does not install the plugin for future sessions.
+`--plugin-url` loads the archive for that session only. It does not install the
+plugin for future sessions.
 
 #### Skill-only: no automatic hooks
 
@@ -163,7 +156,9 @@ New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
 Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.claude\skills\pressure-repair"
 ```
 
-Start a new Claude Code session after copying. This path provides the recovery protocol and local rule helper, but does not install the plugin hooks or automatically load rules into later sessions.
+Start a new Claude Code session after copying. This path provides the recovery
+protocol and local rule helper, but does not install plugin hooks or load rules
+automatically.
 
 ### WorkBuddy, DSH, Antigravity
 
@@ -191,35 +186,37 @@ contract for adapting Pressure Repair to a new host: rule store format,
 injection and candidate limits, ask-once behavior, marker verification,
 and skill-only degradation when the host has no hook events.
 
-### Host support matrix
+### Post-install check
 
-| Host | Form | Status |
-| --- | --- | --- |
-| Codex | Plugin (repository root) | Tested on a real host |
-| WorkBuddy | Adapter plugin | Tested on a real host (5.13.2) |
-| DeepSeek Harness (DSH) | Adapter bundle + skill | Tested on a real host (0.3.0-rc.4) |
-| Antigravity | Adapter plugin, enabled by default | Tested on a real host (2.41.3) |
-| Claude Code | Plugin (repository root) | Manifest included, **not tested** on a real host |
-| Other hosts | Skill layer, or self-adapt via ADAPTING.md | Depends on host events |
-
-### Post-install smoke check
-
-Run these three checks after installation:
-
-1. **Plugin list:** run the host's plugin-list command (for example `codex plugin list` or `agy plugin list`) and confirm Pressure Repair is listed with the expected enabled state.
-2. **Context output is non-empty:** with at least one approved rule in the project, run `python "<plugin>/skills/pressure-repair/scripts/repair_rules.py" context --project .` (use `python3` on Unix if needed). Confirm `loaded_count > 0` and `context` is non-empty.
-3. **Default-enabled check (Antigravity):** on a fresh install, confirm `agy plugin list` or the plugin settings show `pressure-repair` enabled without a manual `enable` step. Keep it disabled if you intentionally turned it off.
+1. **Host sees the package:** run the host's plugin-list command (for example
+   `codex plugin list` or `agy plugin list`). Confirm Pressure Repair is listed
+   with the expected enabled state. Fresh Antigravity installs are enabled by
+   default; keep it disabled if you intentionally disabled it.
+2. **Run the helper diagnostics:** from the project root, run
+   `python "<plugin>/skills/pressure-repair/scripts/repair_rules.py" doctor --project .`
+   and `status --project .` (use `python3` where needed). `doctor` should report
+   `"ok": true` and `"fail": 0`; a `hook_environment` warning is normal when
+   run from a shell outside the host. All-zero counts are also normal in a fresh project: they mean no rules exist yet, not that installation failed. `doctor` and `status` are available from
+   0.6 development (`main`) onward and are not in the v0.5.3 Release; on v0.5.3,
+   use `list` and `context` instead.
+3. **Verify automatic loading in the host:** start a new host session with at
+   least one approved rule in the project. The session should load it, and
+   `context --project .` should show `loaded_count > 0` with a non-empty
+   `context`.
 
 ### Ask your AI to install it
 
-Give your AI the repository URL, identify your host, and choose either `v0.5.3` or `main`, then paste:
+Give your AI the repository URL and your host. Unless you explicitly ask for
+`main`, it should install the latest tagged Release:
 
 ```text
 Read the pressure-repair repository and its README. Install one pressure-repair
 package for my host: use the plugin or shipped adapter and its hooks on a
 plugin-capable host, or copy the complete skills/pressure-repair folder on a
 skill-only setup. If no adapter exists for my host, follow ADAPTING.md.
-Use the source version I selected. Do not install both forms. Keep rules local.
+Use the latest tagged Release unless I explicitly ask for main. Do not install
+both forms. Keep rules local. After installation, run the helper's doctor and
+status commands when available and report any failed checks.
 ```
 
 ## Rule management quick reference
@@ -247,6 +244,8 @@ The table uses Bash syntax. In PowerShell, use `python $RULES` instead of `pytho
 
 | Action | Command |
 | --- | --- |
+| Show current project and rule-store summary (0.6+) | `python "$RULES" status` |
+| Run installation diagnostics (0.6+) | `python "$RULES" doctor` |
 | List rules for the current project | `python "$RULES" list` |
 | List rules for every project | `python "$RULES" list --all` |
 | Save an explicitly approved rule | `python "$RULES" add --when "rework affects a report section" --then "preserve verified evidence and revise only the defective section"` |
@@ -258,6 +257,9 @@ The table uses Bash syntax. In PowerShell, use `python $RULES` instead of `pytho
 | Preview the current project's session-start context | `python "$RULES" context` |
 
 Add `--project "/path/to/project"` when you need to identify a project explicitly. Rule-changing commands reject a rule owned by another project; run them from that project or pass its path.
+
+`status` and `doctor` were added in 0.6 development (`main`); the v0.5.3 Release
+does not include them.
 
 Important command behavior:
 
@@ -332,15 +334,20 @@ The helper uses only the Python 3 standard library and local files. No database,
 
 Experimental. Public validation records were removed from `main`; consult each version's Release notes for its recorded scope, and see [docs/tested-environments.md](docs/tested-environments.md) for the lightweight host checklist. This README does not claim independent cross-model validation or equal effectiveness across models.
 
+The stability boundary planned for 1.0 is defined in
+[docs/1.0-contract.md](docs/1.0-contract.md). It is a development contract, not
+a claim that 1.0 has shipped.
+
 ## Repository contents
 
 - [`skills/pressure-repair/SKILL.md`](skills/pressure-repair/SKILL.md): recovery protocol, domain checks, and approved-rule behavior.
-- [`skills/pressure-repair/scripts/repair_rules.py`](skills/pressure-repair/scripts/repair_rules.py): local rule storage, file locking, candidate handling, and hook context.
+- [`skills/pressure-repair/scripts/repair_rules.py`](skills/pressure-repair/scripts/repair_rules.py): local rule storage, file locking, candidate handling, hook context, and `status`/`doctor` diagnostics.
 - [`skills/pressure-repair/agents/openai.yaml`](skills/pressure-repair/agents/openai.yaml): Skill UI metadata.
 - [`.codex-plugin/plugin.json`](.codex-plugin/plugin.json), [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json), and [`hooks/codex-hooks.json`](hooks/codex-hooks.json): plugin packaging and hooks.
 - [`adapters/`](adapters/README.md): tested WorkBuddy, DSH, and Antigravity adapters sharing `~/.pressure-repair/rules.json`.
 - [`ADAPTING.md`](ADAPTING.md): self-adaptation contract for hosts without a shipped adapter.
 - [`docs/tested-environments.md`](docs/tested-environments.md): lightweight host compatibility checklist.
+- [`docs/1.0-contract.md`](docs/1.0-contract.md): stability contract and gates for reaching 1.0.
 - [`tests/`](tests/test_pressure_repair.py): standard-library regression tests for the local rule helper.
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md): third-party notices and license references.
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md): maintenance and release guidance.

@@ -234,7 +234,7 @@ def _chmod_private(path: Path, mode: int) -> None:
         pass
 
 
-def project_identity(start: Optional[str] = None) -> Dict[str, str]:
+def _project_root(start: Optional[str] = None) -> Path:
     raw = Path(start).expanduser() if start else Path.cwd()
     try:
         current = raw.resolve()
@@ -247,6 +247,11 @@ def project_identity(start: Optional[str] = None) -> Dict[str, str]:
         if (candidate / ".git").exists():
             root = candidate
             break
+    return root
+
+
+def project_identity(start: Optional[str] = None) -> Dict[str, str]:
+    root = _project_root(start)
     canonical = str(root).replace("\\", "/").rstrip("/")
     if os.name == "nt":
         canonical = canonical.casefold()
@@ -254,17 +259,25 @@ def project_identity(start: Optional[str] = None) -> Dict[str, str]:
     return {"id": f"proj-{digest}", "name": root.name or "project"}
 
 
-def store_path() -> Path:
+def _store_location() -> Tuple[Path, str]:
     override = os.environ.get("PRESSURE_REPAIR_RULES_FILE")
     if override:
-        return Path(override).expanduser()
+        return Path(override).expanduser(), "PRESSURE_REPAIR_RULES_FILE"
     plugin_data = os.environ.get("PLUGIN_DATA") or os.environ.get("CLAUDE_PLUGIN_DATA")
     if plugin_data:
-        return Path(plugin_data).expanduser() / "rules.json"
+        source = "PLUGIN_DATA" if os.environ.get("PLUGIN_DATA") else "CLAUDE_PLUGIN_DATA"
+        return Path(plugin_data).expanduser() / "rules.json", source
     codex_home = os.environ.get("CODEX_HOME")
     if codex_home:
-        return Path(codex_home).expanduser() / "pressure-repair" / "rules.json"
-    return Path.home() / ".pressure-repair" / "rules.json"
+        return (
+            Path(codex_home).expanduser() / "pressure-repair" / "rules.json",
+            "CODEX_HOME",
+        )
+    return Path.home() / ".pressure-repair" / "rules.json", "default"
+
+
+def store_path() -> Path:
+    return _store_location()[0]
 
 
 def _read_store(path: Path) -> Dict[str, Any]:
@@ -727,6 +740,211 @@ def context_summary(project_start: Optional[str] = None) -> Dict[str, Any]:
     }
 
 
+def _count_rules(rules: List[Dict[str, Any]]) -> Dict[str, int]:
+    counts = {status: 0 for status in STATUSES}
+    for rule in rules:
+        counts[rule["status"]] += 1
+    return counts
+
+
+def _session_start_summary(active_count: int) -> Dict[str, int]:
+    loaded = min(active_count, MAX_LOAD_RULES)
+    return {
+        "loaded_count": loaded,
+        "active_count": active_count,
+        "not_loaded_count": active_count - loaded,
+    }
+
+
+def status_summary(project_start: Optional[str] = None) -> Dict[str, Any]:
+    root = _project_root(project_start)
+    project = project_identity(str(root))
+    path, source = _store_location()
+    store = _read_store(path)
+    project_rules = [
+        rule for rule in store["rules"] if rule["project_id"] == project["id"]
+    ]
+    counts = _count_rules(project_rules)
+    return {
+        "project": {
+            "id": project["id"],
+            "name": project["name"],
+            "path": str(root),
+        },
+        "store": {
+            "path": str(path),
+            "source": source,
+            "exists": path.exists(),
+        },
+        "counts": counts,
+        "total": len(project_rules),
+        "session_start": _session_start_summary(counts["on"]),
+    }
+
+
+def doctor_report(project_start: Optional[str] = None) -> Dict[str, Any]:
+    root = _project_root(project_start)
+    project = project_identity(str(root))
+    path, source = _store_location()
+    checks: List[Dict[str, str]] = []
+
+    def add_check(name: str, status: str, detail: str) -> None:
+        checks.append({"name": name, "status": status, "detail": detail})
+
+    add_check(
+        "python_runtime",
+        "pass",
+        f"Python {sys.version.split()[0]} at {sys.executable}",
+    )
+    if root.exists():
+        add_check("project_path", "pass", f"Project root: {root}")
+    else:
+        add_check("project_path", "fail", f"Project path does not exist: {root}")
+
+    store_exists = path.exists()
+    store_valid = False
+    store_version: Any = None
+    counts = {status: 0 for status in STATUSES}
+    try:
+        store = _read_store(path)
+        if store_exists:
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    store_version = raw.get("version")
+            except (OSError, json.JSONDecodeError):
+                store_version = None
+        store_valid = True
+        project_rules = [
+            rule for rule in store["rules"] if rule["project_id"] == project["id"]
+        ]
+        counts = _count_rules(project_rules)
+        if store_exists:
+            add_check("rule_store", "pass", f"Readable: {path} ({source}).")
+            if store_version == 1 and not isinstance(store_version, bool):
+                add_check("rule_store_version", "pass", "Schema version 1.")
+            elif store_version is None:
+                add_check(
+                    "rule_store_version",
+                    "warn",
+                    "No explicit version field; version 1 is assumed.",
+                )
+            else:
+                rendered = str(store_version)
+                if len(rendered) > 40:
+                    rendered = rendered[:40] + "..."
+                add_check(
+                    "rule_store_version",
+                    "fail",
+                    f"Unsupported schema version {rendered!r}; doctor did not modify the store.",
+                )
+        else:
+            add_check(
+                "rule_store",
+                "pass",
+                f"No store yet; the first approved rule will create {path} ({source}).",
+            )
+            add_check(
+                "rule_store_version",
+                "pass",
+                "Not created yet; new stores use schema version 1.",
+            )
+
+        parent = path.parent
+        while not parent.exists() and parent != parent.parent:
+            parent = parent.parent
+        if os.access(str(parent), os.W_OK):
+            add_check("rule_store_write", "pass", f"Writable location: {parent}")
+        else:
+            add_check(
+                "rule_store_write",
+                "warn",
+                f"Could not confirm write access for {parent}",
+            )
+    except (RuleError, OSError, json.JSONDecodeError) as exc:
+        add_check("rule_store", "fail", str(exc))
+        add_check(
+            "rule_store_write",
+            "fail",
+            "Write access was not tested because the rule store could not be read.",
+        )
+
+    host_roots = [
+        key
+        for key in ("PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "CODEBUDDY_PLUGIN_ROOT")
+        if os.environ.get(key)
+    ]
+    if host_roots:
+        add_check(
+            "hook_environment",
+            "pass",
+            f"Host plugin environment detected ({', '.join(host_roots)}).",
+        )
+    else:
+        add_check(
+            "hook_environment",
+            "warn",
+            "No host plugin root variable detected; start a new host session to verify automatic hook execution.",
+        )
+
+    if store_valid:
+        session_start = _session_start_summary(counts["on"])
+        if counts["on"]:
+            add_check(
+                "session_start_context",
+                "pass",
+                (
+                    f"{session_start['loaded_count']} of {counts['on']} active rule(s) "
+                    "will be injected for this project."
+                ),
+            )
+        else:
+            add_check(
+                "session_start_context",
+                "pass",
+                (
+                    "No active approved rules for this project yet; session-start "
+                    "injection will be empty until one is approved."
+                ),
+            )
+    else:
+        session_start = _session_start_summary(0)
+        add_check(
+            "session_start_context",
+            "fail",
+            "Session-start context is unavailable because the rule store could not be read.",
+        )
+
+    summary = {
+        status: sum(1 for check in checks if check["status"] == status)
+        for status in ("pass", "warn", "fail")
+    }
+    return {
+        "ok": summary["fail"] == 0,
+        "python": {
+            "version": sys.version.split()[0],
+            "executable": sys.executable,
+        },
+        "project": {
+            "id": project["id"],
+            "name": project["name"],
+            "path": str(root),
+            "exists": root.exists(),
+        },
+        "store": {
+            "path": str(path),
+            "source": source,
+            "exists": store_exists,
+            "version": store_version if store_valid else None,
+        },
+        "counts": counts,
+        "total": sum(counts.values()),
+        "session_start": session_start,
+        "checks": checks,
+        "summary": summary,
+    }
+
+
 def hook_session_start() -> int:
     context = ""
     try:
@@ -852,6 +1070,18 @@ def build_parser() -> argparse.ArgumentParser:
     context = subparsers.add_parser("context", help="show the session-start context")
     context.add_argument("--project", default="", help="project path (default: current directory)")
 
+    status = subparsers.add_parser(
+        "status",
+        help="show current project and rule-store summary",
+    )
+    status.add_argument("--project", default="", help="project path (default: current directory)")
+
+    doctor = subparsers.add_parser(
+        "doctor",
+        help="check Python, project path, rule store, and hook environment",
+    )
+    doctor.add_argument("--project", default="", help="project path (default: current directory)")
+
     subparsers.add_parser("hook-session-start", help="emit Codex/Claude SessionStart JSON")
     subparsers.add_parser("hook-user-prompt", help="detect rework signals and emit prompt context")
     return parser
@@ -887,9 +1117,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             result = delete_rule(args.rule_id, project)
         elif args.command == "context":
             result = context_summary(project)
+        elif args.command == "status":
+            result = status_summary(project)
+        elif args.command == "doctor":
+            result = doctor_report(project)
         else:
             raise RuleError(f"Unknown command: {args.command}")
         print(json.dumps(result, ensure_ascii=False, indent=2))
+        if args.command == "doctor" and not result["ok"]:
+            return 1
         return 0
     except RuleError as exc:
         print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
