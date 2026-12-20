@@ -13,7 +13,7 @@
 
 AI 被否定后，不是全盘重写，也不是继续硬撑——它应该先查清真正的问题，只修该修的部分，把已经做对的留下来。
 
-> **版本说明：**最新 Release 是 **v0.5.3**，修复 WorkBuddy 5.13.2 的 hook 执行（该宿主不认 `commandWindows`，改为在其内置 Git Bash 中探测可用 Python），让 Antigravity hook 通过 `PLUGIN_ROOT` 不再依赖 cwd，在 `docs/tested-environments.md` 补充 0.5.2 的 E7 结果表并注明模型组不同，新增 5 个路径/slug 单测（共 18 个）。核心 Skill 行为与 v0.5.2 一致。
+> **版本说明：**最新 Release 是 **v0.7.0**，修复 WorkBuddy 5.13.2 的 hook 执行（该宿主不认 `commandWindows`，改为在其内置 Git Bash 中探测可用 Python），让 Antigravity hook 通过 `PLUGIN_ROOT` 不再依赖 cwd，在 `docs/tested-environments.md` 补充 0.5.2 的 E7 结果表并注明模型组不同，新增 5 个路径/slug 单测（共 18 个）。核心 Skill 行为与 v0.5.2 一致。
 
 ### 为什么需要规则记忆
 
@@ -78,15 +78,15 @@ Pressure Repair 只发布一个安装包：
 
 #### 插件：推荐，包含 hook
 
-安装当前 v0.5.3 Release：
+安装当前 v0.7.0 Release：
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.5.3
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.7.0
 codex plugin add pressure-repair@pressure-repair
 codex plugin list
 ```
 
-测试未发布的 `main` 时，把 `--ref v0.5.3` 换成 `--ref main`。安装后启动新的
+测试未发布的 `main` 时，把 `--ref v0.7.0` 换成 `--ref main`。安装后启动新的
 Codex 会话，让随包 Skill 和 hook 加载。市场使用
 `.agents/plugins/marketplace.json`，插件清单是 `.codex-plugin/plugin.json`，
 hook 配置是 `hooks/codex-hooks.json`。
@@ -128,12 +128,12 @@ claude plugin list
 
 安装后启动新会话，让 `SessionStart` hook 执行。插件使用 `.claude-plugin/plugin.json` 和 `hooks/hooks.json`。
 
-#### v0.5.3 Release 压缩包：单会话插件加载
+#### v0.7.0 Release 压缩包：单会话插件加载
 
-只测试 v0.5.3 Release 资产、不做持久安装时：
+只测试 v0.7.0 Release 资产、不做持久安装时：
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.5.3/pressure-repair-0.5.3.zip"
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.7.0/pressure-repair-0.7.0.zip"
 ```
 
 `--plugin-url` 只为该会话加载压缩包，不会为未来会话安装插件。
@@ -187,7 +187,7 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.c
    和 `status --project .`（按需改用 `python3`）。`doctor` 应显示
    `"ok": true`、`"fail": 0`；在宿主之外的 shell 里看到
    `hook_environment` 警告属正常。全新项目里 counts 全为 0 也属正常，说明该项目还没有规则，不代表没装上。`doctor` 和 `status` 从 0.6 开发分支
-   （`main`）起可用，v0.5.3 Release 不含这两个命令；v0.5.3 用 `list` 和
+   （`main`）起可用，v0.7.0 Release 不含这两个命令；v0.7.0 用 `list` 和
    `context`。
 3. **验证宿主自动加载：**项目里至少有一条已批准规则时，启动新的宿主会话。
    会话应加载该规则，`context --project .` 应显示 `loaded_count > 0` 且
@@ -244,7 +244,7 @@ $RULES = "C:\absolute\path\to\skills\pressure-repair\scripts\repair_rules.py"
 
 需要明确指定项目时添加 `--project "/path/to/project"`。修改规则时，如果规则属于另一个项目，命令会拒绝操作；请从所属项目运行，或传入该项目路径。
 
-`status` 和 `doctor` 是 0.6 开发分支（`main`）新增的；v0.5.3 Release 不含
+`status` 和 `doctor` 是 0.6 开发分支（`main`）新增的；v0.7.0 Release 不含
 这两个命令。
 
 命令行为要点：

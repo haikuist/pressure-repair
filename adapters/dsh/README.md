@@ -1,6 +1,6 @@
 # dsh-pressure-repair
 
-DeepSeek Harness adapter for Pressure Repair 0.5.3.
+DeepSeek Harness adapter for Pressure Repair 0.7.0.
 
 - System-prompt section injects up to 5 user-approved rules for the
   session project (git root of the session working directory).

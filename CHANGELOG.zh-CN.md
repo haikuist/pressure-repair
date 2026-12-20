@@ -8,6 +8,19 @@
 - **0.4——安全的候选规则：**如果自动把每次返工线索都存成永久规则，误读或一次性抱怨会变成长期约束。候选只保持 `suggested` 状态，不会自动生效，修复结束后最多询问一次。
 - **0.5——多宿主适配：**只有一个宿主不够用。轻量适配包和 `ADAPTING.zh-CN.md` 把同样的行为带到更多宿主，同时保持同一个本地规则库。
 
+## [0.7.0] — 2026-12-20
+
+0.6 无单独 Release，0.7.0 同时包含 0.6 与 0.7 的改动。
+
+### 新增
+- 1.0 兼容契约（中英文）。
+- `doctor` / `status` 诊断命令（共 22 个测试）。
+- 简化安装入口、宿主支持矩阵、安装后自检。
+
+### 修复
+- Claude Code Windows：hook 先探测 `python`，避开 Windows Store 的 `python3` 假入口。
+- 共享规则库统一到 home 路径，永不使用宿主沙盒路径，首次写入的规则不会被孤立。
+
 ## [0.5.3] — 2026-12-19
 
 宿主兼容性与路径测试版本。核心 Skill 行为与 0.5.2 一致，未改动。
@@ -165,7 +178,8 @@ B 阶段候选 hook，随 v0.4.0 发布。
 - 中文覆盖是完整的四模型 0.2.0 探索性基线，不是 0.2.1 测试。
 - 单样本结果不能证明稳定性、通用性或独立跨模型验证。
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.3...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.7.0...main
+[0.7.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.3...v0.7.0
 [0.5.3]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.0...v0.5.1

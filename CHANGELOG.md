@@ -8,6 +8,19 @@ All notable changes to Pressure Repair are documented here. The format follows [
 - **0.4 - safe candidates:** automatically saving every rework cue could turn a misread or one-off complaint into a permanent rule. Candidates stay `suggested`, never activate on their own, and the agent asks once after the repair.
 - **0.5 - host adapters:** one host was not enough. Thin adapters and `ADAPTING.md` bring the same behavior to more hosts without splitting the local rule store.
 
+## [0.7.0] — 2026-12-20
+
+0.6 had no separate Release; 0.7.0 ships the 0.6 and 0.7 changes together.
+
+### Added
+- 1.0 compatibility contract (English and Chinese).
+- `doctor` and `status` diagnostics (22 tests total).
+- Simplified install entry, host support matrix, and post-install self-check.
+
+### Fixed
+- Claude Code on Windows: hook now probes `python` before the Windows Store `python3` stub.
+- Shared rule store unified on the home path; host sandbox paths are never used, so first-run rules are not stranded.
+
 ## [0.5.3] — 2026-12-19
 
 Host compatibility and path-testing release. Core skill behavior is unchanged
@@ -188,7 +201,8 @@ This prerelease was explicitly labeled **experimental** and was not independentl
 - Chinese coverage was a complete four-model 0.2.0 exploratory baseline, not a test of 0.2.1.
 - Single-sample results did not establish stability, generality, or independent cross-model validation.
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.3...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.7.0...main
+[0.7.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.3...v0.7.0
 [0.5.3]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.0...v0.5.1
