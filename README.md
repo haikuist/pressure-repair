@@ -322,8 +322,6 @@ The current user instruction always overrides stored rules. If a stored rule con
 The helper selects the first available location in this order:
 
 1. `PRESSURE_REPAIR_RULES_FILE`: the complete override path to the JSON file.
-2. `PLUGIN_DATA` or `CLAUDE_PLUGIN_DATA`: `rules.json` under that plugin data directory.
-3. `CODEX_HOME`: `pressure-repair/rules.json` under that directory.
 4. Default: `~/.pressure-repair/rules.json`.
 
 The store contains rule text, project identity, status, origin, seen count, and timestamps. On Stage B this includes inactive candidate text. It does not contain raw conversation transcripts. The helper does not filter rule text by content type.

@@ -263,22 +263,10 @@ def _store_location() -> Tuple[Path, str]:
     override = os.environ.get("PRESSURE_REPAIR_RULES_FILE")
     if override:
         return Path(override).expanduser(), "PRESSURE_REPAIR_RULES_FILE"
-    # Shared rule library: the home store is canonical across hosts.
-    # CLAUDE_PLUGIN_DATA/PLUGIN_DATA point at per-plugin sandboxes; using them
-    # would split the library (rules added via CLI invisible to hooks).
-    default_store = Path.home() / ".pressure-repair" / "rules.json"
-    if default_store.exists():
-        return default_store, "default"
-    plugin_data = os.environ.get("PLUGIN_DATA") or os.environ.get("CLAUDE_PLUGIN_DATA")
-    if plugin_data:
-        source = "PLUGIN_DATA" if os.environ.get("PLUGIN_DATA") else "CLAUDE_PLUGIN_DATA"
-        return Path(plugin_data).expanduser() / "rules.json", source
-    codex_home = os.environ.get("CODEX_HOME")
-    if codex_home:
-        return (
-            Path(codex_home).expanduser() / "pressure-repair" / "rules.json",
-            "CODEX_HOME",
-        )
+    # The shared home store is canonical across hosts: every host reads
+    # and writes the same file. Host sandbox paths (PLUGIN_DATA,
+    # CLAUDE_PLUGIN_DATA, CODEX_HOME) are never used, otherwise first-run
+    # rules get stranded in a sandbox once the home store appears.
     return Path.home() / ".pressure-repair" / "rules.json", "default"
 
 
