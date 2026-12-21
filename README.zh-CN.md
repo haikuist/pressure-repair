@@ -307,7 +307,7 @@ B 阶段行为：
 助手按以下顺序使用第一个可用位置：
 
 1. `PRESSURE_REPAIR_RULES_FILE`：JSON 文件的完整覆盖路径。
-4. 默认：`~/.pressure-repair/rules.json`。
+2. 默认：`~/.pressure-repair/rules.json`。
 
 存储内容包括规则文本、项目标识、状态、来源、出现次数和时间戳。B 阶段还包括不生效的候选文本；不包括原始对话转录。助手不按内容类型过滤规则文本。
 

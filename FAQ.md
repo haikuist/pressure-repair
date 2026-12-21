@@ -13,9 +13,9 @@ The helper uses the first available location in this order:
 | Priority | Environment variable | Rule file |
 | --- | --- | --- |
 | 1 | `PRESSURE_REPAIR_RULES_FILE` | The exact JSON file path in this variable |
-| 2 | `PLUGIN_DATA` or `CLAUDE_PLUGIN_DATA` | `rules.json` in that plugin data directory |
-| 3 | `CODEX_HOME` | `pressure-repair/rules.json` in that directory |
-| 4 | None of the above | `~/.pressure-repair/rules.json` |
+| 2 | Not set | `~/.pressure-repair/rules.json` |
+
+Since 0.7.0, the home store is the only default and every shipped host reads and writes that same file. Host sandbox directories exposed through `PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA`, or `CODEX_HOME` are never used as rule store locations, so a rule written on first run is not stranded in a host-specific directory. The WorkBuddy and Antigravity adapters pin their hooks to the same home path; the DSH adapter uses the same override variable and falls back to the same home path.
 
 Rules are project-scoped. The project identity is derived from the nearest Git root when one is found; otherwise it is derived from the current path. On Windows, the canonical project path is case-folded before the project ID is generated.
 
