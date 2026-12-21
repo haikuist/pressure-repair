@@ -7,11 +7,22 @@
 [![Python 3](https://img.shields.io/badge/python-3-blue.svg)](skills/pressure-repair/scripts/repair_rules.py)
 [![Status: experimental](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/hchengrui9-del/pressure-repair)
 
-**An agent feedback-repair layer for any AI workflow.**
+**Human-approved, local, zero-LLM-cost harness memory for rework recovery.**
 
-Turn user dissatisfaction into one evidence-based, minimal-scope repair instead of digging in or throwing away the parts that already work.
+Pressure Repair is a harness around the model, not another model in the loop: a feedback-repair layer for any AI workflow that turns user dissatisfaction into one evidence-based, minimal-scope repair instead of digging in or throwing away the parts that already work.
 
 When an agent is rejected, it should not rewrite everything or keep defending the same output. It should find the real problem first, fix only what needs fixing, and keep what was already right.
+
+Here, "harness" means the guardrails around the model: no extra model call to decide what to remember, no embedding search, and no background rewriting of your setup. A deterministic local helper stores short, project-scoped rule text and loads it back under fixed limits.
+
+### The approval gate is the design
+
+- **Nothing activates on its own.** A detected rework candidate is saved as `suggested` and stays inactive until you explicitly approve it. Dismissed, disabled, and deleted rules never come back by themselves.
+- **Bounded context.** A new session loads at most five approved rules; a rework prompt injects at most three relevant ones. Approved text does not grow into an unbounded memory dump.
+- **Your current instruction wins.** If a stored rule conflicts with what you just asked, the agent must disclose the conflict and ask whether to disable the old rule.
+- **Deterministic, auditable, no extra model calls.** The helper uses only Python's standard library and local files. No LLM call is spent writing, merging, or retrieving rules, and every rule has a status and origin you can inspect with `list`, then disable or delete.
+
+That is the line between this and its neighbours. Memory layers that absorb observations automatically can drift without anyone signing off on the change. Harness frameworks that edit configuration on their own change the ground rules while you are mid-task. Pressure Repair keeps memory deliberately plain: human-approved text, stored locally, loaded under a cap, with no implicit drift.
 
 > **Version note:** the latest Release is **v0.8.1**. It fixes cross-host path/number/case-folding parity, locks Python legacy migration inside the shared lock, adds stale-lock reclaim protection, private opt-in debug logs, async DSH lock waits, tighter rework signals with a full-queue reminder, aligned Codex/WorkBuddy hook probes, and 55 regression tests; it includes the previous release's data-safety work and `doctor`/`status` diagnostics. Core skill behavior is unchanged from v0.5.2.
 
