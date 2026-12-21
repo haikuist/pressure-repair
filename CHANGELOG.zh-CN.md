@@ -8,6 +8,32 @@
 - **0.4——安全的候选规则：**如果自动把每次返工线索都存成永久规则，误读或一次性抱怨会变成长期约束。候选只保持 `suggested` 状态，不会自动生效，修复结束后最多询问一次。
 - **0.5——多宿主适配：**只有一个宿主不够用。轻量适配包和 `ADAPTING.zh-CN.md` 把同样的行为带到更多宿主，同时保持同一个本地规则库。
 
+## [0.8.1] — 2026-12-21
+
+审查驱动的修补版本，聚焦跨端一致性、规则库安全与 hook 日志隐私。
+
+### 新增
+- 跨语言 JSON 契约测试，覆盖 `~` 展开、软链接/realpath 身份、数值字面量安全、Unicode NFKC/大小写折叠边界夹具、中英混排返工信号、陈旧锁回收、异步锁等待、调试日志轮转与 `seen_count` 兜底（共 55 个测试）。
+- `repair_rules.py` 暴露公共 `prompt_hook_context()` 与 `file_lock()`，供 CLI、WorkBuddy、Antigravity 共用。
+- Python 与 DSH 的锁清理新增 `.reclaim` 互斥保护，避免延迟删除误删新锁。
+- 通过 `PRESSURE_REPAIR_DEBUG=1` 启用 0o600 轮转调试日志（DSH、WorkBuddy、Antigravity）；默认关闭，且不再写入环境变量字典。
+
+### 变更
+- DSH 支持 `~` 展开、与 Python 对齐的 realpath/软链接解析、`PRESSURE_REPAIR_RULES_FILE` 空白裁剪，并将数值字面量安全检查接入主读取路径（不安全大整数、任意指数/科学计数法字面量、高精度小数、`-0` 与非整数写法会被拒绝，而不是被静默舍入）。
+- Python 旧库迁移在共享文件锁内重新扫描并校验旧库。
+- DSH 锁等待改用异步退避，不再用 `Atomics.wait` 阻塞事件循环；候选提取只读取最后一条有效用户消息并兼容纯字符串 content。
+- 独立单词 `again` 不再触发返工检测；候选队列满（5/5）时注入明确的 approve/dismiss 提醒；英文关键词边界在 Python 与 JavaScript 中统一为 ASCII 边界，中英混排文本行为一致。
+- Codex 与 WorkBuddy hook 对齐静默 `python` → `python3` 探测；WorkBuddy/Antigravity 保留显式 `PRESSURE_REPAIR_RULES_FILE` 覆盖，不人为注入 home 覆盖，并保留旧宿主环境变量以继续执行一次性旧库迁移。
+- Python/DSH 校验拒绝非字符串必填字段与非有限 JSON 常量；DSH 更新写入使用 0o600 文件、fsync 与私有目录，并统一 `seen_count` 与排序语义。
+- WorkBuddy 路径解码支持非 Windows 路径（含带时间戳的 transcript slug）并限制候选数量，移除硬编码 `D:\workbuddy` 兜底；Antigravity 去重状态使用共享锁与随机临时文件。
+- 规则 ID 与相似度将 NFKC 固定为 Python 3.12 / Unicode 15 语义（含 37 个在新版 Unicode 中 NFKC 映射不同的码点例外表），并采用由 Python `str.casefold()` 生成的完整 Unicode 大小写折叠表（含 U+0131、Cherokee、U+A7F1 与 U+1CCD6 边界夹具），在 Python 与 JavaScript 间对齐；`SKILL.md` 补充 `status`/`doctor` 与候选满提示。
+- CI 覆盖 Python 3.10 与 3.12、检查 DSH 语法并禁止测试 skip；`validate_release.py` 增加 SKILL.md 核心漂移、过期版本引用及 hook/插件相对路径检查。
+
+### 修复
+- `doctor` 将合法 schema 版本与结构错误分开报告，拒绝显式 `version: null` 以及非法 `NaN`/UTF-8/超大整数 JSON 时不崩溃也不误报版本；`add` 对匹配的 `off`/`dismissed` 规则返回重新激活提示。
+- Hook 调试日志通过 `os.open(..., 0o600)` 以私有权限创建并在 1 MiB 时原子替换轮转；WorkBuddy/Antigravity 日志不再写入环境变量。
+- `.reclaim` 清理只在写入的 token 匹配时删除；过期 reclaim 清理在删除前重新核对 age 与 owner。
+
 ## [0.8.0] — 2026-12-21
 
 稳定化版本，聚焦规则库数据安全、Hook 可靠性、CI 与文档收口。
@@ -21,7 +47,7 @@
 - 回归测试增至 44 个，覆盖路径优先级、规则库版本安全、旧库迁移、hook 放行、DSH/Python 语义一致、共享锁并发与发布校验。
 
 ### 变更
-- 文档收口：统一 `doctor`/`status` 可用版本、版本引用、Claude Code 验证状态、旧库迁移说明、提交备稿和 Issue 模板。
+- 文档收口：明确 `doctor`/`status` 可用版本（0.6 开发阶段引入，v0.7.0 Release 首次发布），并统一版本引用、Claude Code 验证状态、旧库迁移说明、提交备稿和 Issue 模板。
 - DSH 遇到旧库包含超出 JavaScript 安全整数范围的整数时拒绝自动迁移（有意的安全限制，避免静默精度丢失）。
 
 ### 修复
@@ -198,7 +224,8 @@ B 阶段候选 hook，随 v0.4.0 发布。
 - 中文覆盖是完整的四模型 0.2.0 探索性基线，不是 0.2.1 测试。
 - 单样本结果不能证明稳定性、通用性或独立跨模型验证。
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.8.0...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.8.1...main
+[0.8.1]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.3...v0.7.0
 [0.5.3]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.2...v0.5.3

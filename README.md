@@ -13,7 +13,7 @@ Turn user dissatisfaction into one evidence-based, minimal-scope repair instead 
 
 When an agent is rejected, it should not rewrite everything or keep defending the same output. It should find the real problem first, fix only what needs fixing, and keep what was already right.
 
-> **Version note:** the latest Release is **v0.8.0**. It adds rule-store schema-version safety, shared-lock legacy-store migration, silent `python`/`python3` hook probing, Windows/macOS/Linux CI with release validation, and 44 regression tests; it includes the 1.0 compatibility contract and `doctor`/`status` diagnostics. Core skill behavior is unchanged from v0.5.2.
+> **Version note:** the latest Release is **v0.8.1**. It fixes cross-host path/number/case-folding parity, locks Python legacy migration inside the shared lock, adds stale-lock reclaim protection, private opt-in debug logs, async DSH lock waits, tighter rework signals with a full-queue reminder, aligned Codex/WorkBuddy hook probes, and 55 regression tests; it includes the previous release's data-safety work and `doctor`/`status` diagnostics. Core skill behavior is unchanged from v0.5.2.
 
 ### Why rule memory exists
 
@@ -79,15 +79,15 @@ install both.
 
 #### Plugin: recommended, includes hooks
 
-For the current v0.8.0 Release:
+For the current v0.8.1 Release:
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.8.0
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.8.1
 codex plugin add pressure-repair@pressure-repair
 codex plugin list
 ```
 
-For unreleased `main`, replace `--ref v0.8.0` with `--ref main`. Start a new
+For unreleased `main`, replace `--ref v0.8.1` with `--ref main`. Start a new
 Codex session after installation so the bundled skill and hooks load. The
 marketplace uses `.agents/plugins/marketplace.json`, the plugin manifest is
 `.codex-plugin/plugin.json`, and the hook configuration is
@@ -131,12 +131,12 @@ claude plugin list
 
 Start a new session after installation to run the `SessionStart` hook. The plugin uses `.claude-plugin/plugin.json` and `hooks/hooks.json`.
 
-#### v0.8.0 Release archive: one-session plugin load
+#### v0.8.1 Release archive: one-session plugin load
 
-To test the exact v0.8.0 Release asset without a persistent installation:
+To test the exact v0.8.1 Release asset without a persistent installation:
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.8.0/pressure-repair-0.8.0.zip"
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.8.1/pressure-repair-0.8.1.zip"
 ```
 
 `--plugin-url` loads the archive for that session only. It does not install the
@@ -198,7 +198,8 @@ and skill-only degradation when the host has no hook events.
    `"ok": true` and `"fail": 0`; a `hook_environment` warning is normal when
    run from a shell outside the host. All-zero counts are also normal in a fresh
    project: they mean no rules exist yet, not that installation failed.
-   `doctor` and `status` are included in the v0.8.0 Release and later releases.
+   `doctor` and `status` were introduced in the 0.6 development line and are
+   included from the v0.7.0 Release onward.
 3. **Verify automatic loading in the host:** start a new host session with at
    least one approved rule in the project. The session should load it, and
    `context --project .` should show `loaded_count > 0` with a non-empty
@@ -258,7 +259,8 @@ The table uses Bash syntax. In PowerShell, use `python $RULES` instead of `pytho
 
 Add `--project "/path/to/project"` when you need to identify a project explicitly. Rule-changing commands reject a rule owned by another project; run them from that project or pass its path.
 
-`status` and `doctor` are included in the v0.8.0 Release and later releases.
+`status` and `doctor` were introduced in the 0.6 development line and are
+included from the v0.7.0 Release onward.
 
 Important command behavior:
 

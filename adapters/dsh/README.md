@@ -1,6 +1,6 @@
 # dsh-pressure-repair
 
-DeepSeek Harness adapter for Pressure Repair 0.8.0.
+DeepSeek Harness adapter for Pressure Repair 0.8.1.
 
 - System-prompt section injects up to 5 user-approved rules for the
   session project (git root of the session working directory).
@@ -11,6 +11,8 @@ DeepSeek Harness adapter for Pressure Repair 0.8.0.
   Codex/Claude/WorkBuddy adapters. Manage with the skill's
   `repair_rules.py` (list/approve/dismiss).
 - Skill body: `~/.dsh/skills/pressure-repair/SKILL.md`.
+- Hook debug logging is off by default; set `PRESSURE_REPAIR_DEBUG=1` to
+  enable a 0o600 rotating `~/.pressure-repair/dsh-hook-log.jsonl`.
 
 ## Install
 

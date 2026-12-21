@@ -39,6 +39,10 @@ LOCK_STALE_SECONDS = 30.0
 STATUSES = ("on", "off", "suggested", "dismissed")
 STATUS_ORDER = {"on": 0, "suggested": 1, "off": 2, "dismissed": 3}
 STORE_VERSION = 1
+STRING_RULE_FIELDS = (
+    "id", "project_id", "project_name", "when", "then",
+    "status", "created_at", "updated_at",
+)
 
 _CJK_RUN_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+")
 _LATIN_WORD_RE = re.compile(r"[a-z0-9]+")
@@ -56,44 +60,48 @@ _COUNT_WORDS = {
     "十": "10",
 }
 _QUANTITY_RE = re.compile(
-    r"\d+(?:\.\d+)?%?|\b(?:once|twice)\b|"
-    r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten)"
-    r"(?=\s+(?:times?|attempts?|retries|seconds?|minutes?|hours?|days?|steps?|lines?)\b)|"
+    r"\d+(?:\.\d+)?%?|(?<![A-Za-z0-9_])(?:once|twice)(?![A-Za-z0-9_])|"
+    r"(?<![A-Za-z0-9_])(?:one|two|three|four|five|six|seven|eight|nine|ten)"
+    r"(?=\s+(?:times?|attempts?|retries|seconds?|minutes?|hours?|days?|steps?|lines?)(?![A-Za-z0-9_]))|"
     r"(?<!哪|每|这|那|第)[一两二三四五六七八九十](?=次|遍|轮|步|行|秒|分钟|小时|天)"
 )
 _NEGATIVE_RE = re.compile(
     r"不要|不得|不许|禁止|不能|不准|切勿|避免|无需|不必|别|不|勿|严禁|"
-    r"\b(?:no|not|never|without|avoid|forbid|skip)\b|n['’]t",
+    r"(?<![A-Za-z0-9_])(?:no|not|never|without|avoid|forbid|skip)(?![A-Za-z0-9_])|n['’]t",
     re.IGNORECASE,
 )
 _DIRECTION_RE = re.compile(
     r"启用|禁用|关闭|开启|允许|拒绝|删除|保留|增加|减少|"
-    r"\b(?:enable|disable|allow|deny|remove|keep|delete|before|after|increase|decrease)\b",
+    r"(?<![A-Za-z0-9_])(?:enable|disable|allow|deny|remove|keep|delete|before|after|increase|decrease)(?![A-Za-z0-9_])",
     re.IGNORECASE,
 )
-_NAME_RE = re.compile(r"[\w.-]+(?:/[\w.-]+)+|[\w-]+\.[a-zA-Z]+|\b[A-Z][A-Z0-9_]{1,}\b")
+_NAME_RE = re.compile(
+    r"[\w.-]+(?:/[\w.-]+)+|[\w-]+\.[a-zA-Z]+|(?<![A-Za-z0-9_])[A-Z][A-Z0-9_]{1,}(?![A-Za-z0-9_])"
+)
 
 _REWORK_SIGNAL_RE = re.compile(
     r"还是不对|又不对|又跑偏|跑偏了|又错了|你?改坏了?|又改坏|重做|返工|重来|根本没修|根本没改|"
-    r"\b(?:still wrong|wrong again|redo|rework|you broke|didn't fix|did not fix|not fixed|again)\b",
+    r"(?<![A-Za-z0-9_])(?:still wrong|wrong again|try again|do (?:it|that) again|redo|rework|you broke|"
+    r"didn't fix|did not fix|not fixed|broken again|fail(?:s|ed)? again)(?![A-Za-z0-9_])",
     re.IGNORECASE,
 )
 _RULE_CUE_RE = re.compile(
     r"不要|不能|不准|不许|保留|保持|只修|只改|只调整|必须|应该|以后|下次|别再|不要再|"
     r"别改|别动|别把|别让|别用|别加|别删|避免|"
-    r"\b(?:do not|don't|never|keep|preserve|only|must|should|next time|from now on|avoid|stop)\b",
+    r"(?<![A-Za-z0-9_])(?:do not|don't|never|keep|preserve|only|must|should|next time|from now on|avoid|stop)(?![A-Za-z0-9_])",
     re.IGNORECASE,
 )
 _META_CLAUSE_RE = re.compile(
     r"^(?:请)?(?:别|不要)?(?:解释|说明|废话|道歉)|^直接给|^直接告诉|^只回复|^不要说太多|"
-    r"^(?:no explanation|don't explain|do not explain|just give|reply only|say only)\b",
+    r"^(?:no explanation|don't explain|do not explain|just give|reply only|say only)(?![A-Za-z0-9_])",
     re.IGNORECASE,
 )
 _REWORK_PREFIX_ZH_RE = re.compile(
     r"^(?:(?:还是不对|又不对|又错了|又跑偏了?|跑偏了?|你?改坏了?|重做|返工|重来)[，,：:\s-]*)"
 )
 _REWORK_PREFIX_EN_RE = re.compile(
-    r"^(?:(?:still wrong|wrong again|redo|rework|you broke it|it broke)[\s,:;\-]*)",
+    r"^(?:(?:still wrong|wrong again|try again|do (?:it|that) again|redo|rework|"
+    r"you broke it|it broke|broken again|fail(?:s|ed)? again)[\s,:;\-]*)",
     re.IGNORECASE,
 )
 
@@ -262,12 +270,11 @@ def project_identity(start: Optional[str] = None) -> Dict[str, str]:
 
 def _store_location() -> Tuple[Path, str]:
     override = os.environ.get("PRESSURE_REPAIR_RULES_FILE")
-    if override:
-        return Path(override).expanduser(), "PRESSURE_REPAIR_RULES_FILE"
-    # The shared home store is canonical across hosts: every host reads
-    # and writes the same file. Host sandbox paths (PLUGIN_DATA,
-    # CLAUDE_PLUGIN_DATA, CODEX_HOME) are never used, otherwise first-run
-    # rules get stranded in a sandbox once the home store appears.
+    if override and override.strip():
+        return Path(override.strip()).expanduser(), "PRESSURE_REPAIR_RULES_FILE"
+    # The shared home store is canonical across hosts for all new reads and
+    # writes. Host sandbox paths (PLUGIN_DATA, CLAUDE_PLUGIN_DATA, CODEX_HOME)
+    # are only detected as legacy sources for one-time migration.
     return Path.home() / ".pressure-repair" / "rules.json", "default"
 
 
@@ -283,13 +290,13 @@ def _legacy_store_candidates() -> List[Tuple[Path, str]]:
     raw: List[Tuple[Path, str]] = []
     for env_key in ("PLUGIN_DATA", "CLAUDE_PLUGIN_DATA"):
         value = os.environ.get(env_key)
-        if value:
-            raw.append((Path(value).expanduser() / "rules.json", env_key))
+        if value and value.strip():
+            raw.append((Path(value.strip()).expanduser() / "rules.json", env_key))
     codex_home = os.environ.get("CODEX_HOME")
-    if codex_home:
+    if codex_home and codex_home.strip():
         raw.append(
             (
-                Path(codex_home).expanduser() / "pressure-repair" / "rules.json",
+                Path(codex_home.strip()).expanduser() / "pressure-repair" / "rules.json",
                 "CODEX_HOME",
             )
         )
@@ -349,13 +356,15 @@ def _maybe_migrate_legacy_store(home_path: Path) -> None:
     Never overwrites an existing home store and never blocks the caller.
     """
     try:
-        state = _legacy_store_state(home_path)
-        if state["status"] != "migratable":
+        if home_path.exists() or not _legacy_store_candidates():
             return
-        _, _, data, _ = state["_valid"][0]
         with _store_lock(home_path):
             if home_path.exists():
                 return
+            state = _legacy_store_state(home_path)
+            if state["status"] != "migratable":
+                return
+            _, _, data, _ = state["_valid"][0]
             _write_store(home_path, data)
     except Exception:
         # Migration is best-effort and must never break a hook or command.
@@ -369,12 +378,19 @@ def store_path() -> Path:
     return path
 
 
+def _reject_json_constant(value: str) -> Any:
+    raise RuleError(f"Rule store contains unsupported JSON constant: {value}")
+
+
 def _read_store(path: Path) -> Dict[str, Any]:
     if not path.exists():
         return {"version": STORE_VERSION, "rules": []}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        data = json.loads(
+            path.read_text(encoding="utf-8"),
+            parse_constant=_reject_json_constant,
+        )
+    except (OSError, ValueError) as exc:
         raise RuleError(f"Cannot read rule store: {exc}") from exc
     if not isinstance(data, dict):
         raise RuleError("Rule store has an invalid shape; refusing to modify it.")
@@ -397,11 +413,9 @@ def _read_store(path: Path) -> Dict[str, Any]:
     if not isinstance(data.get("rules"), list):
         raise RuleError("Rule store has an invalid shape; refusing to modify it.")
     for item in data["rules"]:
-        required = (
-            "id", "project_id", "project_name", "when", "then",
-            "status", "created_at", "updated_at",
-        )
-        if not isinstance(item, dict) or any(key not in item for key in required):
+        if not isinstance(item, dict) or any(key not in item for key in STRING_RULE_FIELDS):
+            raise RuleError("Rule store contains an invalid rule record.")
+        if any(not isinstance(item[key], str) for key in STRING_RULE_FIELDS):
             raise RuleError("Rule store contains an invalid rule record.")
         if item["status"] not in STATUSES:
             raise RuleError(f"Rule store contains unsupported status: {item['status']}")
@@ -453,6 +467,71 @@ def _write_store(path: Path, data: Dict[str, Any]) -> None:
         raise
 
 
+def _reclaim_stale_lock(lock_path: Path, observed_owner: str) -> bool:
+    """Remove an observed stale lock once, guarded by a reclaim mutex."""
+    reclaim_path = Path(f"{lock_path}.reclaim")
+    token = f"{os.getpid()}:{time.time_ns()}"
+    try:
+        rfd = os.open(
+            str(reclaim_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
+        )
+    except FileExistsError:
+        try:
+            first_stat = reclaim_path.stat()
+            first_owner = reclaim_path.read_text(encoding="utf-8").strip()
+            if time.time() - first_stat.st_mtime > LOCK_STALE_SECONDS:
+                second_stat = reclaim_path.stat()
+                second_owner = reclaim_path.read_text(encoding="utf-8").strip()
+                if (
+                    second_owner == first_owner
+                    and time.time() - second_stat.st_mtime > LOCK_STALE_SECONDS
+                ):
+                    reclaim_path.unlink()
+        except OSError:
+            pass
+        return False
+    except OSError:
+        return False
+    removed = False
+    token_written = False
+    try:
+        try:
+            payload = (token + "\n").encode("utf-8")
+            written = os.write(rfd, payload)
+            if written != len(payload):
+                return False
+            os.fsync(rfd)
+            token_written = True
+        except OSError:
+            return False
+        try:
+            current_owner = lock_path.read_text(encoding="utf-8").strip()
+            age = time.time() - lock_path.stat().st_mtime
+        except OSError:
+            return False
+        if age > LOCK_STALE_SECONDS and current_owner == observed_owner:
+            try:
+                lock_path.unlink()
+                removed = True
+            except FileNotFoundError:
+                pass
+            except OSError:
+                pass
+    finally:
+        try:
+            os.close(rfd)
+        except OSError:
+            pass
+        if token_written:
+            try:
+                owner = reclaim_path.read_text(encoding="utf-8").strip()
+                if owner == token:
+                    reclaim_path.unlink()
+            except OSError:
+                pass
+    return removed
+
+
 @contextlib.contextmanager
 def _store_lock(path: Path) -> Iterator[None]:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -471,15 +550,15 @@ def _store_lock(path: Path) -> Iterator[None]:
             break
         except FileExistsError:
             try:
+                observed_owner = lock_path.read_text(encoding="utf-8").strip()
                 age = time.time() - lock_path.stat().st_mtime
             except FileNotFoundError:
                 continue
-            if age > LOCK_STALE_SECONDS:
-                try:
-                    lock_path.unlink()
-                except FileNotFoundError:
-                    pass
+            except OSError:
                 continue
+            if age > LOCK_STALE_SECONDS:
+                if _reclaim_stale_lock(lock_path, observed_owner):
+                    continue
             if time.monotonic() >= deadline:
                 raise RuleError("Rule store is busy; try again.")
             time.sleep(0.05)
@@ -499,9 +578,25 @@ def _store_lock(path: Path) -> Iterator[None]:
             pass
 
 
+@contextlib.contextmanager
+def file_lock(path: Path) -> Iterator[None]:
+    with _store_lock(Path(path)):
+        yield
+
+
 def _rule_id(project_id: str, when: str, then: str) -> str:
     payload = "\n".join((project_id, when.casefold(), then.casefold()))
     return "rule-" + hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
+
+
+def _seen_count(value: Any) -> int:
+    if value is None or isinstance(value, bool):
+        return 1
+    try:
+        count = int(value)
+    except (TypeError, ValueError):
+        return 1
+    return count if count >= 1 else 1
 
 
 def _public_rule(rule: Dict[str, Any]) -> Dict[str, Any]:
@@ -515,7 +610,7 @@ def _public_rule(rule: Dict[str, Any]) -> Dict[str, Any]:
         "created_at": rule["created_at"],
         "updated_at": rule["updated_at"],
         "origin": rule.get("origin", "user"),
-        "seen_count": int(rule.get("seen_count", 1) or 1),
+        "seen_count": _seen_count(rule.get("seen_count")),
     }
 
 
@@ -542,11 +637,18 @@ def add_rule(when_raw: str, then_raw: str, project_start: Optional[str] = None) 
                         "action": "approved",
                         "rule": _public_rule(existing),
                     }
-                return {
+                result: Dict[str, Any] = {
                     "action": "unchanged",
                     "reason": "matching rule already exists",
                     "rule": _public_rule(existing),
                 }
+                if existing["status"] in ("off", "dismissed"):
+                    action = "enable" if existing["status"] == "off" else "approve"
+                    result["hint"] = (
+                        f"Matching rule is {existing['status']}; use "
+                        f"{action} {existing['id']} to reactivate it."
+                    )
+                return result
         now = _utc_now()
         rule = {
             "id": _rule_id(project["id"], when, then),
@@ -745,7 +847,7 @@ def suggest_candidate(then_raw: str, project_start: Optional[str] = None) -> Dic
             if not _same_rule_kind(existing, candidate_shape):
                 continue
             if existing["status"] == "suggested":
-                existing["seen_count"] = int(existing.get("seen_count", 1) or 1) + 1
+                existing["seen_count"] = _seen_count(existing.get("seen_count")) + 1
                 existing["updated_at"] = _utc_now()
                 _write_store(path, store)
                 return {"action": "updated", "rule": _public_rule(existing)}
@@ -936,22 +1038,36 @@ def doctor_report(project_start: Optional[str] = None) -> Dict[str, Any]:
 
     store_exists = path.exists()
     store_valid = False
+    raw_loaded = False
+    raw_has_version = False
     store_version: Any = None
     store_error = ""
     counts = {status: 0 for status in STATUSES}
 
     if store_exists:
         try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
+            raw = json.loads(
+                path.read_text(encoding="utf-8"),
+                parse_constant=_reject_json_constant,
+            )
             if isinstance(raw, dict):
+                raw_loaded = True
+                raw_has_version = "version" in raw
                 store_version = raw.get("version")
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError, RuleError):
+            raw_loaded = False
+            raw_has_version = False
             store_version = None
+    version_is_supported = (
+        isinstance(store_version, int)
+        and not isinstance(store_version, bool)
+        and store_version == STORE_VERSION
+    )
 
     try:
         store = _read_store(path)
         store_valid = True
-    except (RuleError, OSError, json.JSONDecodeError) as exc:
+    except (RuleError, OSError, ValueError) as exc:
         store = None
         store_error = str(exc)
 
@@ -962,9 +1078,9 @@ def doctor_report(project_start: Optional[str] = None) -> Dict[str, Any]:
         counts = _count_rules(project_rules)
         if store_exists:
             add_check("rule_store", "pass", f"Readable: {path} ({source}).")
-            if store_version == 1 and not isinstance(store_version, bool):
+            if version_is_supported:
                 add_check("rule_store_version", "pass", "Schema version 1.")
-            elif store_version is None:
+            elif not raw_has_version:
                 add_check(
                     "rule_store_version",
                     "warn",
@@ -993,9 +1109,15 @@ def doctor_report(project_start: Optional[str] = None) -> Dict[str, Any]:
     else:
         add_check("rule_store", "fail", store_error)
         if store_exists:
-            if store_version is not None and not (
-                store_version == 1 and not isinstance(store_version, bool)
-            ):
+            if raw_loaded and version_is_supported:
+                add_check("rule_store_version", "pass", "Schema version 1.")
+            elif raw_loaded and not raw_has_version:
+                add_check(
+                    "rule_store_version",
+                    "warn",
+                    "No explicit version field; version 1 is assumed.",
+                )
+            elif raw_loaded:
                 rendered = str(store_version)
                 if len(rendered) > 40:
                     rendered = rendered[:40] + "..."
@@ -1142,7 +1264,9 @@ def doctor_report(project_start: Optional[str] = None) -> Dict[str, Any]:
             "path": str(path),
             "source": source,
             "exists": store_exists,
-            "version": store_version if store_valid else None,
+            "version": store_version
+            if store_valid or (store_exists and raw_loaded and version_is_supported)
+            else None,
         },
         "counts": counts,
         "total": sum(counts.values()),
@@ -1177,51 +1301,70 @@ def hook_session_start() -> int:
     return 0
 
 
+def prompt_hook_context(prompt: str, project_start: Optional[str] = None) -> str:
+    normalized = _normalize_text(prompt)
+    if not normalized or not _REWORK_SIGNAL_RE.search(normalized):
+        return ""
+    cwd = project_start or os.getcwd()
+    project = project_identity(cwd)
+    candidate = None
+    candidate_capped = False
+    candidate_text = extract_candidate_rule(prompt)
+    if candidate_text:
+        outcome = suggest_candidate(candidate_text, cwd)
+        if outcome["action"] in ("created", "updated"):
+            candidate = outcome["rule"]
+        elif outcome["action"] == "capped":
+            candidate_capped = True
+    relevant = find_relevant_rules(project["id"], prompt)
+    if not candidate and not relevant and not candidate_capped:
+        return ""
+    lines = [
+        f'Pressure Repair rework prompt detected for project "{project["name"]}". '
+        "The current user instruction always overrides stored rules."
+    ]
+    if relevant:
+        lines.append("Relevant approved project rules:")
+        for rule in relevant:
+            lines.append(f"- {_format_rule(rule)}")
+        lines.append(
+            "If a stored rule conflicts with the current user instruction, you MUST explicitly "
+            "disclose the conflict and ask whether to disable the old rule."
+        )
+    if candidate is not None:
+        lines.append("Candidate rule for user approval (status: suggested; NOT active):")
+        lines.append(f"- {_format_rule(candidate)} [id: {candidate['id']}]")
+        lines.append(
+            "Do not treat this candidate as active or interrupt the current repair for it. "
+            "After completing the repair, ask once whether the user wants to approve or dismiss it; "
+            "if the wording needs changes, ask for the corrected wording before saving it."
+        )
+    if candidate_capped:
+        lines.append(
+            f"Candidate rule queue is full ({MAX_SUGGESTED_RULES}/{MAX_SUGGESTED_RULES}). "
+            "Tell the user to approve or dismiss existing candidates before saving new ones."
+        )
+    return "\n".join(lines)
+
+
 def hook_user_prompt() -> int:
     try:
         payload = _read_hook_payload()
         prompt = _hook_prompt(payload)
-        if not prompt or not _REWORK_SIGNAL_RE.search(_normalize_text(prompt)):
+        if not prompt:
             return 0
         cwd = payload.get("cwd")
         if not isinstance(cwd, str) or not cwd.strip():
             cwd = os.getcwd()
-        project = project_identity(cwd)
-        candidate = None
-        candidate_text = extract_candidate_rule(prompt)
-        if candidate_text:
-            outcome = suggest_candidate(candidate_text, cwd)
-            if outcome["action"] in ("created", "updated"):
-                candidate = outcome["rule"]
-        relevant = find_relevant_rules(project["id"], prompt)
-        if not candidate and not relevant:
+        context = prompt_hook_context(prompt, cwd)
+        if not context:
             return 0
-        lines = [
-            f'Pressure Repair rework prompt detected for project "{project["name"]}". '
-            "The current user instruction always overrides stored rules."
-        ]
-        if relevant:
-            lines.append("Relevant approved project rules:")
-            for rule in relevant:
-                lines.append(f"- {_format_rule(rule)}")
-            lines.append(
-                "If a stored rule conflicts with the current user instruction, you MUST explicitly "
-                "disclose the conflict and ask whether to disable the old rule."
-            )
-        if candidate is not None:
-            lines.append("Candidate rule for user approval (status: suggested; NOT active):")
-            lines.append(f"- {_format_rule(candidate)} [id: {candidate['id']}]")
-            lines.append(
-                "Do not treat this candidate as active or interrupt the current repair for it. "
-                "After completing the repair, ask once whether the user wants to approve or dismiss it; "
-                "if the wording needs changes, ask for the corrected wording before saving it."
-            )
         print(
             json.dumps(
                 {
                     "hookSpecificOutput": {
                         "hookEventName": "UserPromptSubmit",
-                        "additionalContext": "\n".join(lines),
+                        "additionalContext": context,
                     }
                 },
                 ensure_ascii=False,

@@ -16,8 +16,9 @@ opened in WorkBuddy keeps its own identity.
 
 The wrapper never breaks the session: any failure exits 0 with an empty
 additionalContext for SessionStart and no output for UserPromptSubmit.
-A minimal log line (event, project, output size; never prompt text) is
-appended to ~/.pressure-repair/hook-log.jsonl for evidence and debugging.
+Debug logging is opt-in via PRESSURE_REPAIR_DEBUG=1 and then appends a
+0o600 rotating line (event, project, output size; never prompt text or env)
+to ~/.pressure-repair/hook-log.jsonl.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from pathlib import Path
 
 _TIMESTAMP_DIR_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}$")
 _SLUG_TIMESTAMP_RE = re.compile(
-    r"^([a-zA-Z])-(.+)-(\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2})$"
+    r"^(?:([a-zA-Z])-)?(.+)-(\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2})$"
 )
 
 
@@ -48,29 +49,44 @@ def _normalize_project_dir(raw: str) -> str:
 
 
 def _decode_slug_candidates(slug: str) -> list[str]:
-    """Yield possible Windows paths for a transcript project slug.
+    """Yield possible paths for a transcript project slug.
 
     The slug replaces ':' and path separators with '-'. Folder names may
     themselves contain '-', so every dash is ambiguous; candidates are
-    checked for existence by the caller.
+    checked for existence by the caller. Non-Windows paths never get a drive
+    letter, and long slugs use a bounded set of likely candidates.
     """
-    match = re.match(r"^([a-zA-Z])-(.+)$", slug)
-    if not match:
-        return []
-    drive, rest = match.group(1).upper(), match.group(2)
+    if os.name == "nt":
+        match = re.match(r"^([a-zA-Z])-(.+)$", slug)
+        if not match:
+            return []
+        prefix = f"{match.group(1).upper()}:\\"
+        rest = match.group(2)
+        sep = "\\"
+    else:
+        rest = slug.lstrip("-")
+        if not rest:
+            return []
+        prefix = "/"
+        sep = "/"
     parts = rest.split("-")
     if len(parts) > 12:
-        return [f"{drive}:\\" + "\\".join(parts)]
+        return [prefix + sep.join(parts)]
+    gaps = len(parts) - 1
+    if gaps > 8:
+        masks = [0] + [1 << index for index in range(gaps)]
+    else:
+        masks = range(1 << gaps)
     candidates = []
     # Each gap between parts is either a separator or a literal dash.
-    for mask in range(1 << (len(parts) - 1)):
+    for mask in masks:
         segments = [parts[0]]
         for index, part in enumerate(parts[1:]):
             if mask & (1 << index):
                 segments[-1] = segments[-1] + "-" + part
             else:
                 segments.append(part)
-        candidates.append(f"{drive}:\\" + "\\".join(segments))
+        candidates.append(prefix + sep.join(segments))
     # Prefer fewer literal dashes (plain separator decoding) first.
     candidates.sort(key=lambda item: item.count("-"))
     return candidates
@@ -84,12 +100,13 @@ def _project_from_transcript(transcript_path: str) -> str:
         return ""
     timestamp = _SLUG_TIMESTAMP_RE.match(slug)
     if timestamp:
-        parent_slug = f"{timestamp.group(1)}-{timestamp.group(2)}"
-        for candidate in _decode_slug_candidates(parent_slug):
+        drive, rest = timestamp.group(1), timestamp.group(2)
+        parent_slug = f"{drive}-{rest}" if drive else rest
+        candidates = _decode_slug_candidates(parent_slug)
+        for candidate in candidates:
             if os.path.isdir(candidate):
-                return candidate
-        decoded = _decode_slug_candidates(parent_slug)
-        return decoded[0] if decoded else ""
+                return _normalize_project_dir(candidate)
+        return candidates[0] if candidates else ""
     for candidate in _decode_slug_candidates(slug):
         if os.path.isdir(candidate):
             return _normalize_project_dir(candidate)
@@ -103,38 +120,41 @@ def resolve_project_dir(payload: dict) -> str:
     from_transcript = _project_from_transcript(str(payload.get("transcript_path") or ""))
     if from_transcript:
         return from_transcript
-    fallback = r"D:\workbuddy"
-    if os.path.isdir(fallback):
-        return fallback
     return str(Path.home())
 
 
 def _log(event: str, project: str, output: str) -> None:
+    debug = os.environ.get("PRESSURE_REPAIR_DEBUG", "").strip().lower()
+    if debug not in ("1", "true", "yes", "on"):
+        return
     try:
         log_path = Path.home() / ".pressure-repair" / "hook-log.jsonl"
         log_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if log_path.exists() and log_path.stat().st_size >= 1024 * 1024:
+                rotated = log_path.with_name(log_path.name + ".1")
+                log_path.replace(rotated)
+        except OSError:
+            pass
         entry = {
             "ts": _dt.datetime.now().isoformat(timespec="seconds"),
+            "host": "workbuddy",
             "event": event,
             "project": project,
             "output_chars": len(output),
             "injected": "additionalContext" in output and len(output) > 90,
-            "home": str(Path.home()),
-            "env": {
-                key: os.environ.get(key, "")
-                for key in (
-                    "USERPROFILE",
-                    "HOME",
-                    "PLUGIN_DATA",
-                    "CLAUDE_PLUGIN_DATA",
-                    "CODEX_HOME",
-                    "PRESSURE_REPAIR_RULES_FILE",
-                    "CODEBUDDY_PLUGIN_ROOT",
-                )
-            },
         }
-        with log_path.open("a", encoding="utf-8") as handle:
+        fd = os.open(
+            str(log_path),
+            os.O_CREAT | os.O_APPEND | os.O_WRONLY,
+            0o600,
+        )
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        try:
+            os.chmod(log_path, 0o600)
+        except OSError:
+            pass
     except OSError:
         pass
 
@@ -167,16 +187,17 @@ def main(argv: list[str]) -> int:
             / "scripts"
             / "repair_rules.py"
         )
-        # WorkBuddy sets CLAUDE_PLUGIN_DATA to its per-plugin data dir, which
-        # repair_rules.store_path() would honor over the shared store. Pin the
-        # shared ~/.pressure-repair/rules.json so rules stay consistent
-        # across hosts, and drop host data-dir overrides for the child.
+        # repair_rules.store_path() now defaults to ~/.pressure-repair/rules.json
+        # (source == "default") and only reads PLUGIN_DATA / CLAUDE_PLUGIN_DATA /
+        # CODEX_HOME to discover legacy stores for one-time migration. Preserve
+        # an explicit PRESSURE_REPAIR_RULES_FILE, but do not fabricate one or
+        # strip those legacy vars when no override exists.
         child_env = dict(os.environ)
-        for key in ("PLUGIN_DATA", "CLAUDE_PLUGIN_DATA", "CODEX_HOME"):
-            child_env.pop(key, None)
-        child_env["PRESSURE_REPAIR_RULES_FILE"] = str(
-            Path.home() / ".pressure-repair" / "rules.json"
-        )
+        override = str(child_env.get("PRESSURE_REPAIR_RULES_FILE") or "").strip()
+        if override:
+            child_env["PRESSURE_REPAIR_RULES_FILE"] = override
+        else:
+            child_env.pop("PRESSURE_REPAIR_RULES_FILE", None)
         result = subprocess.run(
             [sys.executable, "-X", "utf8", str(script), subcommand],
             input=json.dumps(payload, ensure_ascii=False),

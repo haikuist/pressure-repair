@@ -1,6 +1,6 @@
 # Pressure Repair — WorkBuddy adapter
 
-Adapter package **1.0.0** wrapping Pressure Repair **0.8.0**
+Adapter package **1.0.0** wrapping Pressure Repair **0.8.1**
 (https://github.com/hchengrui9-del/pressure-repair) for WorkBuddy 5.13.2.
 
 ## What it does
@@ -19,15 +19,22 @@ Adapter package **1.0.0** wrapping Pressure Repair **0.8.0**
   timestamped folders (`D:\workbuddy\YYYY-MM-DD-HH-MM-SS`) and SessionStart
   stdin has no `cwd`, so the wrapper resolves a stable project directory
   (timestamped session folder → its parent; transcript slug decoding as
-  fallback) and forwards to `repair_rules.py` unchanged. It also pins the
-  shared rule store: WorkBuddy sets `CLAUDE_PLUGIN_DATA` to its per-plugin
-  data dir, which `repair_rules.py` would otherwise honor over
-  `~/.pressure-repair/rules.json`, silently splitting the store per host.
+   fallback) and forwards to `repair_rules.py` unchanged. `repair_rules.py`
+   defaults to the shared `~/.pressure-repair/rules.json` store; an explicit
+   `PRESSURE_REPAIR_RULES_FILE` override is preserved, and host data-dir
+   variables remain available only for one-time legacy-store migration.
+- Hook debug logging is off by default; set `PRESSURE_REPAIR_DEBUG=1` to
+  enable a 0o600 rotating `~/.pressure-repair/hook-log.jsonl` without
+  environment-variable dumps.
 
 Hooks are an undocumented WorkBuddy capability (the official plugin
 component model lists skill/connector/CLI only). If a future WorkBuddy
 version tightens this, the skill layer still works standalone; only the
 automatic injection/extraction degrades.
+
+WorkBuddy 5.13.2 was verified on Windows. Non-Windows transcript slug
+decoding (including timestamped POSIX slugs) is covered by unit fixtures,
+but not yet verified on a real macOS/Linux WorkBuddy host.
 
 ## Install (local marketplace)
 
@@ -39,8 +46,8 @@ automatic injection/extraction degrades.
    local marketplace path, then install the Pressure Repair card.
 4. Restart WorkBuddy. WorkBuddy 5.13.2 executes hook commands through its
    bundled Git Bash and reads the `command` field; `commandWindows` is not
-   recognized. `hooks/hooks.json` uses a shell loop that probes `python3`
-   then `python` with `-c "import sys"` before running the bundled hook,
+   recognized. `hooks/hooks.json` uses a shell loop that probes `python`
+   then `python3` with `-c "import sys"` before running the bundled hook,
    so no machine-specific interpreter or plugin path needs editing.
    Python 3 must be on `PATH`.
 

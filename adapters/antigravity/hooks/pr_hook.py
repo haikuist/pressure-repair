@@ -18,8 +18,8 @@ processed once, and the ask-once injection happens only on that pass.
 
 Rules are shared with the other hosts in ~/.pressure-repair/rules.json.
 The wrapper never breaks the session: any failure exits 0 with {}.
-A minimal log line (event, project, sizes; never prompt text) is appended
-to ~/.pressure-repair/hook-log.jsonl.
+Debug logging is opt-in via PRESSURE_REPAIR_DEBUG=1 and then appends a
+minimal 0o600 rotating log line to ~/.pressure-repair/hook-log.jsonl.
 """
 
 from __future__ import annotations
@@ -32,13 +32,14 @@ import os
 import sys
 from pathlib import Path
 
-# Pin the shared store before importing repair_rules (its store_path()
-# honors PRESSURE_REPAIR_RULES_FILE first, then host data-dir env vars).
-os.environ["PRESSURE_REPAIR_RULES_FILE"] = str(
-    Path.home() / ".pressure-repair" / "rules.json"
-)
-for _key in ("PLUGIN_DATA", "CLAUDE_PLUGIN_DATA", "CODEX_HOME"):
-    os.environ.pop(_key, None)
+# Preserve an explicit PRESSURE_REPAIR_RULES_FILE; otherwise let repair_rules
+# use its canonical home default (source == "default") and keep legacy env
+# vars available for one-time migration detection.
+_override = os.environ.get("PRESSURE_REPAIR_RULES_FILE", "").strip()
+if _override:
+    os.environ["PRESSURE_REPAIR_RULES_FILE"] = _override
+else:
+    os.environ.pop("PRESSURE_REPAIR_RULES_FILE", None)
 
 
 def _load_repair_rules():
@@ -74,32 +75,50 @@ def _project_dir(payload: dict) -> str:
     return str(Path.home())
 
 
-def _seen_once(conversation_id: str, prompt: str) -> bool:
+def _seen_once(conversation_id: str, prompt: str, rr=None) -> bool:
     """True the first time this (conversation, prompt) pair is processed."""
     digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
     key = f"{conversation_id}:{digest}"
     state_path = Path.home() / ".pressure-repair" / "antigravity-seen.json"
+    module = rr or _load_repair_rules()
     try:
-        state = json.loads(state_path.read_text(encoding="utf-8"))
-        if not isinstance(state, dict):
-            state = {}
-    except (OSError, json.JSONDecodeError):
-        state = {}
-    if key in state:
-        return False
-    state[key] = _dt.datetime.now().isoformat(timespec="seconds")
-    # Keep the dedupe file bounded; oldest entries drop first.
-    if len(state) > 500:
-        for old in sorted(state, key=state.get)[: len(state) - 500]:
-            del state[old]
-    try:
-        state_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = state_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(state_path)
-    except OSError:
-        pass
-    return True
+        with module.file_lock(state_path):
+            try:
+                state = json.loads(state_path.read_text(encoding="utf-8"))
+                if not isinstance(state, dict):
+                    state = {}
+            except (OSError, json.JSONDecodeError):
+                state = {}
+            if key in state:
+                return False
+            state[key] = _dt.datetime.now().isoformat(timespec="seconds")
+            # Keep the dedupe file bounded; oldest entries drop first.
+            if len(state) > 500:
+                for old in sorted(state, key=state.get)[: len(state) - 500]:
+                    del state[old]
+            tmp = state_path.with_name(
+                f".{state_path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp"
+            )
+            try:
+                state_path.parent.mkdir(parents=True, exist_ok=True)
+                tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+                try:
+                    os.chmod(tmp, 0o600)
+                except OSError:
+                    pass
+                tmp.replace(state_path)
+                try:
+                    os.chmod(state_path, 0o600)
+                except OSError:
+                    pass
+            except OSError:
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+            return True
+    except Exception:
+        return True
 
 
 def _inject(text: str) -> str:
@@ -112,9 +131,18 @@ def _inject(text: str) -> str:
 
 
 def _log(event: str, project: str, output: str, extra: dict) -> None:
+    debug = os.environ.get("PRESSURE_REPAIR_DEBUG", "").strip().lower()
+    if debug not in ("1", "true", "yes", "on"):
+        return
     try:
         log_path = Path.home() / ".pressure-repair" / "hook-log.jsonl"
         log_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if log_path.exists() and log_path.stat().st_size >= 1024 * 1024:
+                rotated = log_path.with_name(log_path.name + ".1")
+                log_path.replace(rotated)
+        except OSError:
+            pass
         entry = {
             "ts": _dt.datetime.now().isoformat(timespec="seconds"),
             "host": "antigravity",
@@ -124,8 +152,17 @@ def _log(event: str, project: str, output: str, extra: dict) -> None:
             "injected": "injectSteps" in output,
             **extra,
         }
-        with log_path.open("a", encoding="utf-8") as handle:
+        fd = os.open(
+            str(log_path),
+            os.O_CREAT | os.O_APPEND | os.O_WRONLY,
+            0o600,
+        )
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        try:
+            os.chmod(log_path, 0o600)
+        except OSError:
+            pass
     except OSError:
         pass
 
@@ -153,52 +190,11 @@ def main(argv: list[str]) -> int:
             prompt = prompt if isinstance(prompt, str) else ""
             conversation = str(payload.get("conversationId") or "")
             extra = {"invocationNum": payload.get("invocationNum")}
-            if prompt.strip() and _seen_once(conversation, prompt):
+            if prompt.strip() and _seen_once(conversation, prompt, rr):
                 extra["processed"] = True
-                if rr._REWORK_SIGNAL_RE.search(rr._normalize_text(prompt)):
-                    proj = rr.project_identity(project)
-                    candidate = None
-                    candidate_text = rr.extract_candidate_rule(prompt)
-                    if candidate_text:
-                        outcome = rr.suggest_candidate(candidate_text, project)
-                        extra["candidate_action"] = outcome["action"]
-                        if outcome["action"] in ("created", "updated"):
-                            candidate = outcome["rule"]
-                    relevant = rr.find_relevant_rules(proj["id"], prompt)
-                    if candidate is not None or relevant:
-                        lines = [
-                            f'Pressure Repair rework prompt detected for project '
-                            f'"{proj["name"]}". The current user instruction '
-                            "always overrides stored rules."
-                        ]
-                        if relevant:
-                            lines.append("Relevant approved project rules:")
-                            for rule in relevant:
-                                lines.append(f"- {rr._format_rule(rule)}")
-                            lines.append(
-                                "If a stored rule conflicts with the current "
-                                "user instruction, you MUST explicitly disclose "
-                                "the conflict and ask whether to disable the "
-                                "old rule."
-                            )
-                        if candidate is not None:
-                            lines.append(
-                                "Candidate rule for user approval (status: "
-                                "suggested; NOT active):"
-                            )
-                            lines.append(
-                                f"- {rr._format_rule(candidate)} "
-                                f"[id: {candidate['id']}]"
-                            )
-                            lines.append(
-                                "Do not treat this candidate as active or "
-                                "interrupt the current repair for it. After "
-                                "completing the repair, ask once whether the "
-                                "user wants to approve or dismiss it; if the "
-                                "wording needs changes, ask for the corrected "
-                                "wording before saving it."
-                            )
-                        output = _inject("\n".join(lines))
+                context = rr.prompt_hook_context(prompt, project)
+                if context:
+                    output = _inject(context)
             else:
                 extra["processed"] = False
         else:

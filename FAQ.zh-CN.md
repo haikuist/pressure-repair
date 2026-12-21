@@ -2,7 +2,7 @@
 
 [English](FAQ.md) · [中文](FAQ.zh-CN.md)
 
-本文描述 v0.8.0 行为，包括 B 阶段候选 hook 和 WorkBuddy、DSH、Antigravity 适配包（见 `adapters/` 与 `ADAPTING.zh-CN.md`）。示例说明预期行为，不是固定脚本，也不保证模型逐字照说。
+本文描述 v0.8.1 行为，包括 B 阶段候选 hook 和 WorkBuddy、DSH、Antigravity 适配包（见 `adapters/` 与 `ADAPTING.zh-CN.md`）。示例说明预期行为，不是固定脚本，也不保证模型逐字照说。
 
 ## 常见问题
 

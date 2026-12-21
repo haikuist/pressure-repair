@@ -172,6 +172,8 @@ directory and run from the current project root with Python 3:
   `disable <id>`, `enable <id>`, and `delete <id> --yes`. Confirm the actual
   script result; ask before deleting a rule when the target is ambiguous, and
   pass `--yes` only after explicit user confirmation.
+- Run `status` for a project and rule-store summary, and `doctor` for
+  installation diagnostics (`doctor` exits non-zero when a check fails).
 - Never reactivate a disabled, dismissed, or deleted rule unless the user
   explicitly asks.
 
@@ -181,7 +183,9 @@ rules. A suggested rule is not active. Do not interrupt the current repair to
 ask about it; after finishing the repair, ask once whether the user wants to
 approve or dismiss it. If the wording needs changes, ask for the corrected
 wording and save it with `add` only after confirmation. Do not auto-approve
-candidates.
+candidates. If the hook reports that the candidate queue is full (5/5), tell
+the user to run `list` and `approve` or `dismiss` older candidates before
+saving new ones.
 
 The `SessionStart` hook loads at most five active rules for the current project,
 and the `PreInvocation` hook additionally surfaces relevant active rules

@@ -1,6 +1,6 @@
 # Pressure Repair — Antigravity adapter
 
-Native Antigravity plugin wrapping pressure-repair 0.8.0: skill protocol,
+Native Antigravity plugin wrapping pressure-repair 0.8.1: skill protocol,
 SessionStart injection of up to 5 user-approved rework rules, and
 PreInvocation rework listening that stores `suggested` candidate rules
 (never auto-active; the agent asks once after the repair).
@@ -41,3 +41,7 @@ agy plugin list
 - PreInvocation fires before every model call; candidate extraction is
   deduped per (conversation, user prompt) in
   `~/.pressure-repair/antigravity-seen.json`.
+- The dedupe state uses the shared file lock and randomized temp files; hook
+  debug logging is off by default and can be enabled with
+  `PRESSURE_REPAIR_DEBUG=1` (0o600 rotating
+  `~/.pressure-repair/hook-log.jsonl`).

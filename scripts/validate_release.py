@@ -27,6 +27,37 @@ RULE_HELPER_PATHS = (
     "adapters/antigravity/skills/pressure-repair/scripts/repair_rules.py",
     "adapters/dsh/skill/pressure-repair/scripts/repair_rules.py",
 )
+SKILL_PATHS = (
+    "skills/pressure-repair/SKILL.md",
+    "adapters/antigravity/skills/pressure-repair/SKILL.md",
+    "adapters/dsh/skill/pressure-repair/SKILL.md",
+    "adapters/workbuddy/skills/pressure-repair/SKILL.md",
+)
+PLUGIN_MANIFESTS = (
+    (".codex-plugin/plugin.json", "."),
+    (".claude-plugin/plugin.json", "."),
+    ("adapters/dsh/package.json", "adapters/dsh"),
+    ("adapters/antigravity/plugin.json", "adapters/antigravity"),
+    ("adapters/workbuddy/.codebuddy-plugin/plugin.json", "adapters/workbuddy"),
+)
+HOOK_PATH_CHECKS = (
+    (
+        "hooks/hooks.json", ".", "skills/pressure-repair/scripts/repair_rules.py",
+        "skills/pressure-repair/scripts/repair_rules.py",
+    ),
+    (
+        "hooks/codex-hooks.json", ".", "skills/pressure-repair/scripts/repair_rules.py",
+        "skills/pressure-repair/scripts/repair_rules.py",
+    ),
+    (
+        "adapters/workbuddy/hooks/hooks.json", "adapters/workbuddy",
+        "hooks/pr_hook.py", "hooks/pr_hook.py",
+    ),
+    (
+        "adapters/antigravity/hooks.json", "adapters/antigravity",
+        "pr_hook.py", "hooks/pr_hook.py",
+    ),
+)
 
 
 def _relative(path: Path, root: Path) -> str:
@@ -111,6 +142,29 @@ def check_version_consistency(root: Path) -> tuple[str | None, List[str]]:
             continue
         if needle not in text:
             errors.append(f"version: {rel}: missing current version reference {needle!r}")
+    changelog_versions = re.findall(
+        r"^## \[(\d+\.\d+\.\d+)\]",
+        (root / "CHANGELOG.md").read_text(encoding="utf-8")
+        if (root / "CHANGELOG.md").exists()
+        else "",
+        re.MULTILINE,
+    )
+    previous = changelog_versions[1] if len(changelog_versions) > 1 else None
+    if previous:
+        stale_re = re.compile(rf"(?<![\d.])v?{re.escape(previous)}(?![\d.])")
+        for rel, _needle in required_references:
+            if rel in ("CHANGELOG.md", "CHANGELOG.zh-CN.md",
+                       ".github/ISSUE_TEMPLATE/bug_report.yml"):
+                continue
+            path = root / rel
+            try:
+                text = path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            if stale_re.search(text):
+                errors.append(
+                    f"version: {rel}: stale previous-version reference {previous!r}"
+                )
     return version, errors
 
 
@@ -165,6 +219,91 @@ def check_rule_helper_copies(root: Path) -> tuple[int, List[str]]:
     return len(hashes), errors
 
 
+def _skill_core(text: str) -> str:
+    core = re.split(
+        r"\n## (?:Antigravity|DSH|WorkBuddy) adapter notes\n", text, maxsplit=1
+    )[0]
+    return core.replace("PreInvocation", "UserPromptSubmit").strip()
+
+
+def check_skill_copies(root: Path) -> tuple[int, List[str]]:
+    errors: List[str] = []
+    cores: Dict[str, str] = {}
+    for rel in SKILL_PATHS:
+        path = root / rel
+        try:
+            cores[rel] = _skill_core(path.read_text(encoding="utf-8"))
+        except OSError as exc:
+            errors.append(f"skill: {rel}: {exc}")
+    if len(cores) == len(SKILL_PATHS) and len(set(cores.values())) > 1:
+        errors.append("skill: core SKILL.md content differs across copies")
+    return len(cores), errors
+
+
+def _collect_dot_paths(value: Any, out: List[str]) -> None:
+    if isinstance(value, str):
+        if value.startswith("./"):
+            out.append(value)
+    elif isinstance(value, dict):
+        for item in value.values():
+            _collect_dot_paths(item, out)
+    elif isinstance(value, list):
+        for item in value:
+            _collect_dot_paths(item, out)
+
+
+def check_plugin_and_hook_paths(root: Path) -> tuple[int, List[str]]:
+    errors: List[str] = []
+    checked = 0
+    for manifest_rel, plugin_root_rel in PLUGIN_MANIFESTS:
+        path = root / manifest_rel
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        dot_paths: List[str] = []
+        _collect_dot_paths(data, dot_paths)
+        for value in dot_paths:
+            if "*" in value:
+                continue
+            checked += 1
+            if not (root / plugin_root_rel / value).exists():
+                errors.append(
+                    f"paths: {manifest_rel}: missing relative path {value!r}"
+                )
+    marketplace = root / ".agents/plugins/marketplace.json"
+    if marketplace.exists():
+        try:
+            data = json.loads(marketplace.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            data = {}
+        for plugin in data.get("plugins", []) if isinstance(data, dict) else []:
+            source = plugin.get("source", {}) if isinstance(plugin, dict) else {}
+            url = source.get("url") if isinstance(source, dict) else None
+            if isinstance(url, str) and url.startswith("."):
+                checked += 1
+                if not (root / url).exists():
+                    errors.append(
+                        f"paths: .agents/plugins/marketplace.json: missing {url!r}"
+                    )
+    for hook_rel, base_rel, marker, target_rel in HOOK_PATH_CHECKS:
+        path = root / hook_rel
+        if not path.exists():
+            errors.append(f"paths: {hook_rel}: missing hook file")
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            errors.append(f"paths: {hook_rel}: {exc}")
+            continue
+        checked += 1
+        if marker not in text:
+            errors.append(f"paths: {hook_rel}: expected reference {marker!r}")
+        if not (root / base_rel / target_rel).exists():
+            errors.append(f"paths: {hook_rel}: target {target_rel!r} does not exist")
+    return checked, errors
+
+
 def validate_repository(root: Path = REPO_ROOT) -> Dict[str, Any]:
     root = Path(root).resolve()
     errors: List[str] = []
@@ -176,6 +315,10 @@ def validate_repository(root: Path = REPO_ROOT) -> Dict[str, Any]:
     errors.extend(link_errors)
     copy_count, copy_errors = check_rule_helper_copies(root)
     errors.extend(copy_errors)
+    skill_count, skill_errors = check_skill_copies(root)
+    errors.extend(skill_errors)
+    path_count, path_errors = check_plugin_and_hook_paths(root)
+    errors.extend(path_errors)
     return {
         "version": version,
         "errors": errors,
@@ -183,6 +326,8 @@ def validate_repository(root: Path = REPO_ROOT) -> Dict[str, Any]:
             "json_files": json_count,
             "readme_links": link_count,
             "rule_copies": copy_count,
+            "skill_copies": skill_count,
+            "hook_plugin_paths": path_count,
         },
     }
 
@@ -203,6 +348,8 @@ def main(argv: List[str] | None = None) -> int:
     print(f"[OK] Version consistency: {report['version']}")
     print(f"[OK] README local links: {stats['readme_links']} checked")
     print(f"[OK] Rule helper copies: {stats['rule_copies']} identical")
+    print(f"[OK] SKILL.md cores: {stats['skill_copies']} identical")
+    print(f"[OK] Hook/plugin paths: {stats['hook_plugin_paths']} checked")
     print("Release validation passed.")
     return 0
 

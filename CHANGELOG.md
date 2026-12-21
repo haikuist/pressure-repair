@@ -8,6 +8,32 @@ All notable changes to Pressure Repair are documented here. The format follows [
 - **0.4 - safe candidates:** automatically saving every rework cue could turn a misread or one-off complaint into a permanent rule. Candidates stay `suggested`, never activate on their own, and the agent asks once after the repair.
 - **0.5 - host adapters:** one host was not enough. Thin adapters and `ADAPTING.md` bring the same behavior to more hosts without splitting the local rule store.
 
+## [0.8.1] — 2026-12-21
+
+Review-driven patch release for cross-host parity, rule-store safety, and hook privacy.
+
+### Added
+- Cross-language JSON contract tests covering `~` expansion, symlink/realpath identity, numeric literal safety, Unicode NFKC/case-folding boundary fixtures, mixed Chinese-English rework signals, stale-lock reclaim, async lock waits, debug-log rotation, and `seen_count` fallbacks (55 tests total).
+- Public `prompt_hook_context()` and `file_lock()` helpers in `repair_rules.py` shared by CLI, WorkBuddy, and Antigravity hooks.
+- Stale lock reclaim mutex (`.reclaim`) in Python and DSH lock handling to prevent delayed-unlink races.
+- Opt-in rotating 0o600 hook debug logs via `PRESSURE_REPAIR_DEBUG=1` (DSH, WorkBuddy, Antigravity); logs are off by default and no longer dump environment variables.
+
+### Changed
+- DSH expands `~`, resolves real paths/symlinks like Python, trims `PRESSURE_REPAIR_RULES_FILE`, and enforces numeric literal safety on the main read path (unsafe integers, any exponent/scientific-notation literal, high-precision decimals, `-0`, and non-integer spellings are rejected instead of being silently rounded).
+- Python legacy-store migration rescans and validates legacy stores inside the shared file lock.
+- DSH lock waits use asynchronous backoff instead of blocking the event loop with `Atomics.wait`; candidate extraction reads only the last eligible user message and accepts plain-string content.
+- Bare `again` no longer triggers rework detection; full candidate queues (5/5) emit an explicit approve/dismiss reminder; English keyword matching uses ASCII word boundaries in both Python and JavaScript so mixed Chinese-English text behaves identically.
+- Codex and WorkBuddy hooks align with the silent `python` → `python3` probe; WorkBuddy/Antigravity preserve explicit `PRESSURE_REPAIR_RULES_FILE` overrides, do not inject a home override, and keep legacy host env vars available so one-time legacy-store migration still runs.
+- Python/DSH validation rejects non-string required fields and non-finite JSON constants; DSH updates write 0o600 files with fsync and private directories, and normalizes `seen_count`/sorting consistently.
+- WorkBuddy path decoding supports non-Windows paths (including timestamped transcript slugs) with bounded candidates and no hardcoded `D:\workbuddy` fallback; Antigravity dedupe uses the shared lock and randomized temp files.
+- Rule IDs and similarity pin NFKC to Python 3.12 / Unicode 15 semantics (with an exception table for the 37 code points whose newer Unicode NFKC mappings differ) and use a full Unicode case-fold table derived from Python `str.casefold()` (U+0131, Cherokee, U+A7F1, U+1CCD6 boundary fixtures), aligned across Python and JavaScript; `SKILL.md` documents `status`/`doctor` and the full-queue reminder.
+- CI covers Python 3.10 and 3.12, checks DSH syntax, and fails on skipped tests; `validate_release.py` also checks SKILL.md core drift, stale previous-version references, and hook/plugin relative paths.
+
+### Fixed
+- `doctor` reports a valid schema version separately from structural store errors, rejects explicit `version: null` and invalid `NaN`/UTF-8/large-integer JSON without crashing or misreporting the version; `add` returns a reactivation hint for matching `off`/`dismissed` rules.
+- Hook debug logs are created with private `os.open(..., 0o600)` permissions and rotate at 1 MiB via atomic replace; WorkBuddy/Antigravity logs no longer store environment dictionaries.
+- `.reclaim` cleanup only removes the reclaim file when the written token matches, and stale reclaim cleanup re-verifies age and owner before unlinking.
+
 ## [0.8.0] — 2026-12-21
 
 Stabilization release focused on rule-store data safety, hook reliability, CI, and documentation alignment.
@@ -21,7 +47,7 @@ Stabilization release focused on rule-store data safety, hook reliability, CI, a
 - Regression suite expanded to 44 tests covering path priority, schema-version safety, legacy migration, hook fail-open, DSH/Python parity, shared-lock concurrency, and release validation.
 
 ### Changed
-- Documentation cleanup: aligned `doctor`/`status` availability, version references, Claude Code verification status, legacy-store migration notes, submission drafts, and issue templates.
+- Documentation cleanup: clarified `doctor`/`status` availability (introduced in the 0.6 development line, first shipped in the v0.7.0 Release), version references, Claude Code verification status, legacy-store migration notes, submission drafts, and issue templates.
 - DSH refuses automatic legacy migration when a store contains integers outside the JavaScript safe integer range (an intentional safety limit that avoids silent precision loss).
 
 ### Fixed
@@ -221,7 +247,8 @@ This prerelease was explicitly labeled **experimental** and was not independentl
 - Chinese coverage was a complete four-model 0.2.0 exploratory baseline, not a test of 0.2.1.
 - Single-sample results did not establish stability, generality, or independent cross-model validation.
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.8.0...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.8.1...main
+[0.8.1]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.3...v0.7.0
 [0.5.3]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.2...v0.5.3

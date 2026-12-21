@@ -28,7 +28,7 @@ class ReleaseValidationTests(unittest.TestCase):
     def test_repository_passes_release_validation(self) -> None:
         report = VR.validate_repository(REPO_ROOT)
         self.assertEqual(report["errors"], [])
-        self.assertEqual(report["version"], "0.8.0")
+        self.assertEqual(report["version"], "0.8.1")
         self.assertGreater(report["stats"]["json_files"], 0)
         self.assertGreater(report["stats"]["readme_links"], 0)
         self.assertEqual(report["stats"]["rule_copies"], 4)
@@ -59,10 +59,10 @@ class ReleaseValidationTests(unittest.TestCase):
             (root / ".claude-plugin").mkdir()
             (root / ".codex-plugin").mkdir()
             (root / ".claude-plugin" / "plugin.json").write_text(
-                json.dumps({"version": "0.8.0"}), encoding="utf-8"
+                json.dumps({"version": "0.8.1"}), encoding="utf-8"
             )
             (root / ".codex-plugin" / "plugin.json").write_text(
-                json.dumps({"version": "0.8.1"}), encoding="utf-8"
+                json.dumps({"version": "0.8.2"}), encoding="utf-8"
             )
             version, errors = VR._current_version(root)
             self.assertIsNone(version)

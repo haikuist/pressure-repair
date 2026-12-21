@@ -15,7 +15,7 @@ Insert after the title and language-switch links, before the one-line product de
 
 | Badge | Why it fits | Source behavior |
 | --- | --- | --- |
-| Latest release | Points users to the actual tagged Release | Dynamically reads the repository's latest Release; currently v0.8.0 |
+| Latest release | Points users to the actual tagged Release | Dynamically reads the repository's latest Release; currently v0.8.1 |
 | MIT | Matches the repository's `LICENSE` | Static label linked to the local license file |
 | Python 3 | Matches the local rule helper and hooks | Static label linked to `skills/pressure-repair/scripts/repair_rules.py` |
 | Experimental | Matches the repository description and avoids overstating maturity | Static status label linked to the repository |
@@ -23,7 +23,7 @@ Insert after the title and language-switch links, before the one-line product de
 ## Presentation notes
 
 - Keep the badge row to these four items; additional badges would add noise without explaining the recovery behavior.
-- Add a nearby version note when documenting `main`: **“Latest Release: v0.8.0, including host adapters, candidate hooks, diagnostics, data-safety fixes, CI, and regression tests.”** The dynamic release badge alone cannot communicate that distinction.
+- Add a nearby version note when documenting `main`: **“Latest Release: v0.8.1, including host adapters, candidate hooks, diagnostics, data-safety and parity fixes, CI, and regression tests.”** The dynamic release badge alone cannot communicate that distinction.
 - Use the same badge order in `README.md` and `README.zh-CN.md`; translate only the alt text if desired.
 
 ## Badges not recommended now

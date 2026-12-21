@@ -11,13 +11,13 @@ permissions:
 
 jobs:
   test:
-    name: Test on ${{ matrix.os }}
+    name: Test on ${{ matrix.os }} / Python ${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
-        python-version: ["3.12"]
+        python-version: ["3.10", "3.12"]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -29,7 +29,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run unit tests
-        run: python -m unittest discover -s tests -v
+      - name: Check DSH JavaScript syntax
+        run: node --check adapters/dsh/index.js
+      - name: Run unit tests (no skips allowed)
+        run: python -B -c "import sys, unittest; result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.discover('tests')); sys.exit(0 if result.wasSuccessful() and not result.skipped else 1)"
       - name: Validate JSON, versions, and README links
-        run: python scripts/validate_release.py
+        run: python -B scripts/validate_release.py
