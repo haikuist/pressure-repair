@@ -1648,8 +1648,11 @@ function expandHome(value) {
 
 function resolveRealPathLoose(value) {
   const resolved = path.resolve(value);
+  const realpath = typeof fs.realpathSync.native === 'function'
+    ? fs.realpathSync.native
+    : fs.realpathSync;
   try {
-    return fs.realpathSync(resolved);
+    return realpath(resolved);
   } catch { /* path may not exist yet; resolve existing ancestors below */ }
   const suffix = [];
   let probe = resolved;
@@ -1659,7 +1662,7 @@ function resolveRealPathLoose(value) {
     suffix.unshift(path.basename(probe));
     probe = parent;
     try {
-      const realParent = fs.realpathSync(probe);
+      const realParent = realpath(probe);
       return path.join(realParent, ...suffix);
     } catch { /* keep walking up */ }
   }

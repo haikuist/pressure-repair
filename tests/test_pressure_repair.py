@@ -1762,6 +1762,28 @@ process.stdout.write(JSON.stringify({
             self.assertEqual(
                 py_link["id"], RR.project_identity(str(self.project_a))["id"]
             )
+        if os.name == "nt":
+            import ctypes
+
+            long_project = (
+                Path(self._temp.name) / "very_long_directory_for_short_path_probe"
+            )
+            (long_project / ".git").mkdir(parents=True)
+            buffer = ctypes.create_unicode_buffer(32768)
+            length = ctypes.windll.kernel32.GetShortPathNameW(
+                str(long_project), buffer, len(buffer)
+            )
+            short_path = buffer.value if 0 < length < len(buffer) else str(long_project)
+            if short_path != str(long_project):
+                py_short = RR.project_identity(short_path)
+                js_short = self.run_dsh_ops(
+                    [{"name": "projectIdentity", "args": [short_path]}]
+                )[0]
+                self.assertTrue(js_short["ok"], js_short)
+                self.assertEqual(js_short["result"]["id"], py_short["id"])
+                self.assertEqual(
+                    py_short["id"], RR.project_identity(str(long_project))["id"]
+                )
 
         legacy_dir = custom_home / "legacy-root"
         legacy_dir.mkdir()
