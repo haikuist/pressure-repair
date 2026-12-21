@@ -2197,6 +2197,9 @@ function migrateLegacyStoreLocked(homeFile) {
   if (new Set(valid.map((item) => item.digest)).size > 1) return;
   try {
     writeStore(homeFile, valid[0].data, { exclusive: true });
+    for (const item of valid) {
+      try { fs.renameSync(item.file, `${item.file}.migrated`); } catch { /* best-effort marker */ }
+    }
   } catch (error) {
     // Another writer created the home store after our check: keep its file.
     if (!error || error.code !== 'EEXIST') throw error;

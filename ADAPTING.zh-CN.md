@@ -29,6 +29,10 @@ Pressure Repair 分两层：
    返工提示时最多注入 **3** 条相关生效规则。每项目最多 **5** 条
    `suggested` 候选。
 
+**双端一致性：** `adapters/dsh/index.js` 是 `repair_rules.py` 的独立
+JavaScript 重写。修改 `repair_rules.py` 中任何正则、路径或规范化逻辑时，
+必须在同一提交中同步修改 `index.js`，并补充一条跨语言 parity 测试用例。
+
 不可妥协项：
 
 - **共用规则库。** 所有宿主读写同一个本地文件

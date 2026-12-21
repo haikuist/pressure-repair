@@ -364,8 +364,15 @@ def _maybe_migrate_legacy_store(home_path: Path) -> None:
             state = _legacy_store_state(home_path)
             if state["status"] != "migratable":
                 return
-            _, _, data, _ = state["_valid"][0]
+            data = state["_valid"][0][2]
             _write_store(home_path, data)
+            for legacy_path, _, _, _ in state["_valid"]:
+                try:
+                    legacy_path.replace(
+                        legacy_path.with_name(legacy_path.name + ".migrated")
+                    )
+                except OSError:
+                    pass
     except Exception:
         # Migration is best-effort and must never break a hook or command.
         return

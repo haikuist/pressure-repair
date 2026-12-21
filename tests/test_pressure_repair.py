@@ -751,7 +751,11 @@ process.stdout.write(JSON.stringify({
                 json.loads(self.store_path.read_text(encoding="utf-8"))["rules"][0]["then"],
                 "keep the legacy codex rule",
             )
-            self.assertEqual(legacy.read_text(encoding="utf-8"), legacy_before)
+            self.assertFalse(legacy.exists())
+            self.assertEqual(
+                Path(f"{legacy}.migrated").read_text(encoding="utf-8"),
+                legacy_before,
+            )
 
             # A later legacy change is never re-imported over the existing home store.
             self.seed_store_at(legacy, self.project_a, "changed legacy rule")
@@ -1399,6 +1403,18 @@ process.stdout.write(JSON.stringify({
             json.loads(py_home_file.read_text(encoding="utf-8"))["rules"][0]["then"],
             "keep the semantic rule",
         )
+        # Migrated legacy stores are renamed so a manual home-store reset
+        # does not resurrect them on the next run.
+        self.assertFalse(claude_file.exists())
+        self.assertFalse(codex_file.exists())
+        self.assertTrue(Path(f"{claude_file}.migrated").exists())
+        self.assertTrue(Path(f"{codex_file}.migrated").exists())
+        py_home_file.unlink()
+        with mock.patch.dict(os.environ, legacy_env):
+            RR._maybe_migrate_legacy_store(py_home_file)
+        self.assertFalse(py_home_file.exists())
+        claude_file.write_text(store_a, encoding="utf-8")
+        codex_file.write_text(store_b, encoding="utf-8")
 
         js_home = Path(self._temp.name) / "js-semantic-home"
         js_home.mkdir()
@@ -1420,6 +1436,8 @@ process.stdout.write(JSON.stringify({
             json.loads(js_home_file.read_text(encoding="utf-8"))["rules"][0]["then"],
             "keep the semantic rule",
         )
+        self.assertFalse(claude_file.exists())
+        self.assertFalse(codex_file.exists())
 
         conflict_a = json.dumps(
             {"version": 1, "rules": [rule], "meta": "a"}, ensure_ascii=False

@@ -8,7 +8,7 @@ All notable changes to Pressure Repair are documented here. The format follows [
 - **0.4 - safe candidates:** automatically saving every rework cue could turn a misread or one-off complaint into a permanent rule. Candidates stay `suggested`, never activate on their own, and the agent asks once after the repair.
 - **0.5 - host adapters:** one host was not enough. Thin adapters and `ADAPTING.md` bring the same behavior to more hosts without splitting the local rule store.
 
-## [0.8.1] — 2026-12-21
+## [0.8.1] — 2026-12-22
 
 Review-driven patch release for cross-host parity, rule-store safety, and hook privacy.
 

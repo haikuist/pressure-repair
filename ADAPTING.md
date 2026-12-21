@@ -37,6 +37,11 @@ An adapter must provide three things, and must not change core behavior:
    again in later turns. During a rework prompt, surface at most **3**
    relevant active rules. At most **5** `suggested` candidates per project.
 
+**Dual-implementation parity:** `adapters/dsh/index.js` is an independent
+JavaScript rewrite of `repair_rules.py`. Any change to regex, path, or
+normalization logic in `repair_rules.py` must be mirrored in `index.js`
+in the same commit, with a cross-language parity test case added.
+
 Non-negotiables:
 
 - **Shared rule store.** All hosts read and write the same local file,
