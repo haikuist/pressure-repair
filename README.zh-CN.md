@@ -13,7 +13,7 @@
 
 AI 被否定后，不是全盘重写，也不是继续硬撑——它应该先查清真正的问题，只修该修的部分，把已经做对的留下来。
 
-> **版本说明：**最新 Release 是 **v0.7.0**，修复 WorkBuddy 5.13.2 的 hook 执行（该宿主不认 `commandWindows`，改为在其内置 Git Bash 中探测可用 Python），让 Antigravity hook 通过 `PLUGIN_ROOT` 不再依赖 cwd，在 `docs/tested-environments.md` 补充 0.5.2 的 E7 结果表并注明模型组不同，新增 5 个路径/slug 单测（共 18 个）。核心 Skill 行为与 v0.5.2 一致。
+> **版本说明：**最新 Release 是 **v0.8.0**，新增规则库 schema 版本安全、共享锁旧库迁移、静默 `python`/`python3` hook 探测、Windows/macOS/Linux CI 与发布校验，以及 44 个回归测试；同时包含 1.0 兼容契约与 `doctor`/`status` 诊断。核心 Skill 行为与 v0.5.2 一致。
 
 ### 为什么需要规则记忆
 
@@ -68,7 +68,7 @@ Pressure Repair 只发布一个安装包：
 | 宿主 | 推荐路径 | 状态 |
 | --- | --- | --- |
 | [Codex](#codex) | 仓库根目录插件 | 插件安装与 hook 冒烟已通过 |
-| [Claude Code](#claude-code) | 插件（未验证）或纯 Skill | 未在真实宿主实测 |
+| [Claude Code](#claude-code) | 插件或纯 Skill | 已在 Windows 2.1.353 + DeepSeek 兼容端点实测 |
 | [WorkBuddy](adapters/workbuddy/README.md) | 适配插件 | 5.13.2 实测 |
 | [DeepSeek Harness / DSH](adapters/dsh/README.md) | 适配 bundle + skill | 0.3.0-rc.4 实测 |
 | [Antigravity](adapters/antigravity/README.md) | 适配插件 | 2.41.3 实测；默认启用 |
@@ -78,15 +78,15 @@ Pressure Repair 只发布一个安装包：
 
 #### 插件：推荐，包含 hook
 
-安装当前 v0.7.0 Release：
+安装当前 v0.8.0 Release：
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.7.0
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.8.0
 codex plugin add pressure-repair@pressure-repair
 codex plugin list
 ```
 
-测试未发布的 `main` 时，把 `--ref v0.7.0` 换成 `--ref main`。安装后启动新的
+测试未发布的 `main` 时，把 `--ref v0.8.0` 换成 `--ref main`。安装后启动新的
 Codex 会话，让随包 Skill 和 hook 加载。市场使用
 `.agents/plugins/marketplace.json`，插件清单是 `.codex-plugin/plugin.json`，
 hook 配置是 `hooks/codex-hooks.json`。
@@ -110,7 +110,7 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.a
 
 ### Claude Code
 
-> **验证状态 — BLOCKED：** 验证环境没有 `claude` CLI，本次发布未实际测试 Claude Code 宿主路径。仓库包含对应的 manifest 与 hook 文件，但下面的命令只能作为未经验证的参考命令，不要视为已测试通过。
+> **验证状态 — 部分实测：** 已在 Windows 上用 Claude Code 2.1.353 对接 DeepSeek 兼容端点（`deepseek-flash`，不是官方订阅环境）测试：插件安装、hook 执行和 SessionStart 注入通过；提示时规则注入与候选提取、禁用/卸载、其他平台及官方订阅模型仍未测试。下面的命令仍是参考安装路径。
 
 #### 从 Git 安装插件：包含 hook
 
@@ -128,12 +128,12 @@ claude plugin list
 
 安装后启动新会话，让 `SessionStart` hook 执行。插件使用 `.claude-plugin/plugin.json` 和 `hooks/hooks.json`。
 
-#### v0.7.0 Release 压缩包：单会话插件加载
+#### v0.8.0 Release 压缩包：单会话插件加载
 
-只测试 v0.7.0 Release 资产、不做持久安装时：
+只测试 v0.8.0 Release 资产、不做持久安装时：
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.7.0/pressure-repair-0.7.0.zip"
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.8.0/pressure-repair-0.8.0.zip"
 ```
 
 `--plugin-url` 只为该会话加载压缩包，不会为未来会话安装插件。
@@ -186,9 +186,7 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.c
    `python "<plugin>/skills/pressure-repair/scripts/repair_rules.py" doctor --project .`
    和 `status --project .`（按需改用 `python3`）。`doctor` 应显示
    `"ok": true`、`"fail": 0`；在宿主之外的 shell 里看到
-   `hook_environment` 警告属正常。全新项目里 counts 全为 0 也属正常，说明该项目还没有规则，不代表没装上。`doctor` 和 `status` 从 0.6 开发分支
-   （`main`）起可用，v0.7.0 Release 不含这两个命令；v0.7.0 用 `list` 和
-   `context`。
+   `hook_environment` 警告属正常。全新项目里 counts 全为 0 也属正常，说明该项目还没有规则，不代表没装上。`doctor` 和 `status` 已包含在 v0.8.0 Release 及后续版本中。
 3. **验证宿主自动加载：**项目里至少有一条已批准规则时，启动新的宿主会话。
    会话应加载该规则，`context --project .` 应显示 `loaded_count > 0` 且
    `context` 非空。
@@ -230,8 +228,8 @@ $RULES = "C:\absolute\path\to\skills\pressure-repair\scripts\repair_rules.py"
 
 | 操作 | 命令 |
 | --- | --- |
-| 查看当前项目与规则库摘要（0.6+） | `python "$RULES" status` |
-| 运行安装诊断（0.6+） | `python "$RULES" doctor` |
+| 查看当前项目与规则库摘要 | `python "$RULES" status` |
+| 运行安装诊断 | `python "$RULES" doctor` |
 | 查看当前项目规则 | `python "$RULES" list` |
 | 查看所有项目规则 | `python "$RULES" list --all` |
 | 保存一条已明确批准的规则 | `python "$RULES" add --when "返工涉及报告章节" --then "保留已核实证据，只修改有缺陷的章节"` |
@@ -244,8 +242,7 @@ $RULES = "C:\absolute\path\to\skills\pressure-repair\scripts\repair_rules.py"
 
 需要明确指定项目时添加 `--project "/path/to/project"`。修改规则时，如果规则属于另一个项目，命令会拒绝操作；请从所属项目运行，或传入该项目路径。
 
-`status` 和 `doctor` 是 0.6 开发分支（`main`）新增的；v0.7.0 Release 不含
-这两个命令。
+`status` 和 `doctor` 已包含在 v0.8.0 Release 及后续版本中。
 
 命令行为要点：
 
@@ -309,6 +306,8 @@ B 阶段行为：
 1. `PRESSURE_REPAIR_RULES_FILE`：JSON 文件的完整覆盖路径。
 2. 默认：`~/.pressure-repair/rules.json`。
 
+如果旧宿主沙盒库存在于 `$CLAUDE_PLUGIN_DATA/rules.json`、`$PLUGIN_DATA/rules.json` 或 `$CODEX_HOME/pressure-repair/rules.json`，且 home 库还不存在，助手会把旧库一次性复制到 home 库。已存在的 home 库绝不会被覆盖；`doctor` 会报告检测到的旧库。
+
 存储内容包括规则文本、项目标识、状态、来源、出现次数和时间戳。B 阶段还包括不生效的候选文本；不包括原始对话转录。助手不按内容类型过滤规则文本。
 
 助手只使用 Python 3 标准库和本地文件，不需要数据库、网络调用、模型训练或第三方包。
@@ -330,6 +329,7 @@ B 阶段行为：
 - [`docs/tested-environments.md`](docs/tested-environments.md)：轻量宿主兼容清单。
 - [`docs/1.0-contract.zh-CN.md`](docs/1.0-contract.zh-CN.md)：到 1.0 的稳定契约与阶段门槛。
 - [`tests/`](tests/test_pressure_repair.py)：本地规则助手的标准库回归测试。
+- [`scripts/validate_release.py`](scripts/validate_release.py) 和 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：发布校验（JSON、版本号一致、README 本地链接）与 Windows/macOS/Linux CI。
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)：第三方声明与许可引用。
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md)：维护与发布说明。
 

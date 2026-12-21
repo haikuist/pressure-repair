@@ -11,7 +11,7 @@ adapter. All adapters share one local rule store:
 | WorkBuddy | [`workbuddy/`](workbuddy/README.md) | Tested on a real host (5.13.2) |
 | DeepSeek Harness (DSH) | [`dsh/`](dsh/README.md) | Tested on a real host (0.3.0-rc.4) |
 | Antigravity | [`antigravity/`](antigravity/README.md) | Tested on a real host (2.41.3); enabled by default |
-| Claude Code | repository root (`.claude-plugin/`, `hooks/hooks.json`) | Manifest included, **not tested** on a real host |
+| Claude Code | repository root (`.claude-plugin/`, `hooks/hooks.json`) | Tested on Windows 2.1.353 with a DeepSeek-compatible endpoint; other platforms untested |
 
 Install only one form per host. Do not combine an adapter with a manual
 skill copy on the same host.

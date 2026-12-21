@@ -89,8 +89,13 @@ Run:
 ```powershell
 python "<path-to-skill-creator>\scripts\quick_validate.py" "skills/pressure-repair"
 python -m unittest discover -s tests -v
+python scripts/validate_release.py
 git diff --check
 ```
+
+`scripts/validate_release.py` checks JSON files, version consistency, README
+local links, and that the four distributed copies of `repair_rules.py` stay
+identical. The same checks run in CI on Windows, macOS, and Linux.
 
 Before release, also scan maintained product files for unfinished scaffold text:
 

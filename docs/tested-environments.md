@@ -12,17 +12,23 @@ what passed, and what remains untested.
 | WorkBuddy | 5.13.2 | 2026-12-19 | Local-marketplace install and real-host session run: SessionStart/UserPromptSubmit through bundled Git Bash; `commandWindows` check; SessionStart injection | Passed after the 0.5.3 fix. 0.5.2's `commandWindows` was ignored and the `python3` stub exited 49; the 0.5.3 `python3`/`python` probe loop triggered both hooks and injected the test rule | Other WorkBuddy versions; stability of the undocumented hook surface |
 | DeepSeek Harness (DSH) | 0.3.0-rc.4 | 2026-12-19 | Cordis bundle; system-prompt rule injection; `agent/pre-step` candidate extraction | Passed on a real host | Other DSH versions and operating systems |
 | Antigravity | 2.41.3 | 2026-12-19 | Native plugin; SessionStart injection; PreInvocation candidate extraction with per-prompt dedupe; manifest validation; 0.5.3 host-variable check | Passed on a real host; 0.5.3 uses host-provided `PLUGIN_ROOT` (not `AGY_PLUGIN_ROOT`), validated locally under sh/cmd and `agy plugin validate --strict` | Live host rerun after 0.5.3 because this PC's installed plugin is intentionally kept disabled |
-| Claude Code | 2.1.353 | 2026-12-20 | Real host on Windows against a DeepSeek-compatible endpoint (`deepseek-flash`; not an official subscription environment): plugin installed from a local inline marketplace; SessionStart and UserPromptSubmit hooks executed by the host; SessionStart injection with one approved rule | **Passed on a real host** for install, hook execution, and SessionStart injection. Before the 0.7.0 fix, the `python3`-first command hit the Windows Store `python3` stub on both hooks (exit code 49, "Python was not found"); the 0.7.0 `python`-first probe exits 0, and the approved rule reached the model request as additional context | A passing run of the UserPromptSubmit hook after the fix is not recorded (the last recorded run exited 1 with a hook event-name mismatch), so prompt-time rule injection and candidate extraction; disable and uninstall lifecycle; other Claude Code versions, macOS/Linux, and official subscription models |
+| Claude Code | 2.1.353 | 2026-12-20 | Real host on Windows against a DeepSeek-compatible endpoint (`deepseek-flash`; not an official subscription environment): plugin installed from a local inline marketplace; SessionStart and UserPromptSubmit hooks executed by the host; SessionStart injection with one approved rule | **Passed on a real host** for install, hook execution, and SessionStart injection. Before the fix, the `python3`-first command hit the Windows Store `python3` stub on both hooks (exit code 49, "Python was not found"); the `python`-first probe exits 0, and the approved rule reached the model request as additional context | A passing run of the UserPromptSubmit hook after the fix is not recorded (the last recorded run exited 1 with a hook event-name mismatch), so prompt-time rule injection and candidate extraction; disable and uninstall lifecycle; other Claude Code versions, macOS/Linux, and official subscription models |
 
 ## Local regression tests
 
-The 22 standard-library tests under `tests/` are a quick smoke check for
-the local rule helper, `status`/`doctor` diagnostics, and WorkBuddy and
-Antigravity path/slug handling:
+The 44 standard-library tests under `tests/` are a quick smoke check for the
+local rule helper, `status`/`doctor` diagnostics, schema-version safety,
+legacy-store migration (including shared lock and exclusive create), hook
+fail-open behavior and command probing, DSH JS/Python parity (including
+locked read-modify-write and the out-of-safe-range integer migration limit),
+WorkBuddy and Antigravity path/slug handling, and release validation:
 
 ```powershell
 python -m unittest discover -s tests -v
+python scripts/validate_release.py
 ```
+
+CI runs the same checks on Windows, macOS, and Linux (`.github/workflows/ci.yml`).
 
 ## E7 single-sample A/B rerun (0.5.2 Release)
 

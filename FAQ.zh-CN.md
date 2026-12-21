@@ -2,7 +2,7 @@
 
 [English](FAQ.md) · [中文](FAQ.zh-CN.md)
 
-本文描述 v0.7.0 行为，包括 B 阶段候选 hook 和 WorkBuddy、DSH、Antigravity 适配包（见 `adapters/` 与 `ADAPTING.zh-CN.md`）。示例说明预期行为，不是固定脚本，也不保证模型逐字照说。
+本文描述 v0.8.0 行为，包括 B 阶段候选 hook 和 WorkBuddy、DSH、Antigravity 适配包（见 `adapters/` 与 `ADAPTING.zh-CN.md`）。示例说明预期行为，不是固定脚本，也不保证模型逐字照说。
 
 ## 常见问题
 
@@ -15,7 +15,7 @@
 | 1 | `PRESSURE_REPAIR_RULES_FILE` | 此变量指定的完整 JSON 文件路径 |
 | 2 | 未设置 | `~/.pressure-repair/rules.json` |
 
-0.7.0 起，默认只使用 home 规则库，所有已提供的宿主读写同一个文件。宿主通过 `PLUGIN_DATA`、`CLAUDE_PLUGIN_DATA` 或 `CODEX_HOME` 暴露的沙盒目录不会再被用作规则库位置，因此首次运行写入的规则不会滞留在某个宿主专属目录里。WorkBuddy 和 Antigravity 适配包把 hook 固定到同一个 home 路径；DSH 适配包使用同一个覆盖变量，未设置时也落到同一个 home 路径。
+默认只使用 home 规则库，所有已提供的宿主读写同一个文件。宿主通过 `PLUGIN_DATA`、`CLAUDE_PLUGIN_DATA` 或 `CODEX_HOME` 暴露的沙盒目录不会再被用作规则库位置，因此首次运行写入的规则不会滞留在某个宿主专属目录里。WorkBuddy 和 Antigravity 适配包把 hook 固定到同一个 home 路径；DSH 适配包使用同一个覆盖变量，未设置时也落到同一个 home 路径。如果旧库存在于上述宿主沙盒路径，而 home 库还不存在，助手会把旧库一次性复制到 home 库；已存在的 home 库绝不会被覆盖。
 
 规则按项目隔离。找到 Git 根目录时，项目标识由最近的 Git 根目录生成；否则由当前路径生成。Windows 上，规范化项目路径会先折叠大小写，再生成项目 ID。
 

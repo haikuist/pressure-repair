@@ -8,6 +8,26 @@ All notable changes to Pressure Repair are documented here. The format follows [
 - **0.4 - safe candidates:** automatically saving every rework cue could turn a misread or one-off complaint into a permanent rule. Candidates stay `suggested`, never activate on their own, and the agent asks once after the repair.
 - **0.5 - host adapters:** one host was not enough. Thin adapters and `ADAPTING.md` bring the same behavior to more hosts without splitting the local rule store.
 
+## [0.8.0] — 2026-12-21
+
+Stabilization release focused on rule-store data safety, hook reliability, CI, and documentation alignment.
+
+### Added
+- Rule-store schema version validation: unsupported newer versions and non-integer version values (including `1.0`, `1e0`, booleans, strings, and `null`) are rejected for reads and writes without overwriting or truncating the original file.
+- One-time legacy rule-store migration from `PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA`, and `CODEX_HOME/pressure-repair/rules.json` to `~/.pressure-repair/rules.json`; an existing home store is never overwritten, and conflicting or unsafe legacy stores are not auto-merged.
+- Shared `${file}.lock` coordination across Python and DSH JavaScript read-modify-write paths, with exclusive creation for migration and candidate writes plus conflict retries so concurrent home rules are preserved.
+- Silent `python -c "import sys"` → `python3` hook probing in `hooks/hooks.json` (shell and PowerShell), avoiding command-not-found noise and duplicate execution.
+- GitHub Actions CI on Windows, macOS, and Linux plus `scripts/validate_release.py` for JSON, version consistency, README local links, and rule-helper copy checks.
+- Regression suite expanded to 44 tests covering path priority, schema-version safety, legacy migration, hook fail-open, DSH/Python parity, shared-lock concurrency, and release validation.
+
+### Changed
+- Documentation cleanup: aligned `doctor`/`status` availability, version references, Claude Code verification status, legacy-store migration notes, submission drafts, and issue templates.
+- DSH refuses automatic legacy migration when a store contains integers outside the JavaScript safe integer range (an intentional safety limit that avoids silent precision loss).
+
+### Fixed
+- Rule-store writes no longer overwrite or truncate malformed, unsupported-version, or concurrently modified stores.
+- DSH candidate writes respect the shared rule-store lock and fail open on lock timeout without creating or overwriting the home store.
+
 ## [0.7.0] — 2026-12-20
 
 0.6 had no separate Release; 0.7.0 ships the 0.6 and 0.7 changes together.
@@ -201,7 +221,8 @@ This prerelease was explicitly labeled **experimental** and was not independentl
 - Chinese coverage was a complete four-model 0.2.0 exploratory baseline, not a test of 0.2.1.
 - Single-sample results did not establish stability, generality, or independent cross-model validation.
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.7.0...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.8.0...main
+[0.8.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.3...v0.7.0
 [0.5.3]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.1...v0.5.2

@@ -38,6 +38,7 @@ LOCK_TIMEOUT_SECONDS = 2.0
 LOCK_STALE_SECONDS = 30.0
 STATUSES = ("on", "off", "suggested", "dismissed")
 STATUS_ORDER = {"on": 0, "suggested": 1, "off": 2, "dismissed": 3}
+STORE_VERSION = 1
 
 _CJK_RUN_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+")
 _LATIN_WORD_RE = re.compile(r"[a-z0-9]+")
@@ -270,18 +271,130 @@ def _store_location() -> Tuple[Path, str]:
     return Path.home() / ".pressure-repair" / "rules.json", "default"
 
 
+def _same_path(left: Path, right: Path) -> bool:
+    try:
+        return left.resolve() == right.resolve()
+    except OSError:
+        return str(left) == str(right)
+
+
+def _legacy_store_candidates() -> List[Tuple[Path, str]]:
+    """Return old host-sandbox rule stores that may still hold rules."""
+    raw: List[Tuple[Path, str]] = []
+    for env_key in ("PLUGIN_DATA", "CLAUDE_PLUGIN_DATA"):
+        value = os.environ.get(env_key)
+        if value:
+            raw.append((Path(value).expanduser() / "rules.json", env_key))
+    codex_home = os.environ.get("CODEX_HOME")
+    if codex_home:
+        raw.append(
+            (
+                Path(codex_home).expanduser() / "pressure-repair" / "rules.json",
+                "CODEX_HOME",
+            )
+        )
+    candidates: List[Tuple[Path, str]] = []
+    seen = set()
+    for path, source in raw:
+        try:
+            key = str(path.resolve())
+        except OSError:
+            key = str(path.absolute())
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            if path.is_file():
+                candidates.append((path, source))
+        except OSError:
+            continue
+    return candidates
+
+
+def _legacy_store_state(target: Path) -> Dict[str, Any]:
+    entries: List[Dict[str, Any]] = []
+    valid: List[Tuple[Path, str, Dict[str, Any], str]] = []
+    for path, source in _legacy_store_candidates():
+        if _same_path(path, target):
+            continue
+        entry: Dict[str, Any] = {"path": str(path), "source": source}
+        try:
+            data = _read_store(path)
+        except (RuleError, OSError) as exc:
+            entry["valid"] = False
+            entry["error"] = str(exc)
+        else:
+            entry["valid"] = True
+            digest = hashlib.sha256(
+                json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            ).hexdigest()
+            valid.append((path, source, data, digest))
+        entries.append(entry)
+    if not entries:
+        status = "none"
+    elif target.exists():
+        status = "home_exists"
+    elif not valid:
+        status = "invalid"
+    elif len({item[3] for item in valid}) > 1:
+        status = "conflict"
+    else:
+        status = "migratable"
+    return {"status": status, "entries": entries, "_valid": valid}
+
+
+def _maybe_migrate_legacy_store(home_path: Path) -> None:
+    """Copy one legacy host-sandbox store to the home store exactly once.
+
+    Never overwrites an existing home store and never blocks the caller.
+    """
+    try:
+        state = _legacy_store_state(home_path)
+        if state["status"] != "migratable":
+            return
+        _, _, data, _ = state["_valid"][0]
+        with _store_lock(home_path):
+            if home_path.exists():
+                return
+            _write_store(home_path, data)
+    except Exception:
+        # Migration is best-effort and must never break a hook or command.
+        return
+
+
 def store_path() -> Path:
-    return _store_location()[0]
+    path, source = _store_location()
+    if source == "default":
+        _maybe_migrate_legacy_store(path)
+    return path
 
 
 def _read_store(path: Path) -> Dict[str, Any]:
     if not path.exists():
-        return {"version": 1, "rules": []}
+        return {"version": STORE_VERSION, "rules": []}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise RuleError(f"Cannot read rule store: {exc}") from exc
-    if not isinstance(data, dict) or not isinstance(data.get("rules"), list):
+    if not isinstance(data, dict):
+        raise RuleError("Rule store has an invalid shape; refusing to modify it.")
+    if "version" in data:
+        version = data["version"]
+        if (
+            isinstance(version, int)
+            and not isinstance(version, bool)
+            and version > STORE_VERSION
+        ):
+            raise RuleError(
+                f"Rule store version {version} is newer than supported version "
+                f"{STORE_VERSION}; refusing to read or modify it. The store was not modified."
+            )
+        if isinstance(version, bool) or not isinstance(version, int) or version != STORE_VERSION:
+            raise RuleError(
+                f"Unsupported rule store version {version!r}; this build supports "
+                f"version {STORE_VERSION}. The store was not modified."
+            )
+    if not isinstance(data.get("rules"), list):
         raise RuleError("Rule store has an invalid shape; refusing to modify it.")
     for item in data["rules"]:
         required = (
@@ -292,13 +405,28 @@ def _read_store(path: Path) -> Dict[str, Any]:
             raise RuleError("Rule store contains an invalid rule record.")
         if item["status"] not in STATUSES:
             raise RuleError(f"Rule store contains unsupported status: {item['status']}")
-    return {"version": 1, "rules": data["rules"]}
+    store = dict(data)
+    store["version"] = STORE_VERSION
+    return store
 
 
 def _write_store(path: Path, data: Dict[str, Any]) -> None:
+    if path.exists():
+        # Re-check just before replacing: never overwrite a malformed store or
+        # one written by an unsupported newer version.
+        _read_store(path)
+    if not isinstance(data, dict) or not isinstance(data.get("rules"), list):
+        raise RuleError("Refusing to write an invalid rule store.")
+    version = data.get("version", STORE_VERSION)
+    if isinstance(version, bool) or not isinstance(version, int) or version != STORE_VERSION:
+        raise RuleError(
+            f"Unsupported rule store version {version!r}; refusing to write it."
+        )
+    payload_data = dict(data)
+    payload_data["version"] = STORE_VERSION
     path.parent.mkdir(parents=True, exist_ok=True)
     _chmod_private(path.parent, 0o700)
-    payload = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    payload = json.dumps(payload_data, ensure_ascii=False, indent=2) + "\n"
     tmp_path: Optional[Path] = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -755,6 +883,16 @@ def status_summary(project_start: Optional[str] = None) -> Dict[str, Any]:
     project = project_identity(str(root))
     path, source = _store_location()
     store = _read_store(path)
+    legacy_entries: List[Dict[str, Any]] = []
+    if source == "default":
+        legacy_entries = [
+            {
+                "path": entry["path"],
+                "source": entry["source"],
+                "valid": bool(entry.get("valid")),
+            }
+            for entry in _legacy_store_state(path)["entries"]
+        ]
     project_rules = [
         rule for rule in store["rules"] if rule["project_id"] == project["id"]
     ]
@@ -769,6 +907,7 @@ def status_summary(project_start: Optional[str] = None) -> Dict[str, Any]:
             "path": str(path),
             "source": source,
             "exists": path.exists(),
+            "legacy": legacy_entries,
         },
         "counts": counts,
         "total": len(project_rules),
@@ -798,17 +937,25 @@ def doctor_report(project_start: Optional[str] = None) -> Dict[str, Any]:
     store_exists = path.exists()
     store_valid = False
     store_version: Any = None
+    store_error = ""
     counts = {status: 0 for status in STATUSES}
+
+    if store_exists:
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                store_version = raw.get("version")
+        except (OSError, json.JSONDecodeError):
+            store_version = None
+
     try:
         store = _read_store(path)
-        if store_exists:
-            try:
-                raw = json.loads(path.read_text(encoding="utf-8"))
-                if isinstance(raw, dict):
-                    store_version = raw.get("version")
-            except (OSError, json.JSONDecodeError):
-                store_version = None
         store_valid = True
+    except (RuleError, OSError, json.JSONDecodeError) as exc:
+        store = None
+        store_error = str(exc)
+
+    if store_valid:
         project_rules = [
             rule for rule in store["rules"] if rule["project_id"] == project["id"]
         ]
@@ -843,7 +990,39 @@ def doctor_report(project_start: Optional[str] = None) -> Dict[str, Any]:
                 "pass",
                 "Not created yet; new stores use schema version 1.",
             )
+    else:
+        add_check("rule_store", "fail", store_error)
+        if store_exists:
+            if store_version is not None and not (
+                store_version == 1 and not isinstance(store_version, bool)
+            ):
+                rendered = str(store_version)
+                if len(rendered) > 40:
+                    rendered = rendered[:40] + "..."
+                add_check(
+                    "rule_store_version",
+                    "fail",
+                    f"Unsupported schema version {rendered!r}; doctor did not modify the store.",
+                )
+            else:
+                add_check(
+                    "rule_store_version",
+                    "fail",
+                    "Could not determine a supported schema version; doctor did not modify the store.",
+                )
+        else:
+            add_check(
+                "rule_store_version",
+                "fail",
+                "Rule store could not be read; doctor did not modify the store.",
+            )
+        add_check(
+            "rule_store_write",
+            "fail",
+            "Write access was not tested because the rule store could not be read.",
+        )
 
+    if store_valid:
         parent = path.parent
         while not parent.exists() and parent != parent.parent:
             parent = parent.parent
@@ -855,13 +1034,47 @@ def doctor_report(project_start: Optional[str] = None) -> Dict[str, Any]:
                 "warn",
                 f"Could not confirm write access for {parent}",
             )
-    except (RuleError, OSError, json.JSONDecodeError) as exc:
-        add_check("rule_store", "fail", str(exc))
-        add_check(
-            "rule_store_write",
-            "fail",
-            "Write access was not tested because the rule store could not be read.",
-        )
+
+    if source == "default":
+        legacy_state = _legacy_store_state(path)
+        legacy_status = legacy_state["status"]
+        if legacy_status != "none":
+            paths_text = ", ".join(
+                f"{entry['path']} ({entry['source']})"
+                for entry in legacy_state["entries"]
+            )
+            if legacy_status == "migratable":
+                add_check(
+                    "legacy_rule_store",
+                    "warn",
+                    f"Legacy rule store found at {paths_text}; it will be copied once "
+                    f"to {path} on the next rule operation.",
+                )
+            elif legacy_status == "home_exists":
+                add_check(
+                    "legacy_rule_store",
+                    "warn",
+                    f"Legacy rule store found at {paths_text}; the home store at {path} "
+                    "already exists and was not overwritten.",
+                )
+            elif legacy_status == "conflict":
+                add_check(
+                    "legacy_rule_store",
+                    "warn",
+                    f"Multiple legacy rule stores differ ({paths_text}); none was copied "
+                    "automatically. Merge them or set PRESSURE_REPAIR_RULES_FILE explicitly.",
+                )
+            else:
+                errors_text = "; ".join(
+                    f"{entry['path']}: {entry.get('error', 'unreadable')}"
+                    for entry in legacy_state["entries"]
+                    if not entry.get("valid")
+                )
+                add_check(
+                    "legacy_rule_store",
+                    "warn",
+                    f"Legacy rule store found but not migrated: {errors_text}",
+                )
 
     host_roots = [
         key

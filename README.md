@@ -13,7 +13,7 @@ Turn user dissatisfaction into one evidence-based, minimal-scope repair instead 
 
 When an agent is rejected, it should not rewrite everything or keep defending the same output. It should find the real problem first, fix only what needs fixing, and keep what was already right.
 
-> **Version note:** the latest Release is **v0.7.0**. It fixes WorkBuddy 5.13.2 hook execution (the host ignores `commandWindows`; the hook now probes Python through its bundled Git Bash), makes Antigravity hooks independent of cwd via `PLUGIN_ROOT`, adds the 0.5.2 E7 result table with a model-group warning to `docs/tested-environments.md`, and adds five path/slug tests (18 total). Core skill behavior is unchanged from v0.5.2.
+> **Version note:** the latest Release is **v0.8.0**. It adds rule-store schema-version safety, shared-lock legacy-store migration, silent `python`/`python3` hook probing, Windows/macOS/Linux CI with release validation, and 44 regression tests; it includes the 1.0 compatibility contract and `doctor`/`status` diagnostics. Core skill behavior is unchanged from v0.5.2.
 
 ### Why rule memory exists
 
@@ -69,7 +69,7 @@ install both.
 | Host | Recommended path | Status |
 | --- | --- | --- |
 | [Codex](#codex) | Plugin from this repository | Plugin install and hook smoke checks passed |
-| [Claude Code](#claude-code) | Plugin (unverified) or skill-only | Not tested on a real host |
+| [Claude Code](#claude-code) | Plugin or skill-only | Tested on Windows 2.1.353 with a DeepSeek-compatible endpoint |
 | [WorkBuddy](adapters/workbuddy/README.md) | Adapter plugin | Tested on 5.13.2 |
 | [DeepSeek Harness / DSH](adapters/dsh/README.md) | Adapter bundle + skill | Tested on 0.3.0-rc.4 |
 | [Antigravity](adapters/antigravity/README.md) | Adapter plugin | Tested on 2.41.3; enabled by default |
@@ -79,15 +79,15 @@ install both.
 
 #### Plugin: recommended, includes hooks
 
-For the current v0.7.0 Release:
+For the current v0.8.0 Release:
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.7.0
+codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.8.0
 codex plugin add pressure-repair@pressure-repair
 codex plugin list
 ```
 
-For unreleased `main`, replace `--ref v0.7.0` with `--ref main`. Start a new
+For unreleased `main`, replace `--ref v0.8.0` with `--ref main`. Start a new
 Codex session after installation so the bundled skill and hooks load. The
 marketplace uses `.agents/plugins/marketplace.json`, the plugin manifest is
 `.codex-plugin/plugin.json`, and the hook configuration is
@@ -113,7 +113,7 @@ automatically.
 
 ### Claude Code
 
-> **Verification status:** The Claude Code host path was verified on a real host (Claude Code 2.1.353, Windows). See docs/tested-environments.md for details.
+> **Verification status — partially tested:** Claude Code 2.1.353 on Windows was tested against a DeepSeek-compatible endpoint (`deepseek-flash`; not an official subscription environment). Plugin installation, hook execution, and SessionStart injection passed; prompt-time rule injection and candidate extraction, disable/uninstall, other platforms, and official subscription models remain untested. The commands below remain the reference installation path.
 
 #### Plugin from Git: includes hooks
 
@@ -131,12 +131,12 @@ claude plugin list
 
 Start a new session after installation to run the `SessionStart` hook. The plugin uses `.claude-plugin/plugin.json` and `hooks/hooks.json`.
 
-#### v0.7.0 Release archive: one-session plugin load
+#### v0.8.0 Release archive: one-session plugin load
 
-To test the exact v0.7.0 Release asset without a persistent installation:
+To test the exact v0.8.0 Release asset without a persistent installation:
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.7.0/pressure-repair-0.7.0.zip"
+claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.8.0/pressure-repair-0.8.0.zip"
 ```
 
 `--plugin-url` loads the archive for that session only. It does not install the
@@ -196,9 +196,9 @@ and skill-only degradation when the host has no hook events.
    `python "<plugin>/skills/pressure-repair/scripts/repair_rules.py" doctor --project .`
    and `status --project .` (use `python3` where needed). `doctor` should report
    `"ok": true` and `"fail": 0`; a `hook_environment` warning is normal when
-   run from a shell outside the host. All-zero counts are also normal in a fresh project: they mean no rules exist yet, not that installation failed. `doctor` and `status` are available from
-   0.6 development (`main`) onward and are not in the v0.7.0 Release; on v0.7.0,
-   use `list` and `context` instead.
+   run from a shell outside the host. All-zero counts are also normal in a fresh
+   project: they mean no rules exist yet, not that installation failed.
+   `doctor` and `status` are included in the v0.8.0 Release and later releases.
 3. **Verify automatic loading in the host:** start a new host session with at
    least one approved rule in the project. The session should load it, and
    `context --project .` should show `loaded_count > 0` with a non-empty
@@ -244,8 +244,8 @@ The table uses Bash syntax. In PowerShell, use `python $RULES` instead of `pytho
 
 | Action | Command |
 | --- | --- |
-| Show current project and rule-store summary (0.6+) | `python "$RULES" status` |
-| Run installation diagnostics (0.6+) | `python "$RULES" doctor` |
+| Show current project and rule-store summary | `python "$RULES" status` |
+| Run installation diagnostics | `python "$RULES" doctor` |
 | List rules for the current project | `python "$RULES" list` |
 | List rules for every project | `python "$RULES" list --all` |
 | Save an explicitly approved rule | `python "$RULES" add --when "rework affects a report section" --then "preserve verified evidence and revise only the defective section"` |
@@ -258,8 +258,7 @@ The table uses Bash syntax. In PowerShell, use `python $RULES` instead of `pytho
 
 Add `--project "/path/to/project"` when you need to identify a project explicitly. Rule-changing commands reject a rule owned by another project; run them from that project or pass its path.
 
-`status` and `doctor` were added in 0.6 development (`main`); the v0.7.0 Release
-does not include them.
+`status` and `doctor` are included in the v0.8.0 Release and later releases.
 
 Important command behavior:
 
@@ -324,6 +323,12 @@ The helper selects the first available location in this order:
 1. `PRESSURE_REPAIR_RULES_FILE`: the complete override path to the JSON file.
 2. Default: `~/.pressure-repair/rules.json`.
 
+If an older host-sandbox store exists at `$CLAUDE_PLUGIN_DATA/rules.json`,
+`$PLUGIN_DATA/rules.json`, or `$CODEX_HOME/pressure-repair/rules.json` and the
+home store does not exist, the helper copies the legacy store once to the home
+store. An existing home store is never overwritten; `doctor` reports detected
+legacy stores.
+
 The store contains rule text, project identity, status, origin, seen count, and timestamps. On Stage B this includes inactive candidate text. It does not contain raw conversation transcripts. The helper does not filter rule text by content type.
 
 The helper uses only the Python 3 standard library and local files. No database, network call, model training, or third-party package is required.
@@ -347,6 +352,7 @@ a claim that 1.0 has shipped.
 - [`docs/tested-environments.md`](docs/tested-environments.md): lightweight host compatibility checklist.
 - [`docs/1.0-contract.md`](docs/1.0-contract.md): stability contract and gates for reaching 1.0.
 - [`tests/`](tests/test_pressure_repair.py): standard-library regression tests for the local rule helper.
+- [`scripts/validate_release.py`](scripts/validate_release.py) and [`.github/workflows/ci.yml`](.github/workflows/ci.yml): release validation (JSON, version consistency, README local links) and Windows/macOS/Linux CI.
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md): third-party notices and license references.
 - [`docs/maintainer-iteration.md`](docs/maintainer-iteration.md): maintenance and release guidance.
 

@@ -16,7 +16,7 @@ An experimental recovery layer that helps AI agents recheck rejected work, prese
 
 Pressure Repair supplements existing coding, writing, research, design, and media workflows. It interprets failure feedback, limits the repair scope, protects working details, and returns execution to the domain workflow for production and verification.
 
-The v0.5.3 Release is one package with local, project-scoped approved-rule memory, Stage B candidate hooks, and tested adapters for WorkBuddy, DSH, and Antigravity. Supported rework signals can create inactive `suggested` candidates, relevant approved rules can be surfaced during prompts, and candidates become active only after explicit approval. Hosts share one local rule store; the helper uses Python 3 standard-library modules and local JSON storage, does not train a model, and does not capture raw conversation transcripts.
+The v0.8.0 Release is one package with local, project-scoped approved-rule memory, Stage B candidate hooks, `doctor`/`status` diagnostics, rule-store version safety, shared-lock legacy migration, CI validation, the 1.0 compatibility contract, and tested adapters for WorkBuddy, DSH, and Antigravity. Supported rework signals can create inactive `suggested` candidates, relevant approved rules can be surfaced during prompts, and candidates become active only after explicit approval. Hosts share one local rule store; the helper uses Python 3 standard-library modules and local JSON storage, does not train a model, and does not capture raw conversation transcripts.
 
 ## Suggested categories
 
@@ -33,15 +33,15 @@ Choose the closest existing section in the target list rather than creating a ne
 ## Links
 
 - Repository: https://github.com/hchengrui9-del/pressure-repair
-- Latest Release (v0.5.3): https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.5.3
+- Latest Release (v0.8.0): https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.8.0
 - English README: https://github.com/hchengrui9-del/pressure-repair/blob/main/README.md
 - Chinese README: https://github.com/hchengrui9-del/pressure-repair/blob/main/README.zh-CN.md
 - License: https://github.com/hchengrui9-del/pressure-repair/blob/main/LICENSE
 
 ## Accuracy notes for reviewers
 
-- Latest tagged Release: v0.5.3, including host adapters and Stage B candidate hooks.
-- Claude Code packaging is included, but it is not claimed as real-host tested.
+- Latest tagged Release: v0.8.0, including host adapters, Stage B candidate hooks, `doctor`/`status` diagnostics, rule-store data-safety fixes, and CI release validation.
+- Claude Code was tested on Windows 2.1.353 against a DeepSeek-compatible endpoint; other platforms and the remaining lifecycle steps are not claimed as tested.
 - Experimental; no claim of independent cross-model validation or equal results across models.
 - It is a recovery layer, not a domain production workflow.
 - It does not update model weights, self-train, or automatically evolve its rules.

@@ -1,6 +1,6 @@
 # Pressure Repair — Antigravity adapter
 
-Native Antigravity plugin wrapping pressure-repair 0.7.0: skill protocol,
+Native Antigravity plugin wrapping pressure-repair 0.8.0: skill protocol,
 SessionStart injection of up to 5 user-approved rework rules, and
 PreInvocation rework listening that stores `suggested` candidate rules
 (never auto-active; the agent asks once after the repair).

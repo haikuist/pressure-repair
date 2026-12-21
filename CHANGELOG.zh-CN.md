@@ -8,6 +8,26 @@
 - **0.4——安全的候选规则：**如果自动把每次返工线索都存成永久规则，误读或一次性抱怨会变成长期约束。候选只保持 `suggested` 状态，不会自动生效，修复结束后最多询问一次。
 - **0.5——多宿主适配：**只有一个宿主不够用。轻量适配包和 `ADAPTING.zh-CN.md` 把同样的行为带到更多宿主，同时保持同一个本地规则库。
 
+## [0.8.0] — 2026-12-21
+
+稳定化版本，聚焦规则库数据安全、Hook 可靠性、CI 与文档收口。
+
+### 新增
+- 规则库 schema 版本校验：拒绝不支持的更新版本及非整数版本值（包括 `1.0`、`1e0`、布尔、字符串和 `null`）的读写，且绝不覆盖或截断原文件。
+- 从 `PLUGIN_DATA`、`CLAUDE_PLUGIN_DATA`、`CODEX_HOME/pressure-repair/rules.json` 到 `~/.pressure-repair/rules.json` 的一次性旧库迁移；已存在的 home 库绝不覆盖，冲突或不安全的旧库不会自动合并。
+- Python 与 DSH JavaScript 读改写路径共用 `${file}.lock` 共享锁；迁移与候选写入使用独占创建，并通过冲突重试避免并发写入的 home 规则被覆盖。
+- `hooks/hooks.json` 的静默 `python -c "import sys"` → `python3` hook 探测（shell 与 PowerShell），避免 command-not-found 噪音和重复执行。
+- Windows、macOS、Linux GitHub Actions CI，以及 `scripts/validate_release.py` 发布校验（JSON、版本号一致、README 本地链接、规则助手副本一致性）。
+- 回归测试增至 44 个，覆盖路径优先级、规则库版本安全、旧库迁移、hook 放行、DSH/Python 语义一致、共享锁并发与发布校验。
+
+### 变更
+- 文档收口：统一 `doctor`/`status` 可用版本、版本引用、Claude Code 验证状态、旧库迁移说明、提交备稿和 Issue 模板。
+- DSH 遇到旧库包含超出 JavaScript 安全整数范围的整数时拒绝自动迁移（有意的安全限制，避免静默精度丢失）。
+
+### 修复
+- 规则库写入不再覆盖或截断损坏、版本不支持或并发修改的规则库。
+- DSH 候选写入遵守共享规则库锁；锁超时后 fail-open，不创建或覆盖 home 库。
+
 ## [0.7.0] — 2026-12-20
 
 0.6 无单独 Release，0.7.0 同时包含 0.6 与 0.7 的改动。
@@ -178,7 +198,8 @@ B 阶段候选 hook，随 v0.4.0 发布。
 - 中文覆盖是完整的四模型 0.2.0 探索性基线，不是 0.2.1 测试。
 - 单样本结果不能证明稳定性、通用性或独立跨模型验证。
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.7.0...main
+[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.8.0...main
+[0.8.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.3...v0.7.0
 [0.5.3]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.1...v0.5.2

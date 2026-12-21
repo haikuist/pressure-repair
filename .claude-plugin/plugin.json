@@ -1,6 +1,6 @@
 {
   "name": "pressure-repair",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Recover from failed feedback with bounded repairs, hook-suggested project rules, and user-approved cross-session rule memory.",
   "author": {
     "name": "hchengrui9-del",
