@@ -113,7 +113,7 @@ automatically.
 
 ### Claude Code
 
-> **Verification status — BLOCKED:** The Claude Code host path was not tested in this release because the `claude` CLI was unavailable in the verification environment. The manifest and hook files are included, but the commands below are unverified reference commands; do not treat them as tested.
+> **Verification status:** The Claude Code host path was verified on a real host (Claude Code 2.1.353, Windows). See docs/tested-environments.md for details.
 
 #### Plugin from Git: includes hooks
 
@@ -322,7 +322,7 @@ The current user instruction always overrides stored rules. If a stored rule con
 The helper selects the first available location in this order:
 
 1. `PRESSURE_REPAIR_RULES_FILE`: the complete override path to the JSON file.
-4. Default: `~/.pressure-repair/rules.json`.
+2. Default: `~/.pressure-repair/rules.json`.
 
 The store contains rule text, project identity, status, origin, seen count, and timestamps. On Stage B this includes inactive candidate text. It does not contain raw conversation transcripts. The helper does not filter rule text by content type.
 
