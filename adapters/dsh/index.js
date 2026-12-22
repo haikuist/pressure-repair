@@ -2481,7 +2481,6 @@ function logEvent(config, event, detail) {
     try {
       if (fs.statSync(file).size >= MAX_LOG_BYTES) {
         const rotated = `${file}.1`;
-        try { fs.unlinkSync(rotated); } catch { /* ignore */ }
         fs.renameSync(file, rotated);
         try { fs.chmodSync(rotated, 0o600); } catch { /* ignore */ }
       }

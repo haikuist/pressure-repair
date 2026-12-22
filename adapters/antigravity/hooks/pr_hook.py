@@ -32,15 +32,6 @@ import os
 import sys
 from pathlib import Path
 
-# Preserve an explicit PRESSURE_REPAIR_RULES_FILE; otherwise let repair_rules
-# use its canonical home default (source == "default") and keep legacy env
-# vars available for one-time migration detection.
-_override = os.environ.get("PRESSURE_REPAIR_RULES_FILE", "").strip()
-if _override:
-    os.environ["PRESSURE_REPAIR_RULES_FILE"] = _override
-else:
-    os.environ.pop("PRESSURE_REPAIR_RULES_FILE", None)
-
 
 def _load_repair_rules():
     script = (
@@ -101,11 +92,20 @@ def _seen_once(conversation_id: str, prompt: str, rr=None) -> bool:
             )
             try:
                 state_path.parent.mkdir(parents=True, exist_ok=True)
-                tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+                # Create the temp file with 0o600 from the start so the state
+                # is never briefly readable with a wider mode.
+                fd = os.open(
+                    str(tmp),
+                    os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+                    0o600,
+                )
                 try:
-                    os.chmod(tmp, 0o600)
-                except OSError:
-                    pass
+                    handle = os.fdopen(fd, "w", encoding="utf-8")
+                except BaseException:
+                    os.close(fd)
+                    raise
+                with handle:
+                    handle.write(json.dumps(state, ensure_ascii=False))
                 tmp.replace(state_path)
                 try:
                     os.chmod(state_path, 0o600)
@@ -168,6 +168,15 @@ def _log(event: str, project: str, output: str, extra: dict) -> None:
 
 
 def main(argv: list[str]) -> int:
+    # Preserve an explicit PRESSURE_REPAIR_RULES_FILE; otherwise let
+    # repair_rules use its canonical home default (source == "default") and
+    # keep legacy env vars available for one-time migration detection.
+    # Done in main() so importing this module has no env side effects.
+    override = os.environ.get("PRESSURE_REPAIR_RULES_FILE", "").strip()
+    if override:
+        os.environ["PRESSURE_REPAIR_RULES_FILE"] = override
+    else:
+        os.environ.pop("PRESSURE_REPAIR_RULES_FILE", None)
     event = argv[1] if len(argv) > 1 else ""
     raw = "" if sys.stdin.isatty() else sys.stdin.read(1_000_000)
     try:

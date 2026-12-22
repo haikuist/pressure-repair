@@ -354,6 +354,20 @@ The stability boundary planned for 1.0 is defined in
 [docs/1.0-contract.md](docs/1.0-contract.md). It is a development contract, not
 a claim that 1.0 has shipped.
 
+## Trial feedback
+
+If you try Pressure Repair, please share what actually happened in
+[GitHub Issues](https://github.com/hchengrui9-del/pressure-repair/issues) —
+including cases where it did not help. Please include:
+
+- which host you used (for example Codex, Claude Code, WorkBuddy, DSH, or Antigravity);
+- which version you installed;
+- whether approved rules took effect (loaded at session start, suggested on rework prompts), and what you observed;
+- if possible, a minimal synthetic example and relevant `doctor` output.
+
+Do not paste private conversations, secrets, or personal files. This is a
+trial-feedback entry point, not a claim of effectiveness.
+
 ## Repository contents
 
 - [`skills/pressure-repair/SKILL.md`](skills/pressure-repair/SKILL.md): recovery protocol, domain checks, and approved-rule behavior.

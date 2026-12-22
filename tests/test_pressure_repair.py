@@ -466,6 +466,17 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(json.loads(out)["action"], "added")
         self.assertFalse(lock_path.exists())
 
+    def test_store_lock_cleans_up_on_short_write(self) -> None:
+        self.store_path.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = Path(f"{self.store_path}.lock")
+        for failure in (mock.patch.object(RR.os, "write", return_value=1),
+                        mock.patch.object(RR.os, "write", side_effect=OSError("disk full"))):
+            with failure:
+                with self.assertRaises(OSError):
+                    with RR.file_lock(self.store_path):
+                        pass
+            self.assertFalse(lock_path.exists())
+
     def test_candidate_is_not_active_until_explicit_approval(self) -> None:
         prompt = "still wrong, from now on only change the title color"
         code, _, err = self.run_main(
@@ -784,6 +795,221 @@ process.stdout.write(JSON.stringify({
             )
             self.assertEqual(listed["rules"][0]["when"], "when revising")
             self.assertTrue(self.store_path.exists())
+
+    def test_upgrade_from_070_legacy_store_preserves_rules(self) -> None:
+        project = RR.project_identity(str(self.project_a))
+        plugin_dir = Path(self._temp.name) / "plugin-data-070"
+        legacy = plugin_dir / "rules.json"
+        plugin_dir.mkdir(parents=True)
+        # 0.7.0 records written before origin/seen_count were guaranteed.
+        legacy_store = {
+            "version": 1,
+            "rules": [
+                {
+                    "id": "rule-070-active",
+                    "project_id": project["id"],
+                    "project_name": project["name"],
+                    "when": "when editing docs",
+                    "then": "keep the changelog untouched",
+                    "status": "on",
+                    "created_at": "2026-09-01T10:00:00Z",
+                    "updated_at": "2026-09-01T10:05:00Z",
+                },
+                {
+                    "id": "rule-070-suggested",
+                    "project_id": project["id"],
+                    "project_name": project["name"],
+                    "when": "",
+                    "then": "run tests before claiming done",
+                    "status": "suggested",
+                    "created_at": "2026-09-01T10:01:00Z",
+                    "updated_at": "2026-09-01T10:01:00Z",
+                },
+            ],
+        }
+        original = json.dumps(legacy_store, ensure_ascii=False, indent=2) + "\n"
+        legacy.write_text(original, encoding="utf-8")
+
+        with mock.patch.dict(os.environ, {"PLUGIN_DATA": str(plugin_dir)}):
+            code, out, err = self.run_main(
+                ["list", "--project", str(self.project_a)]
+            )
+            self.assertEqual(code, 0, err)
+            listed = json.loads(out)
+            self.assertEqual(listed["count"], 2)
+            by_id = {rule["id"]: rule for rule in listed["rules"]}
+            self.assertEqual(
+                by_id["rule-070-active"]["then"], "keep the changelog untouched"
+            )
+            self.assertEqual(by_id["rule-070-active"]["status"], "on")
+            self.assertEqual(by_id["rule-070-active"]["origin"], "user")
+            self.assertEqual(by_id["rule-070-active"]["seen_count"], 1)
+            self.assertEqual(by_id["rule-070-active"]["created_at"], "2026-09-01T10:00:00Z")
+            self.assertEqual(
+                by_id["rule-070-suggested"]["status"], "suggested"
+            )
+
+            stored = self.read_store()
+            self.assertEqual(stored["version"], 1)
+            self.assertEqual(len(stored["rules"]), 2)
+            stored_by_id = {rule["id"]: rule for rule in stored["rules"]}
+            self.assertEqual(
+                stored_by_id["rule-070-active"]["then"],
+                "keep the changelog untouched",
+            )
+            self.assertFalse(legacy.exists())
+            migrated = Path(f"{legacy}.migrated")
+            self.assertTrue(migrated.exists())
+            self.assertEqual(migrated.read_text(encoding="utf-8"), original)
+
+            code, out, err = self.run_main(
+                ["context", "--project", str(self.project_a)]
+            )
+            self.assertEqual(code, 0, err)
+            context = json.loads(out)["context"]
+            self.assertIn("keep the changelog untouched", context)
+            self.assertNotIn("run tests before claiming done", context)
+
+            # Writing after migration keeps the old rules intact.
+            self.add_rule(self.project_a, "new post-upgrade rule")
+            stored = self.read_store()
+            self.assertEqual(len(stored["rules"]), 3)
+            then_values = {rule["then"] for rule in stored["rules"]}
+            self.assertIn("keep the changelog untouched", then_values)
+            self.assertIn("run tests before claiming done", then_values)
+            self.assertIn("new post-upgrade rule", then_values)
+            self.assertEqual(migrated.read_text(encoding="utf-8"), original)
+
+    def test_upgrade_from_080_legacy_store_preserves_rules(self) -> None:
+        project = RR.project_identity(str(self.project_a))
+        claude_dir = Path(self._temp.name) / "claude-data-080"
+        legacy = claude_dir / "rules.json"
+        claude_dir.mkdir(parents=True)
+        # 0.8.0 format: optional origin/seen_count and extra top-level metadata.
+        legacy_store = {
+            "version": 1,
+            "rules": [
+                {
+                    "id": "rule-080-on",
+                    "project_id": project["id"],
+                    "project_name": project["name"],
+                    "when": "when fixing bugs",
+                    "then": "add a regression test",
+                    "status": "on",
+                    "created_at": "2026-10-02T08:00:00Z",
+                    "updated_at": "2026-10-02T08:10:00Z",
+                    "origin": "user",
+                    "seen_count": 3,
+                },
+                {
+                    "id": "rule-080-suggested",
+                    "project_id": project["id"],
+                    "project_name": project["name"],
+                    "when": "",
+                    "then": "update the docs in the same change",
+                    "status": "suggested",
+                    "created_at": "2026-10-02T08:05:00Z",
+                    "updated_at": "2026-10-02T08:05:00Z",
+                    "origin": "hook-candidate",
+                    "seen_count": 2,
+                },
+            ],
+            "host_notes": {"keep": "unknown top-level fields"},
+        }
+        original = json.dumps(legacy_store, ensure_ascii=False, indent=2) + "\n"
+        legacy.write_text(original, encoding="utf-8")
+
+        with mock.patch.dict(
+            os.environ, {"CLAUDE_PLUGIN_DATA": str(claude_dir)}
+        ):
+            code, out, err = self.run_main(
+                ["list", "--project", str(self.project_a)]
+            )
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["count"], 2)
+
+            code, out, err = self.run_main(
+                ["status", "--project", str(self.project_a)]
+            )
+            self.assertEqual(code, 0, err)
+            summary = json.loads(out)
+            self.assertEqual(summary["total"], 2)
+            self.assertEqual(
+                summary["counts"], {"on": 1, "off": 0, "suggested": 1, "dismissed": 0}
+            )
+
+            stored = self.read_store()
+            self.assertEqual(stored["version"], 1)
+            self.assertEqual(stored["host_notes"], {"keep": "unknown top-level fields"})
+            by_id = {rule["id"]: rule for rule in stored["rules"]}
+            self.assertEqual(by_id["rule-080-on"]["origin"], "user")
+            self.assertEqual(by_id["rule-080-on"]["seen_count"], 3)
+            self.assertEqual(by_id["rule-080-suggested"]["origin"], "hook-candidate")
+            self.assertEqual(by_id["rule-080-suggested"]["seen_count"], 2)
+            self.assertEqual(by_id["rule-080-on"]["then"], "add a regression test")
+
+            self.assertFalse(legacy.exists())
+            migrated = Path(f"{legacy}.migrated")
+            self.assertTrue(migrated.exists())
+            self.assertEqual(migrated.read_text(encoding="utf-8"), original)
+
+            code, out, err = self.run_main(
+                ["list", "--project", str(self.project_a)]
+            )
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["count"], 2)
+
+    def test_current_version_reads_070_and_080_store_formats(self) -> None:
+        project = RR.project_identity(str(self.project_a))
+        base = Path(self._temp.name) / "direct-read"
+        stores = {
+            "070": {
+                "version": 1,
+                "rules": [
+                    {
+                        "id": "rule-direct-070",
+                        "project_id": project["id"],
+                        "project_name": project["name"],
+                        "when": "",
+                        "then": "keep the 0.7 rule",
+                        "status": "on",
+                        "created_at": "2026-09-01T10:00:00Z",
+                        "updated_at": "2026-09-01T10:00:00Z",
+                    }
+                ],
+            },
+            "080": {
+                "version": 1,
+                "rules": [
+                    {
+                        "id": "rule-direct-080",
+                        "project_id": project["id"],
+                        "project_name": project["name"],
+                        "when": "when reviewing",
+                        "then": "keep the 0.8 rule",
+                        "status": "on",
+                        "created_at": "2026-10-02T08:00:00Z",
+                        "updated_at": "2026-10-02T08:00:00Z",
+                        "origin": "hook-candidate",
+                        "seen_count": 4,
+                    }
+                ],
+            },
+        }
+        for name, data in stores.items():
+            path = base / name / "rules.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            with mock.patch.dict(
+                os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(path)}
+            ):
+                code, out, err = self.run_main(
+                    ["list", "--project", str(self.project_a)]
+                )
+                self.assertEqual(code, 0, err)
+                listed = json.loads(out)
+                self.assertEqual(listed["count"], 1)
+                self.assertEqual(listed["rules"][0]["then"], data["rules"][0]["then"])
 
     def test_existing_home_store_is_never_overwritten_by_legacy_store(self) -> None:
         self.add_rule(self.project_a, "home canonical rule")
@@ -2397,6 +2623,20 @@ process.stdout.write(JSON.stringify({
             ag = self.load_adapter_hook(
                 "adapters/antigravity/hooks/pr_hook.py", "ag_fix2"
             )
+            # Importing the hook must not mutate the caller's environment.
+            self.assertEqual(
+                os.environ.get("PRESSURE_REPAIR_RULES_FILE"),
+                env_ag["PRESSURE_REPAIR_RULES_FILE"],
+            )
+            self.assertEqual(
+                os.environ.get("CLAUDE_PLUGIN_DATA"),
+                str(Path(self._temp.name) / "claude-data"),
+            )
+            with mock.patch.object(
+                sys, "stdin", io.StringIO("")
+            ), contextlib.redirect_stdout(io.StringIO()):
+                code = ag.main(["pr_hook.py", "SessionStart"])
+            self.assertEqual(code, 0)
             self.assertEqual(
                 os.environ.get("PRESSURE_REPAIR_RULES_FILE"), ag_override
             )

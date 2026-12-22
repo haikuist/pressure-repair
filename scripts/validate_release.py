@@ -40,6 +40,15 @@ PLUGIN_MANIFESTS = (
     ("adapters/antigravity/plugin.json", "adapters/antigravity"),
     ("adapters/workbuddy/.codebuddy-plugin/plugin.json", "adapters/workbuddy"),
 )
+CORE_VERSION_MANIFESTS = (
+    ".claude-plugin/plugin.json",
+    ".codex-plugin/plugin.json",
+)
+ADAPTER_VERSION_MANIFESTS = (
+    "adapters/dsh/package.json",
+    "adapters/antigravity/plugin.json",
+    "adapters/workbuddy/.codebuddy-plugin/plugin.json",
+)
 HOOK_PATH_CHECKS = (
     (
         "hooks/hooks.json", ".", "skills/pressure-repair/scripts/repair_rules.py",
@@ -81,28 +90,44 @@ def check_json_files(root: Path) -> tuple[int, List[str]]:
     return count, errors
 
 
+def _manifest_version(root: Path, rel: str, errors: List[str]) -> str | None:
+    path = root / rel
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        errors.append(f"version: {rel}: {exc}")
+        return None
+    version = data.get("version") if isinstance(data, dict) else None
+    if not isinstance(version, str) or not VERSION_RE.match(version):
+        errors.append(f"version: {rel}: invalid or missing version {version!r}")
+        return None
+    return version
+
+
 def _current_version(root: Path) -> tuple[str | None, List[str]]:
     errors: List[str] = []
-    versions: Dict[str, str] = {}
-    for rel in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
-        path = root / rel
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            errors.append(f"version: {rel}: {exc}")
-            continue
-        version = data.get("version") if isinstance(data, dict) else None
-        if not isinstance(version, str) or not VERSION_RE.match(version):
-            errors.append(f"version: {rel}: invalid or missing version {version!r}")
-            continue
-        versions[rel] = version
-    if len(set(versions.values())) > 1:
-        rendered = ", ".join(f"{rel}={version}" for rel, version in versions.items())
+    core: Dict[str, str] = {}
+    for rel in CORE_VERSION_MANIFESTS:
+        version = _manifest_version(root, rel, errors)
+        if version is not None:
+            core[rel] = version
+    if len(set(core.values())) > 1:
+        rendered = ", ".join(f"{rel}={version}" for rel, version in core.items())
         errors.append(f"version: plugin manifests disagree ({rendered})")
         return None, errors
-    if not versions:
+    adapters: Dict[str, str] = {}
+    for rel in ADAPTER_VERSION_MANIFESTS:
+        version = _manifest_version(root, rel, errors)
+        if version is not None:
+            adapters[rel] = version
+    if len(set(adapters.values())) > 1:
+        rendered = ", ".join(f"{rel}={version}" for rel, version in adapters.items())
+        errors.append(f"version: adapter manifests disagree ({rendered})")
+    if len(core) != len(CORE_VERSION_MANIFESTS) or len(adapters) != len(
+        ADAPTER_VERSION_MANIFESTS
+    ):
         return None, errors
-    return next(iter(versions.values())), errors
+    return next(iter(core.values())), errors
 
 
 def check_version_consistency(root: Path) -> tuple[str | None, List[str]]:

@@ -550,11 +550,6 @@ def _store_lock(path: Path) -> Iterator[None]:
     while True:
         try:
             fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            os.write(fd, (token + "\n").encode("utf-8"))
-            os.fsync(fd)
-            os.close(fd)
-            fd = None
-            break
         except FileExistsError:
             try:
                 observed_owner = lock_path.read_text(encoding="utf-8").strip()
@@ -569,6 +564,35 @@ def _store_lock(path: Path) -> Iterator[None]:
             if time.monotonic() >= deadline:
                 raise RuleError("Rule store is busy; try again.")
             time.sleep(0.05)
+            continue
+        payload = (token + "\n").encode("utf-8")
+        try:
+            written = os.write(fd, payload)
+            if written != len(payload):
+                raise OSError("Short write while creating rule store lock.")
+            os.fsync(fd)
+        except BaseException:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            fd = None
+            try:
+                lock_path.unlink()
+            except OSError:
+                pass
+            raise
+        try:
+            os.close(fd)
+        except OSError:
+            fd = None
+            try:
+                lock_path.unlink()
+            except OSError:
+                pass
+            raise
+        fd = None
+        break
     try:
         yield
     finally:

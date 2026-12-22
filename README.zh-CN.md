@@ -329,6 +329,19 @@ B 阶段行为：
 
 计划冻结到 1.0 的稳定边界见 [docs/1.0-contract.zh-CN.md](docs/1.0-contract.zh-CN.md)。它是开发契约，不代表 1.0 已发布。
 
+## 试用反馈入口
+
+如果你试用了 Pressure Repair，欢迎到
+[GitHub Issues](https://github.com/hchengrui9-del/pressure-repair/issues)
+反馈实际结果——没帮上忙的情况也值得说。请尽量写明：
+
+- 使用的宿主（例如 Codex、Claude Code、WorkBuddy、DSH、Antigravity）；
+- 安装的版本号；
+- 已批准规则是否生效（会话开始时是否加载、返工提示时是否给出候选），以及你观察到的现象；
+- 如方便，附一个最小合成示例和相关的 `doctor` 输出。
+
+不要粘贴私密对话、密钥或个人文件。这里是试用反馈入口，不代表效果承诺。
+
 ## 仓库内容
 
 - [`skills/pressure-repair/SKILL.md`](skills/pressure-repair/SKILL.md)：恢复协议、领域检查和已批准规则行为。

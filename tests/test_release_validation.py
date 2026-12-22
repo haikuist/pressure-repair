@@ -53,21 +53,52 @@ class ReleaseValidationTests(unittest.TestCase):
             self.assertIn("README.md:4", errors[0])
             self.assertIn("missing.md", errors[0])
 
+    def _write_manifests(
+        self,
+        root: Path,
+        core: tuple[str, str] = ("0.8.1", "0.8.1"),
+        adapters: tuple[str, str, str] = ("1.0.0", "1.0.0", "1.0.0"),
+    ) -> None:
+        manifests = {
+            ".claude-plugin/plugin.json": core[0],
+            ".codex-plugin/plugin.json": core[1],
+            "adapters/dsh/package.json": adapters[0],
+            "adapters/antigravity/plugin.json": adapters[1],
+            "adapters/workbuddy/.codebuddy-plugin/plugin.json": adapters[2],
+        }
+        for rel, version in manifests.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"version": version}), encoding="utf-8")
+
     def test_version_check_reports_manifest_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as temp_name:
             root = Path(temp_name)
-            (root / ".claude-plugin").mkdir()
-            (root / ".codex-plugin").mkdir()
-            (root / ".claude-plugin" / "plugin.json").write_text(
-                json.dumps({"version": "0.8.1"}), encoding="utf-8"
-            )
-            (root / ".codex-plugin" / "plugin.json").write_text(
-                json.dumps({"version": "0.8.2"}), encoding="utf-8"
-            )
+            self._write_manifests(root, core=("0.8.1", "0.8.2"))
             version, errors = VR._current_version(root)
             self.assertIsNone(version)
             self.assertEqual(len(errors), 1)
             self.assertIn("disagree", errors[0])
+
+    def test_version_check_reports_adapter_manifest_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_name:
+            root = Path(temp_name)
+            self._write_manifests(
+                root, adapters=("1.0.0", "1.0.1", "1.0.0")
+            )
+            version, errors = VR._current_version(root)
+            self.assertEqual(version, "0.8.1")
+            self.assertEqual(len(errors), 1)
+            self.assertIn("adapter manifests disagree", errors[0])
+
+    def test_version_check_requires_adapter_manifests(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_name:
+            root = Path(temp_name)
+            self._write_manifests(root)
+            (root / "adapters/dsh/package.json").unlink()
+            version, errors = VR._current_version(root)
+            self.assertIsNone(version)
+            self.assertTrue(any("adapters/dsh/package.json" in e for e in errors))
 
 
 if __name__ == "__main__":
