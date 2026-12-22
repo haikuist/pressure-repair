@@ -2,6 +2,7 @@
 
 [中文](README.zh-CN.md) · [English](README.md)
 
+[![CI](https://github.com/hchengrui9-del/pressure-repair/actions/workflows/ci.yml/badge.svg)](https://github.com/hchengrui9-del/pressure-repair/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/hchengrui9-del/pressure-repair?display_name=tag)](https://github.com/hchengrui9-del/pressure-repair/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Python 3](https://img.shields.io/badge/python-3-blue.svg)](skills/pressure-repair/scripts/repair_rules.py)
