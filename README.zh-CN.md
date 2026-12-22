@@ -7,6 +7,7 @@
 [![Python 3](https://img.shields.io/badge/python-3-blue.svg)](skills/pressure-repair/scripts/repair_rules.py)
 [![状态：实验版](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/hchengrui9-del/pressure-repair)
 
+[![pressure-repair](https://github-readme-stats.vercel.app/api/pin/?username=hchengrui9-del&repo=pressure-repair&theme=dark&hide_border=true)](https://github.com/hchengrui9-del/pressure-repair)
 **人工批准、本地存储、零 LLM 开销的 harness 记忆，用于返工修复。**
 
 Pressure Repair 是套在模型外面的 harness，不是往链路里再塞一个模型：一层适用于任何 AI 工作流的反馈修复护栏，把用户的不满转化为一次有依据、最小范围的修复，而不是继续嘴硬，或把做对的部分一起推翻。

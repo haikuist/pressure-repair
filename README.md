@@ -8,6 +8,7 @@
 [![Python 3](https://img.shields.io/badge/python-3-blue.svg)](skills/pressure-repair/scripts/repair_rules.py)
 [![Status: experimental](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/hchengrui9-del/pressure-repair)
 
+[![pressure-repair](https://github-readme-stats.vercel.app/api/pin/?username=hchengrui9-del&repo=pressure-repair&theme=dark&hide_border=true)](https://github.com/hchengrui9-del/pressure-repair)
 **Human-approved, local, zero-LLM-cost harness memory for rework recovery.**
 
 Pressure Repair is a harness around the model, not another model in the loop: a feedback-repair layer for any AI workflow that turns user dissatisfaction into one evidence-based, minimal-scope repair instead of digging in or throwing away the parts that already work.
