@@ -2,12 +2,12 @@
 
 [English](README.md) · [中文](README.zh-CN.md)
 
-[![最新 Release](https://img.shields.io/github/v/release/hchengrui9-del/pressure-repair?display_name=tag)](https://github.com/hchengrui9-del/pressure-repair/releases/latest)
+[![最新 Release](https://img.shields.io/github/v/release/haikuist/pressure-repair?display_name=tag)](https://github.com/haikuist/pressure-repair/releases/latest)
 [![许可证：MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Python 3](https://img.shields.io/badge/python-3-blue.svg)](skills/pressure-repair/scripts/repair_rules.py)
-[![状态：实验版](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/hchengrui9-del/pressure-repair)
+[![状态：实验版](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/haikuist/pressure-repair)
 
-[![pressure-repair](https://github-readme-stats.vercel.app/api/pin/?username=hchengrui9-del&repo=pressure-repair&theme=dark&hide_border=true)](https://github.com/hchengrui9-del/pressure-repair)
+[![pressure-repair](https://github-readme-stats.vercel.app/api/pin/?username=haikuist&repo=pressure-repair&theme=dark&hide_border=true)](https://github.com/haikuist/pressure-repair)
 **人工批准、本地存储、零 LLM 开销的 harness 记忆，用于返工修复。**
 
 Pressure Repair 是套在模型外面的 harness，不是往链路里再塞一个模型：一层适用于任何 AI 工作流的反馈修复护栏，把用户的不满转化为一次有依据、最小范围的修复，而不是继续嘴硬，或把做对的部分一起推翻。
@@ -93,7 +93,7 @@ Pressure Repair 只发布一个安装包：
 安装当前 v0.8.1 Release：
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.8.1
+codex plugin marketplace add haikuist/pressure-repair --ref v0.8.1
 codex plugin add pressure-repair@pressure-repair
 codex plugin list
 ```
@@ -129,7 +129,7 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.a
 Claude Code v2.1.337 或更新版本可以直接安装单插件仓库。在交互式 Claude Code 终端会话中亲自输入：
 
 ```text
-/plugin install hchengrui9-del/pressure-repair
+/plugin install haikuist/pressure-repair
 ```
 
 该命令把仓库当前默认分支安装到用户作用域并重新加载插件。可在 shell 中核对：
@@ -145,7 +145,7 @@ claude plugin list
 只测试 v0.8.1 Release 资产、不做持久安装时：
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.8.1/pressure-repair-0.8.1.zip"
+claude --plugin-url "https://github.com/haikuist/pressure-repair/releases/download/v0.8.1/pressure-repair-0.8.1.zip"
 ```
 
 `--plugin-url` 只为该会话加载压缩包，不会为未来会话安装插件。
@@ -333,7 +333,7 @@ B 阶段行为：
 ## 试用反馈入口
 
 如果你试用了 Pressure Repair，欢迎到
-[GitHub Issues](https://github.com/hchengrui9-del/pressure-repair/issues)
+[GitHub Issues](https://github.com/haikuist/pressure-repair/issues)
 反馈实际结果——没帮上忙的情况也值得说。请尽量写明：
 
 - 使用的宿主（例如 Codex、Claude Code、WorkBuddy、DSH、Antigravity）；

@@ -2,13 +2,13 @@
 
 [中文](README.zh-CN.md) · [English](README.md)
 
-[![CI](https://github.com/hchengrui9-del/pressure-repair/actions/workflows/ci.yml/badge.svg)](https://github.com/hchengrui9-del/pressure-repair/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/hchengrui9-del/pressure-repair?display_name=tag)](https://github.com/hchengrui9-del/pressure-repair/releases/latest)
+[![CI](https://github.com/haikuist/pressure-repair/actions/workflows/ci.yml/badge.svg)](https://github.com/haikuist/pressure-repair/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/haikuist/pressure-repair?display_name=tag)](https://github.com/haikuist/pressure-repair/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Python 3](https://img.shields.io/badge/python-3-blue.svg)](skills/pressure-repair/scripts/repair_rules.py)
-[![Status: experimental](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/hchengrui9-del/pressure-repair)
+[![Status: experimental](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/haikuist/pressure-repair)
 
-[![pressure-repair](https://github-readme-stats.vercel.app/api/pin/?username=hchengrui9-del&repo=pressure-repair&theme=dark&hide_border=true)](https://github.com/hchengrui9-del/pressure-repair)
+[![pressure-repair](https://github-readme-stats.vercel.app/api/pin/?username=haikuist&repo=pressure-repair&theme=dark&hide_border=true)](https://github.com/haikuist/pressure-repair)
 **Human-approved, local, zero-LLM-cost harness memory for rework recovery.**
 
 Pressure Repair is a harness around the model, not another model in the loop: a feedback-repair layer for any AI workflow that turns user dissatisfaction into one evidence-based, minimal-scope repair instead of digging in or throwing away the parts that already work.
@@ -95,7 +95,7 @@ install both.
 For the current v0.8.1 Release:
 
 ```bash
-codex plugin marketplace add hchengrui9-del/pressure-repair --ref v0.8.1
+codex plugin marketplace add haikuist/pressure-repair --ref v0.8.1
 codex plugin add pressure-repair@pressure-repair
 codex plugin list
 ```
@@ -133,7 +133,7 @@ automatically.
 Claude Code v2.1.337 or later can install a single-plugin repository directly. Type this command yourself in an interactive Claude Code terminal session:
 
 ```text
-/plugin install hchengrui9-del/pressure-repair
+/plugin install haikuist/pressure-repair
 ```
 
 This installs the repository's current default branch at user scope and reloads plugins.  Verify installation from the shell:
@@ -149,7 +149,7 @@ Start a new session after installation to run the `SessionStart` hook. The plugi
 To test the exact v0.8.1 Release asset without a persistent installation:
 
 ```bash
-claude --plugin-url "https://github.com/hchengrui9-del/pressure-repair/releases/download/v0.8.1/pressure-repair-0.8.1.zip"
+claude --plugin-url "https://github.com/haikuist/pressure-repair/releases/download/v0.8.1/pressure-repair-0.8.1.zip"
 ```
 
 `--plugin-url` loads the archive for that session only. It does not install the
@@ -359,7 +359,7 @@ a claim that 1.0 has shipped.
 ## Trial feedback
 
 If you try Pressure Repair, please share what actually happened in
-[GitHub Issues](https://github.com/hchengrui9-del/pressure-repair/issues) —
+[GitHub Issues](https://github.com/haikuist/pressure-repair/issues) —
 including cases where it did not help. Please include:
 
 - which host you used (for example Codex, Claude Code, WorkBuddy, DSH, or Antigravity);
