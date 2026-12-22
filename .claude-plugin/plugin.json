@@ -3,11 +3,11 @@
   "version": "0.8.1",
   "description": "Recover from failed feedback with bounded repairs, hook-suggested project rules, and user-approved cross-session rule memory.",
   "author": {
-    "name": "hchengrui9-del",
-    "url": "https://github.com/hchengrui9-del"
+    "name": "haikuist",
+    "url": "https://github.com/haikuist"
   },
-  "homepage": "https://github.com/hchengrui9-del/pressure-repair",
-  "repository": "https://github.com/hchengrui9-del/pressure-repair",
+  "homepage": "https://github.com/haikuist/pressure-repair",
+  "repository": "https://github.com/haikuist/pressure-repair",
   "license": "MIT",
   "keywords": [
     "pressure-repair",

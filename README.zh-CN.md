@@ -129,7 +129,8 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.a
 Claude Code v2.1.337 或更新版本可以直接安装单插件仓库。在交互式 Claude Code 终端会话中亲自输入：
 
 ```text
-/plugin install haikuist/pressure-repair
+/plugin marketplace add haikuist/pressure-repair
+/plugin install pressure-repair@pressure-repair
 ```
 
 该命令把仓库当前默认分支安装到用户作用域并重新加载插件。可在 shell 中核对：

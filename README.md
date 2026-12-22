@@ -133,7 +133,8 @@ automatically.
 Claude Code v2.1.337 or later can install a single-plugin repository directly. Type this command yourself in an interactive Claude Code terminal session:
 
 ```text
-/plugin install haikuist/pressure-repair
+/plugin marketplace add haikuist/pressure-repair
+/plugin install pressure-repair@pressure-repair
 ```
 
 This installs the repository's current default branch at user scope and reloads plugins.  Verify installation from the shell:

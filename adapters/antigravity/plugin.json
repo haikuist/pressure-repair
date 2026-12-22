@@ -3,6 +3,6 @@
   "version": "1.0.0",
   "description": "Pressure Repair feedback-repair layer: approved rework-rule memory with SessionStart injection and PreInvocation candidate extraction. Rules are local-only in ~/.pressure-repair/rules.json.",
   "author": "Reggie",
-  "homepage": "https://github.com/hchengrui9-del/pressure-repair",
-  "repository": "https://github.com/hchengrui9-del/pressure-repair"
+  "homepage": "https://github.com/haikuist/pressure-repair",
+  "repository": "https://github.com/haikuist/pressure-repair"
 }

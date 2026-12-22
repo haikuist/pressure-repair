@@ -1,0 +1,14 @@
+{
+  "name": "pressure-repair",
+  "owner": {
+    "name": "haikuist",
+    "url": "https://github.com/haikuist"
+  },
+  "plugins": [
+    {
+      "name": "pressure-repair",
+      "source": "./",
+      "description": "Recover from failed feedback with bounded repairs, hook-suggested project rules, and user-approved cross-session rule memory."
+    }
+  ]
+}
