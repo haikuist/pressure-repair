@@ -28,7 +28,7 @@ class ReleaseValidationTests(unittest.TestCase):
     def test_repository_passes_release_validation(self) -> None:
         report = VR.validate_repository(REPO_ROOT)
         self.assertEqual(report["errors"], [])
-        self.assertEqual(report["version"], "0.8.1")
+        self.assertEqual(report["version"], "0.8.2")
         self.assertGreater(report["stats"]["json_files"], 0)
         self.assertGreater(report["stats"]["readme_links"], 0)
         self.assertEqual(report["stats"]["rule_copies"], 4)

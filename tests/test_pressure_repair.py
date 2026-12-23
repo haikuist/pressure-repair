@@ -8,6 +8,7 @@ Windows stdout encoding in a subprocess.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -181,7 +182,8 @@ class RepairRulesTests(unittest.TestCase):
             "weightedSimilarity, ruleSimilarity, sameRuleKind, constraintSignature, "
             "readStore, writeStore, storePath, suggestCandidate, relevantRules, "
             "buildContext, userTextOf, logEvent, reclaimStaleLock, ruleId, "
-            "seenCountOf, normalizeText, casefoldText };\n"
+            "seenCountOf, normalizeText, casefoldText, canonicalizeProjectPath, "
+            "fsyncDirectory, canonicalJson, projectIdsForRoot };\n"
         )
         module_path = workdir / "index_exported.mjs"
         module_path.write_text(module_src, encoding="utf-8")
@@ -253,6 +255,105 @@ for (const op of request.ops) {
       case 'casefoldText':
         result = mod.casefoldText(op.args[0]);
         break;
+      case 'canonicalizeProjectPath':
+        result = mod.canonicalizeProjectPath(op.args[0], op.args[1]);
+        break;
+      case 'canonicalJson':
+        result = mod.canonicalJson(op.args[0]);
+        break;
+      case 'macLegacyProbe': {
+        const originalPlatform = process.platform;
+        Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+        try {
+          const cwd = op.args[0];
+          const config = op.args[1] ?? {};
+          const prompt = op.args[2];
+          const project = mod.projectIdentity(cwd);
+          const ids = mod.projectIdsForRoot(project.root);
+          const context = mod.buildContext(config, cwd);
+          const relevant = mod.relevantRules(config, project.id, prompt, ids);
+          const suggestion = await mod.suggestCandidate(config, op.args[3], cwd);
+          result = { project, ids, context, relevant, suggestion };
+        } finally {
+          Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+        }
+        break;
+      }
+      case 'fsyncDirectoryProbe': {
+        const calls = [];
+        const originalOpen = fs.openSync;
+        const originalFsync = fs.fsyncSync;
+        const originalClose = fs.closeSync;
+        fs.openSync = function(file, flags, mode) {
+          calls.push(['open', String(file), String(flags)]);
+          return 4242;
+        };
+        fs.fsyncSync = function(fd) { calls.push(['fsync', fd]); };
+        fs.closeSync = function(fd) { calls.push(['close', fd]); };
+        try {
+          mod.fsyncDirectory(op.args[0], op.args[1]);
+        } finally {
+          fs.openSync = originalOpen;
+          fs.fsyncSync = originalFsync;
+          fs.closeSync = originalClose;
+        }
+        result = calls;
+        break;
+      }
+      case 'writeStoreFsyncProbe': {
+        const calls = [];
+        const dir = String(op.args[3] ?? op.args[0]);
+        const originalOpen = fs.openSync;
+        const originalFsync = fs.fsyncSync;
+        const originalClose = fs.closeSync;
+        const originalPlatform = process.platform;
+        fs.openSync = function(file, flags, mode) {
+          if (String(file) === dir) {
+            calls.push(['open-dir', String(file), String(flags)]);
+            return 4242;
+          }
+          return originalOpen.call(fs, file, flags, mode);
+        };
+        fs.fsyncSync = function(fd) {
+          if (fd === 4242) { calls.push(['fsync-dir', fd]); return; }
+          return originalFsync.call(fs, fd);
+        };
+        fs.closeSync = function(fd) {
+          if (fd === 4242) { calls.push(['close-dir', fd]); return; }
+          return originalClose.call(fs, fd);
+        };
+        Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+        try {
+          mod.writeStore(op.args[0], op.args[1], op.args[2] ?? {});
+        } finally {
+          Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+          fs.openSync = originalOpen;
+          fs.fsyncSync = originalFsync;
+          fs.closeSync = originalClose;
+        }
+        result = calls;
+        break;
+      }
+      case 'preStep': {
+        const handlers = {};
+        const fakeCtx = {
+          systemPrompt: { section() {} },
+          on(event, handler) { handlers[event] = handler; },
+        };
+        mod.apply(fakeCtx, op.args[1] ?? {});
+        const handler = handlers['agent/pre-step'];
+        if (typeof handler !== 'function') throw new Error('agent/pre-step handler missing');
+        const next = async () => ({ kind: 'continue', messages: [] });
+        const first = await handler(op.args[0], next);
+        const second = await handler(op.args[0], next);
+        result = {
+          firstMessages: (first.messages || []).length,
+          secondMessages: (second.messages || []).length,
+          firstText: first.messages && first.messages[0] && first.messages[0].content
+            ? first.messages[0].content[0].text : '',
+        };
+        break;
+      }
       default:
         throw new Error(`unknown op: ${op.name}`);
     }
@@ -2909,6 +3010,608 @@ process.stdout.write(JSON.stringify({
             self.project_b.resolve(),
         )
         self.assertEqual(Path(ag._project_dir({})).resolve(), self.home.resolve())
+
+    # --- Regression tests for review findings #1-#13 ----------------
+
+    def test_claude_and_codex_hooks_pass_utf8_and_stdin_decodes_utf8(self) -> None:
+        for rel in ("hooks/hooks.json", "hooks/codex-hooks.json"):
+            data = json.loads((REPO_ROOT / rel).read_text(encoding="utf-8"))
+            for event in ("SessionStart", "UserPromptSubmit"):
+                hook = data["hooks"][event][0]["hooks"][0]
+                command = hook["command"]
+                self.assertIn("exec python -X utf8", command, rel)
+                self.assertIn("exec python3 -X utf8", command, rel)
+                if "powershell" in hook:
+                    self.assertIn("& $py -X utf8", hook["powershell"], rel)
+                if "commandWindows" in hook:
+                    self.assertIn("& $py -X utf8", hook["commandWindows"], rel)
+
+        env = os.environ.copy()
+        env.pop("PYTHONUTF8", None)
+        env["PYTHONIOENCODING"] = "cp936" if os.name == "nt" else "cp1252"
+        env["PRESSURE_REPAIR_RULES_FILE"] = str(self.store_path)
+        prompt = "还是不对，不要重写整个报告，只改第三节"
+        payload = json.dumps(
+            {"prompt": prompt, "cwd": str(self.project_a)}, ensure_ascii=False
+        ).encode("utf-8")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT_PATH), "hook-user-prompt"],
+            input=payload,
+            capture_output=True,
+            env=env,
+            timeout=20,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+        output = json.loads(result.stdout.decode("utf-8"))
+        context = output["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("不要重写整个报告", context)
+        self.assertIn("只改第三节", context)
+        rules = self.read_store()["rules"]
+        self.assertTrue(any("不要重写整个报告" in rule["then"] for rule in rules))
+
+        chinese_project = Path(self._temp.name) / "中文项目"
+        (chinese_project / ".git").mkdir(parents=True)
+        self.add_rule(chinese_project, "保留原始数据表")
+        session_payload = json.dumps(
+            {"cwd": str(chinese_project)}, ensure_ascii=False
+        ).encode("utf-8")
+        session = subprocess.run(
+            [sys.executable, str(SCRIPT_PATH), "hook-session-start"],
+            input=session_payload,
+            capture_output=True,
+            env=env,
+            timeout=20,
+        )
+        self.assertEqual(session.returncode, 0, session.stderr.decode("utf-8", "replace"))
+        session_output = json.loads(session.stdout.decode("utf-8"))
+        self.assertIn(
+            "保留原始数据表",
+            session_output["hookSpecificOutput"]["additionalContext"],
+        )
+
+    def test_main_reports_write_oserror_and_replace_retries_on_windows(self) -> None:
+        src = Path("src.tmp")
+        dst = Path("dst.json")
+        calls = []
+
+        def flaky_replace(left, right):
+            calls.append((left, right))
+            if len(calls) < 3:
+                raise PermissionError("sharing violation")
+
+        with mock.patch.object(RR.os, "name", "nt"), mock.patch.object(
+            RR.os, "replace", side_effect=flaky_replace
+        ), mock.patch.object(RR.time, "sleep") as sleep_mock:
+            RR._replace_with_retry(src, dst)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(sleep_mock.call_count, 2)
+
+        with mock.patch.object(RR.os, "name", "nt"), mock.patch.object(
+            RR.os, "replace", side_effect=PermissionError("denied")
+        ), mock.patch.object(RR.time, "sleep"):
+            with self.assertRaises(PermissionError):
+                RR._replace_with_retry(src, dst)
+
+        with mock.patch.object(
+            RR.os, "replace", side_effect=PermissionError("denied")
+        ), mock.patch.object(RR.time, "sleep"):
+            code, out, err = self.run_main(
+                ["add", "--then", "keep footer", "--project", str(self.project_a)]
+            )
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertNotIn("Traceback", err)
+        self.assertIn("Rule store operation failed", json.loads(err)["error"])
+        self.assertFalse(self.store_path.exists())
+
+        self.add_rule(self.project_a, "first rule while handle open")
+        with open(self.store_path, "r", encoding="utf-8"):
+            code, out, err = self.run_main(
+                [
+                    "add",
+                    "--then",
+                    "second rule while handle open",
+                    "--project",
+                    str(self.project_a),
+                ]
+            )
+        if os.name == "nt":
+            self.assertEqual(code, 1, err)
+            self.assertIn("Rule store operation failed", json.loads(err)["error"])
+            self.assertEqual(len(self.read_store()["rules"]), 1)
+        else:
+            self.assertEqual(code, 0, err)
+            self.assertEqual(len(self.read_store()["rules"]), 2)
+
+    def test_store_lock_read_error_respects_deadline(self) -> None:
+        store = Path(self._temp.name) / "lock-deadline" / "rules.json"
+        store.parent.mkdir(parents=True)
+        lock = Path(f"{store}.lock")
+        lock.write_text("owner\n", encoding="utf-8")
+        for error in (PermissionError("denied"), FileNotFoundError("gone")):
+            started = time.monotonic()
+            with mock.patch.object(RR, "LOCK_TIMEOUT_SECONDS", 0.15), mock.patch.object(
+                RR.Path, "read_text", side_effect=error
+            ):
+                with self.assertRaises(RR.RuleError) as caught:
+                    with RR._store_lock(store):
+                        pass
+            elapsed = time.monotonic() - started
+            self.assertIn("busy", str(caught.exception))
+            self.assertGreaterEqual(elapsed, 0.1)
+            self.assertLess(elapsed, 2.0)
+        lock.unlink()
+        with RR._store_lock(store):
+            self.assertTrue(lock.exists())
+        self.assertFalse(lock.exists())
+
+    def test_candidate_length_uses_code_points_in_python_and_js(self) -> None:
+        prompts = [
+            "still wrong, 不要重写" + "🙂" * 260,
+            "still wrong, keep the report short " + "🙂" * 510,
+        ]
+        results = self.run_dsh_ops(
+            [{"name": "extractCandidate", "args": [p]} for p in prompts]
+        )
+        for prompt, result in zip(prompts, results):
+            self.assertTrue(result["ok"], result)
+            py_candidate = RR.extract_candidate_rule(prompt)
+            self.assertEqual(py_candidate, result["result"])
+            self.assertLessEqual(len(py_candidate), RR.MAX_THEN_CHARS)
+        self.assertGreater(len(RR.extract_candidate_rule(prompts[0])), 250)
+        self.assertEqual(len(RR.extract_candidate_rule(prompts[1])), RR.MAX_THEN_CHARS)
+
+    def test_js_suggest_candidate_rejects_control_characters_like_python(self) -> None:
+        project_arg = str(self.project_a.resolve())
+        bad_then = "do not rewrite\x00the report"
+        py_store = Path(self._temp.name) / "py-control" / "rules.json"
+        js_store = Path(self._temp.name) / "js-control" / "rules.json"
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(py_store)}
+        ):
+            with self.assertRaises(RR.RuleError) as caught:
+                RR.suggest_candidate(bad_then, project_arg)
+        self.assertIn("control characters", str(caught.exception))
+        self.assertFalse(py_store.exists())
+        result = self.run_dsh_ops(
+            [
+                {
+                    "name": "suggestCandidate",
+                    "args": [{}, bad_then, project_arg],
+                }
+            ],
+            extra_env={"PRESSURE_REPAIR_RULES_FILE": str(js_store)},
+        )[0]
+        self.assertFalse(result["ok"])
+        self.assertIn("control characters", result["error"])
+        self.assertFalse(js_store.exists())
+
+    def test_workbuddy_missing_transcript_candidates_fall_back_to_home(self) -> None:
+        wb = self.load_adapter_hook(
+            "adapters/workbuddy/hooks/pr_hook.py", "wb_pr_hook_missing_transcript"
+        )
+        transcript = (
+            Path(self._temp.name)
+            / "d-nonexistent-deep-project-2026-12-19-17-26-31"
+            / "transcript.jsonl"
+        )
+        with mock.patch.object(
+            wb.os.path, "isdir", side_effect=lambda path: False
+        ):
+            self.assertEqual(wb._project_from_transcript(str(transcript)), "")
+            self.assertEqual(
+                Path(wb.resolve_project_dir({"transcript_path": str(transcript)})).resolve(),
+                self.home.resolve(),
+            )
+
+    def test_utf8_bom_store_is_tolerated_by_python_and_js(self) -> None:
+        project = RR.project_identity(str(self.project_a.resolve()))
+        rule = self.make_rule(
+            project["id"], project["name"], "rule-bom", "keep bom rule"
+        )
+        raw = (
+            json.dumps(
+                {"version": 1, "rules": [rule]}, ensure_ascii=False, indent=2
+            )
+            + "\n"
+        ).encode("utf-8")
+        py_store = Path(self._temp.name) / "bom-py" / "rules.json"
+        py_store.parent.mkdir(parents=True)
+        py_store.write_bytes(b"\xef\xbb\xbf" + raw)
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(py_store)}
+        ):
+            code, out, err = self.run_main(
+                ["list", "--project", str(self.project_a)]
+            )
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["rules"][0]["then"], "keep bom rule")
+            code, out, err = self.run_main(
+                ["doctor", "--project", str(self.project_a)]
+            )
+            self.assertEqual(code, 0, out + err)
+            code, out, err = self.run_main(
+                [
+                    "add",
+                    "--then",
+                    "only change the footer width",
+                    "--project",
+                    str(self.project_a),
+                ]
+            )
+            self.assertEqual(code, 0, err)
+            self.assertFalse(py_store.read_bytes().startswith(b"\xef\xbb\xbf"))
+
+        js_store = Path(self._temp.name) / "bom-js" / "rules.json"
+        js_store.parent.mkdir(parents=True)
+        js_store.write_bytes(b"\xef\xbb\xbf" + raw)
+        results = self.run_dsh_ops(
+            [
+                {"name": "readStore", "args": [str(js_store)]},
+                {
+                    "name": "suggestCandidate",
+                    "args": [
+                        {},
+                        "only change the title color",
+                        str(self.project_a.resolve()),
+                    ],
+                },
+            ],
+            extra_env={"PRESSURE_REPAIR_RULES_FILE": str(js_store)},
+        )
+        self.assertTrue(results[0]["ok"], results[0])
+        self.assertEqual(results[0]["result"]["rules"][0]["then"], "keep bom rule")
+        self.assertTrue(results[1]["ok"], results[1])
+        self.assertEqual(results[1]["result"]["action"], "created")
+        self.assertFalse(js_store.read_bytes().startswith(b"\xef\xbb\xbf"))
+
+    def test_project_identity_casefolds_on_macos_in_python_and_js(self) -> None:
+        with mock.patch.object(RR.os, "name", "posix"), mock.patch.object(
+            RR.sys, "platform", "darwin"
+        ), mock.patch.object(
+            RR,
+            "_project_root",
+            side_effect=[PurePosixPath("/Users/demo/Project"), PurePosixPath("/users/demo/project")],
+        ):
+            left = RR.project_identity("ignored")
+            right = RR.project_identity("ignored")
+        self.assertEqual(left["id"], right["id"])
+        with mock.patch.object(RR.os, "name", "posix"), mock.patch.object(
+            RR.sys, "platform", "linux"
+        ), mock.patch.object(
+            RR,
+            "_project_root",
+            side_effect=[PurePosixPath("/Users/demo/Project"), PurePosixPath("/users/demo/project")],
+        ):
+            left = RR.project_identity("ignored")
+            right = RR.project_identity("ignored")
+        self.assertNotEqual(left["id"], right["id"])
+
+        results = self.run_dsh_ops(
+            [
+                {
+                    "name": "canonicalizeProjectPath",
+                    "args": ["/Users/demo/Project", "darwin"],
+                },
+                {
+                    "name": "canonicalizeProjectPath",
+                    "args": ["/Users/demo/Project", "win32"],
+                },
+                {
+                    "name": "canonicalizeProjectPath",
+                    "args": ["/Users/demo/Project", "linux"],
+                },
+            ]
+        )
+        self.assertEqual(results[0]["result"], "/users/demo/project")
+        self.assertEqual(results[1]["result"], "/users/demo/project")
+        self.assertEqual(results[2]["result"], "/Users/demo/Project")
+
+    def test_doctor_write_probe_detects_unwritable_and_cleans_up(self) -> None:
+        self.add_rule(self.project_a, "keep doctor probe clean")
+        code, out, err = self.run_main(["doctor", "--project", str(self.project_a)])
+        self.assertEqual(code, 0, out + err)
+        checks = {c["name"]: c for c in json.loads(out)["checks"]}
+        self.assertEqual(checks["rule_store_write"]["status"], "pass")
+        leftovers = list(self.home.rglob(".pressure-repair-write-test.*"))
+        self.assertEqual(leftovers, [])
+        with mock.patch.object(
+            RR.tempfile, "mkstemp", side_effect=PermissionError("denied")
+        ):
+            code, out, err = self.run_main(
+                ["doctor", "--project", str(self.project_a)]
+            )
+        self.assertEqual(code, 0, out + err)
+        checks = {c["name"]: c for c in json.loads(out)["checks"]}
+        self.assertEqual(checks["rule_store_write"]["status"], "warn")
+        self.assertIn("Could not confirm write access", checks["rule_store_write"]["detail"])
+        self.assertTrue(RR._directory_writable(self.project_a))
+
+    def test_store_write_fsyncs_parent_directory_on_posix(self) -> None:
+        directory = Path(self._temp.name) / "fsync-dir"
+        directory.mkdir()
+        with mock.patch.object(RR.os, "name", "posix"), mock.patch.object(
+            RR.os, "open", return_value=123
+        ) as open_mock, mock.patch.object(RR.os, "fsync") as fsync_mock, mock.patch.object(
+            RR.os, "close"
+        ) as close_mock:
+            RR._fsync_directory(directory)
+        self.assertEqual(open_mock.call_args[0][0], str(directory))
+        fsync_mock.assert_called_once_with(123)
+        close_mock.assert_called_once_with(123)
+        with mock.patch.object(RR.os, "name", "nt"), mock.patch.object(
+            RR.os, "open"
+        ) as open_mock:
+            RR._fsync_directory(directory)
+        open_mock.assert_not_called()
+        with mock.patch.object(RR, "_fsync_directory") as fsync_dir:
+            self.add_rule(self.project_a, "keep fsync ordering")
+        fsync_dir.assert_called_once_with(self.store_path.parent)
+
+        js_probe = self.run_dsh_ops(
+            [
+                {"name": "fsyncDirectoryProbe", "args": [str(directory), "linux"]},
+                {"name": "fsyncDirectoryProbe", "args": [str(directory), "win32"]},
+            ]
+        )
+        self.assertEqual(
+            js_probe[0]["result"],
+            [["open", str(directory), "r"], ["fsync", 4242], ["close", 4242]],
+        )
+        self.assertEqual(js_probe[1]["result"], [])
+        js_store = Path(self._temp.name) / "js-fsync" / "rules.json"
+        js_store.parent.mkdir(parents=True)
+        write_probe = self.run_dsh_ops(
+            [
+                {
+                    "name": "writeStoreFsyncProbe",
+                    "args": [
+                        str(js_store),
+                        {"version": 1, "rules": []},
+                        {},
+                        str(js_store.parent),
+                    ],
+                }
+            ]
+        )[0]
+        self.assertTrue(write_probe["ok"], write_probe)
+        self.assertIn(["open-dir", str(js_store.parent), "r"], write_probe["result"])
+        self.assertIn(["fsync-dir", 4242], write_probe["result"])
+
+    def test_seen_count_coercion_and_migration_digest_parity(self) -> None:
+        values = [
+            None,
+            True,
+            False,
+            3,
+            3.5,
+            -2.5,
+            "3",
+            " 3 ",
+            "+4",
+            "-3",
+            "3.5",
+            "3.0",
+            "1_0",
+            "0x10",
+            "1e2",
+            "",
+            "abc",
+            [],
+            {},
+        ]
+        results = self.run_dsh_ops(
+            [{"name": "seenCountOf", "args": [{"seen_count": value}]} for value in values]
+        )
+        for value, result in zip(values, results):
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(RR._seen_count(value), result["result"], repr(value))
+        self.assertEqual(RR._seen_count(float("inf")), 1)
+
+        project = RR.project_identity(str(self.project_a.resolve()))
+        base_rule = self.make_rule(
+            project["id"],
+            project["name"],
+            "rule-seen",
+            "keep seen rule",
+            seen_count=2,
+        )
+        a_dir = Path(self._temp.name) / "legacy-seen-a"
+        a_file = a_dir / "rules.json"
+        self.write_rule_store(a_file, [base_rule])
+        b_dir = Path(self._temp.name) / "legacy-seen-b"
+        b_file = b_dir / "pressure-repair" / "rules.json"
+        b_file.parent.mkdir(parents=True)
+        raw_b = json.dumps(
+            {"version": 1, "rules": [{**base_rule, "seen_count": 2.0}]},
+            ensure_ascii=False,
+        )
+        self.assertIn('"seen_count": 2.0', raw_b)
+        b_file.write_text(raw_b, encoding="utf-8")
+        home = Path(self._temp.name) / "legacy-seen-home" / "rules.json"
+        with mock.patch.dict(
+            os.environ,
+            {"CLAUDE_PLUGIN_DATA": str(a_dir), "CODEX_HOME": str(b_dir)},
+        ):
+            state = RR._legacy_store_state(home)
+        self.assertEqual(state["status"], "migratable", state)
+        js_canonical = self.run_dsh_ops(
+            [
+                {"name": "canonicalJson", "args": [{"seen_count": 2}]},
+                {"name": "canonicalJson", "args": [{"seen_count": 2.0}]},
+            ]
+        )
+        self.assertEqual(js_canonical[0]["result"], js_canonical[1]["result"])
+
+    def test_dsh_pre_step_dedupes_same_session_prompt(self) -> None:
+        project_arg = str(self.project_a.resolve())
+        store = Path(self._temp.name) / "dsh-prestep" / "rules.json"
+        store.parent.mkdir(parents=True)
+        payload = {
+            "agent": {"session": {"id": "sess-1", "header": {"cwd": project_arg}}},
+            "messages": [
+                {"role": "user", "content": "still wrong, only change the title color"}
+            ],
+        }
+        results = self.run_dsh_ops(
+            [{"name": "preStep", "args": [payload, {}]}],
+            extra_env={"PRESSURE_REPAIR_RULES_FILE": str(store)},
+        )
+        self.assertTrue(results[0]["ok"], results[0])
+        outcome = results[0]["result"]
+        self.assertEqual(outcome["firstMessages"], 1)
+        self.assertEqual(outcome["secondMessages"], 0)
+        self.assertIn("ask once", outcome["firstText"])
+        stored = json.loads(store.read_text(encoding="utf-8"))["rules"]
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored[0]["seen_count"], 1)
+
+        other_session = {
+            **payload,
+            "agent": {"session": {"id": "sess-2", "header": {"cwd": project_arg}}},
+        }
+        results = self.run_dsh_ops(
+            [{"name": "preStep", "args": [other_session, {}]}],
+            extra_env={"PRESSURE_REPAIR_RULES_FILE": str(store)},
+        )
+        self.assertTrue(results[0]["ok"], results[0])
+        self.assertEqual(results[0]["result"]["firstMessages"], 1)
+        stored = json.loads(store.read_text(encoding="utf-8"))["rules"]
+        self.assertEqual(stored[0]["seen_count"], 2)
+
+    def test_workbuddy_and_antigravity_project_heuristics_are_tightened(self) -> None:
+        wb = self.load_adapter_hook(
+            "adapters/workbuddy/hooks/pr_hook.py", "wb_pr_hook_tightened"
+        )
+        self.assertEqual(
+            wb._normalize_project_dir(r"C:\workbuddy\2026-12-19-17-26-31"),
+            r"C:\workbuddy",
+        )
+        self.assertEqual(
+            wb._normalize_project_dir(r"C:\WorkBuddy\2026-12-19-17-26-31"),
+            r"C:\WorkBuddy",
+        )
+        self.assertEqual(
+            wb._normalize_project_dir(r"D:\projects\2026-12-19-17-26-31"),
+            r"D:\projects\2026-12-19-17-26-31",
+        )
+        ag = self.load_adapter_hook(
+            "adapters/antigravity/hooks/pr_hook.py", "ag_pr_hook_tightened"
+        )
+        scratch = self.home / ".gemini" / "antigravity" / "brain" / "cid" / "scratch"
+        self.assertEqual(
+            Path(ag._project_dir({"cwd": str(scratch)})).resolve(),
+            self.home.resolve(),
+        )
+        real_project = self.project_a / "antigravity" / "brain" / "report"
+        real_project.mkdir(parents=True)
+        self.assertEqual(
+            Path(ag._project_dir({"cwd": str(real_project)})).resolve(),
+            real_project.resolve(),
+        )
+        nested_scratch = scratch / "subdir"
+        nested_scratch.mkdir(parents=True)
+        self.assertEqual(
+            Path(ag._project_dir({"cwd": str(nested_scratch)})).resolve(),
+            nested_scratch.resolve(),
+        )
+
+    def test_macos_legacy_project_id_rules_survive_upgrade_in_python_and_js(self) -> None:
+        mac_project = Path(self._temp.name) / "MacCaseProj"
+        (mac_project / ".git").mkdir(parents=True)
+        root = RR._project_root(str(mac_project))
+        base = str(root).replace("\\", "/").rstrip("/")
+        legacy_id = "proj-" + hashlib.sha256(base.encode("utf-8")).hexdigest()[:12]
+        legacy_rule = self.make_rule(
+            legacy_id,
+            root.name,
+            "rule-mac-legacy",
+            "keep the legacy mac rule",
+        )
+        self.write_rule_store(self.store_path, [legacy_rule])
+
+        with mock.patch.object(RR.sys, "platform", "darwin"):
+            new_project = RR.project_identity(str(mac_project))
+            self.assertNotEqual(new_project["id"], legacy_id)
+            self.assertIn(legacy_id, RR.project_ids(str(mac_project)))
+            self.assertEqual(RR.project_ids(str(mac_project))[0], new_project["id"])
+
+            project, loaded, active, context = RR.build_context(str(mac_project))
+            self.assertEqual(project["id"], new_project["id"])
+            self.assertEqual(loaded, 1)
+            self.assertEqual(active, 1)
+            self.assertIn("keep the legacy mac rule", context)
+
+            listing = RR.list_rules(str(mac_project))
+            self.assertEqual(listing["count"], 1)
+            self.assertEqual(listing["rules"][0]["id"], "rule-mac-legacy")
+            self.assertEqual(listing["rules"][0]["then"], "keep the legacy mac rule")
+            self.assertEqual(RR.status_summary(str(mac_project))["total"], 1)
+            doctor = RR.doctor_report(str(mac_project))
+            self.assertEqual(doctor["total"], 1)
+            self.assertEqual(doctor["counts"]["on"], 1)
+
+            run_context = RR.prompt_hook_context(
+                "still wrong, keep the legacy mac rule", str(mac_project)
+            )
+            self.assertIn("keep the legacy mac rule", run_context)
+            relevant = RR.find_relevant_rules(
+                new_project["id"],
+                "keep the legacy mac rule",
+                allowed_project_ids=RR.project_ids(str(mac_project)),
+            )
+            self.assertEqual([rule["id"] for rule in relevant], ["rule-mac-legacy"])
+            direct_relevant = RR.find_relevant_rules(
+                new_project["id"], "keep the legacy mac rule"
+            )
+            self.assertEqual(
+                [rule["id"] for rule in direct_relevant], ["rule-mac-legacy"]
+            )
+
+        js_probe = self.run_dsh_ops(
+            [
+                {
+                    "name": "macLegacyProbe",
+                    "args": [
+                        str(mac_project),
+                        {},
+                        "keep the legacy mac rule",
+                        "keep the legacy mac rule",
+                    ],
+                }
+            ],
+            extra_env={"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)},
+        )[0]
+        self.assertTrue(js_probe["ok"], js_probe)
+        js_result = js_probe["result"]
+        self.assertEqual(js_result["project"]["id"], new_project["id"])
+        self.assertIn(legacy_id, js_result["ids"])
+        self.assertIn("keep the legacy mac rule", js_result["context"])
+        self.assertEqual(
+            [rule["id"] for rule in js_result["relevant"]], ["rule-mac-legacy"]
+        )
+        self.assertEqual(js_result["suggestion"]["action"], "existing")
+
+        with mock.patch.object(RR.sys, "platform", "darwin"):
+            self.add_rule(mac_project, "only change the footer width")
+            listing = RR.list_rules(str(mac_project))
+            self.assertEqual(listing["count"], 2)
+            by_id = {rule["id"]: rule for rule in listing["rules"]}
+            self.assertEqual(by_id["rule-mac-legacy"]["project_id"], legacy_id)
+            new_ids = {
+                rule["project_id"]
+                for rule in listing["rules"]
+                if rule["id"] != "rule-mac-legacy"
+            }
+            self.assertEqual(new_ids, {new_project["id"]})
+            disabled = RR.change_status(
+                "rule-mac-legacy", "off", str(mac_project)
+            )
+            self.assertEqual(disabled["action"], "disabled")
+            enabled = RR.change_status(
+                "rule-mac-legacy", "on", str(mac_project)
+            )
+            self.assertEqual(enabled["action"], "enabled")
 
 
 if __name__ == "__main__":

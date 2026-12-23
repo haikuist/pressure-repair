@@ -41,10 +41,16 @@ def _normalize_project_dir(raw: str) -> str:
     path = raw.strip().rstrip("\\/")
     if not path:
         return path
-    base = re.split(r"[\\/]", path)[-1]
-    if _TIMESTAMP_DIR_RE.match(base):
-        parent = re.split(r"[\\/][^\\/]+$", path)[0]
-        return parent or path
+    parts = re.split(r"[\\/]", path)
+    base = parts[-1]
+    parent = parts[-2] if len(parts) > 1 else ""
+    # WorkBuddy ad-hoc sessions live under a workbuddy root with a timestamped
+    # child directory (D://workbuddy//YYYY-MM-DD-HH-MM-SS). Only normalize that
+    # known layout so a real project folder with a timestamp-like name keeps
+    # its own project identity.
+    if _TIMESTAMP_DIR_RE.match(base) and parent.casefold() == "workbuddy":
+        normalized_parent = re.split(r"[\\/][^\\/]+$", path)[0]
+        return normalized_parent or path
     return path
 
 
@@ -106,7 +112,9 @@ def _project_from_transcript(transcript_path: str) -> str:
         for candidate in candidates:
             if os.path.isdir(candidate):
                 return _normalize_project_dir(candidate)
-        return candidates[0] if candidates else ""
+        # No decoded candidate exists on disk: fall through to the home-store
+        # fallback instead of inventing a phantom project scope.
+        return ""
     for candidate in _decode_slug_candidates(slug):
         if os.path.isdir(candidate):
             return _normalize_project_dir(candidate)

@@ -8,6 +8,17 @@ All notable changes to Pressure Repair are documented here. The format follows [
 - **0.4 - safe candidates:** automatically saving every rework cue could turn a misread or one-off complaint into a permanent rule. Candidates stay `suggested`, never activate on their own, and the agent asks once after the repair.
 - **0.5 - host adapters:** one host was not enough. Thin adapters and `ADAPTING.md` bring the same behavior to more hosts without splitting the local rule store.
 
+## [0.8.2] — 2026-12-23
+
+Deep-review patch release: every finding from an independent full-code audit fixed and re-verified (75 tests).
+
+### Fixed
+- Hook stdin encoding: hooks now run with `-X utf8` and the helper reconfigures stdin to UTF-8, so UTF-8 hook payloads are no longer misdecoded under GBK on Chinese Windows (rework detection and non-ASCII project paths were silently broken).
+- Concurrent writes: atomic replace retries on Windows `PermissionError`; lock waits honor their deadline on persistent read errors instead of busy-waiting forever; store reads accept a UTF-8 BOM; parent directories are fsynced after replace on POSIX.
+- Cross-host parity: DSH candidate length/slicing counts Unicode code points like Python, candidate validation rejects control characters, `seen_count` coercion and migration digests match Python exactly.
+- Project identity: Windows and macOS case-fold project IDs, with dual-ID compatible reads so existing macOS rules under legacy IDs keep loading (never rewritten or orphaned).
+- WorkBuddy/Antigravity transcript fallbacks no longer invent phantom projects; `doctor` probes directory writability for real instead of trusting `os.access` on Windows; DSH dedupes repeated pre-step prompts within a session.
+
 ## [0.8.1] — 2026-12-22
 
 Review-driven patch release for cross-host parity, rule-store safety, and hook privacy.
@@ -247,14 +258,15 @@ This prerelease was explicitly labeled **experimental** and was not independentl
 - Chinese coverage was a complete four-model 0.2.0 exploratory baseline, not a test of 0.2.1.
 - Single-sample results did not establish stability, generality, or independent cross-model validation.
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.8.1...main
-[0.8.1]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.8.0...v0.8.1
-[0.8.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.7.0...v0.8.0
-[0.7.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.3...v0.7.0
-[0.5.3]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.2...v0.5.3
-[0.5.2]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.1...v0.5.2
-[0.5.1]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.0...v0.5.1
-[0.5.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.2.1...v0.3.0
-[0.2.1]: https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.2.1
+[Unreleased]: https://github.com/haikuist/pressure-repair/compare/v0.8.2...main
+[0.8.2]: https://github.com/haikuist/pressure-repair/compare/v0.8.1...v0.8.2
+[0.8.1]: https://github.com/haikuist/pressure-repair/compare/v0.8.0...v0.8.1
+[0.8.0]: https://github.com/haikuist/pressure-repair/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/haikuist/pressure-repair/compare/v0.5.3...v0.7.0
+[0.5.3]: https://github.com/haikuist/pressure-repair/compare/v0.5.2...v0.5.3
+[0.5.2]: https://github.com/haikuist/pressure-repair/compare/v0.5.1...v0.5.2
+[0.5.1]: https://github.com/haikuist/pressure-repair/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/haikuist/pressure-repair/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/haikuist/pressure-repair/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/haikuist/pressure-repair/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/haikuist/pressure-repair/releases/tag/v0.2.1

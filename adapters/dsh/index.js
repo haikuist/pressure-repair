@@ -1687,6 +1687,39 @@ function storePath(config) {
   return location.file;
 }
 
+function canonicalizeProjectPath(root, platform = process.platform) {
+  let canonical = root.replace(/\\/g, '/').replace(/\/+$/, '');
+  if (platform === 'win32' || platform === 'darwin') canonical = casefoldText(canonical);
+  return canonical;
+}
+
+function projectIdFromCanonical(canonical) {
+  const digest = crypto.createHash('sha256').update(canonical, 'utf8').digest('hex').slice(0, 12);
+  return `proj-${digest}`;
+}
+
+function projectIdsForRoot(root, platform = process.platform) {
+  const folded = canonicalizeProjectPath(root, platform);
+  const ids = [projectIdFromCanonical(folded)];
+  if (platform === 'darwin') {
+    const base = String(root).replace(/\\/g, '/').replace(/\/+$/, '');
+    if (base !== folded) {
+      const legacy = projectIdFromCanonical(base);
+      if (!ids.includes(legacy)) ids.push(legacy);
+    }
+  }
+  return ids;
+}
+
+function acceptedProjectIds(project, platform = process.platform) {
+  if (project && typeof project.root === 'string' && project.root) {
+    const ids = projectIdsForRoot(project.root, platform);
+    if (project.id && !ids.includes(project.id)) ids.unshift(project.id);
+    return ids;
+  }
+  return project && project.id ? [project.id] : [];
+}
+
 function projectIdentity(start) {
   let current = resolveRealPathLoose(start ? expandHome(start) : process.cwd());
   try {
@@ -1700,13 +1733,14 @@ function projectIdentity(start) {
     if (parent === probe) break;
     probe = parent;
   }
-  let canonical = root.replace(/\\/g, '/').replace(/\/+$/, '');
-  if (process.platform === 'win32') canonical = casefoldText(canonical);
-  const digest = crypto.createHash('sha256').update(canonical, 'utf8').digest('hex').slice(0, 12);
-  return { id: `proj-${digest}`, name: path.basename(root) || 'project', root };
+  const ids = projectIdsForRoot(root);
+  return { id: ids[0], name: path.basename(root) || 'project', root };
 }
 
 function parseStoreText(rawText) {
+  if (typeof rawText === 'string' && rawText.charCodeAt(0) === 0xFEFF) {
+    rawText = rawText.slice(1);
+  }
   const data = JSON.parse(rawText);
   if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.rules)) {
     throw new Error('invalid rule store shape');
@@ -1919,6 +1953,19 @@ function writeFileDurableSync(file, payload, options = {}) {
   }
 }
 
+function fsyncDirectory(dir, platform = process.platform) {
+  if (platform === 'win32') return;
+  let fd;
+  try {
+    fd = fs.openSync(dir, 'r');
+    fs.fsyncSync(fd);
+  } catch { /* best effort: not all filesystems allow directory fsync */ } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* ignore */ }
+    }
+  }
+}
+
 function writeStore(file, data, options = {}) {
   const exclusive = Boolean(options && options.exclusive);
   const checkExpected = Boolean(
@@ -1951,6 +1998,7 @@ function writeStore(file, data, options = {}) {
     // Exclusive create: fails with EEXIST if another writer created the file
     // after our lock/check, so an existing home store is never overwritten.
     writeFileDurableSync(file, payload, { flag: 'wx', mode: 0o600 });
+    fsyncDirectory(path.dirname(file));
     return;
   }
   if (checkExpected && expectedRaw === null) {
@@ -1962,6 +2010,7 @@ function writeStore(file, data, options = {}) {
       if (error && error.code === 'EEXIST') throw storeConflictError();
       throw error;
     }
+    fsyncDirectory(path.dirname(file));
     return;
   }
   const tmp = path.join(
@@ -1974,6 +2023,7 @@ function writeStore(file, data, options = {}) {
       throw storeConflictError();
     }
     fs.renameSync(tmp, file);
+    fsyncDirectory(path.dirname(file));
   } catch (error) {
     try { fs.unlinkSync(tmp); } catch { /* best effort */ }
     throw error;
@@ -2121,9 +2171,7 @@ function pathKey(value) {
   } catch {
     resolved = path.resolve(value);
   }
-  let key = resolved.replace(/\\/g, '/').replace(/\/+$/, '');
-  if (process.platform === 'win32') key = casefoldText(key);
-  return key;
+  return canonicalizeProjectPath(resolved);
 }
 
 function compareCodePoints(left, right) {
@@ -2304,9 +2352,10 @@ function formatRule(rule) {
 
 function buildContext(config, cwd) {
   const project = projectIdentity(cwd);
+  const accepted = new Set(acceptedProjectIds(project));
   const store = readStore(storePath(config));
   const active = store.rules
-    .filter((r) => r.project_id === project.id && r.status === 'on')
+    .filter((r) => accepted.has(r.project_id) && r.status === 'on')
     .sort((a, b) => {
       if (a.updated_at !== b.updated_at) return a.updated_at < b.updated_at ? 1 : -1;
       if (a.id === b.id) return 0;
@@ -2365,16 +2414,26 @@ function extractCandidate(prompt) {
   let candidate = '';
   for (const clause of selected) {
     const trial = candidate ? `${candidate}${separator}${clause}` : clause;
-    if (trial.length > MAX_THEN_CHARS) break;
+    if (Array.from(trial).length > MAX_THEN_CHARS) break;
     candidate = trial;
   }
-  return candidate || selected[0].slice(0, MAX_THEN_CHARS).trimEnd();
+  return candidate || Array.from(selected[0]).slice(0, MAX_THEN_CHARS).join('').trimEnd();
 }
 
 function seenCountOf(rule) {
   const value = rule && rule.seen_count;
   if (value === null || value === undefined || typeof value === 'boolean') return 1;
-  const number = Number(value);
+  let number;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    // Match Python int(str): decimal integer with optional sign/underscores.
+    if (!/^[+-]?[0-9]+(?:_[0-9]+)*$/.test(trimmed)) return 1;
+    number = Number(trimmed.replace(/_/g, ''));
+  } else if (typeof value === 'number') {
+    number = value;
+  } else {
+    return 1;
+  }
   if (!Number.isFinite(number)) return 1;
   const count = Math.trunc(number);
   return count >= 1 ? count : 1;
@@ -2395,10 +2454,23 @@ function publicRule(rule) {
   };
 }
 
+function cleanCandidateThen(raw) {
+  const text = normalizeText(raw);
+  if (!text) throw new Error('then is required.');
+  if (Array.from(text).length > MAX_THEN_CHARS) {
+    throw new Error(`then is too long (maximum ${MAX_THEN_CHARS} characters).`);
+  }
+  for (const ch of text) {
+    if (ch.codePointAt(0) < 32) throw new Error('then contains control characters.');
+  }
+  return text;
+}
+
 function suggestCandidateInStore(project, store, then) {
   const shape = { when: '', then };
+  const accepted = new Set(acceptedProjectIds(project));
   for (const existing of store.rules) {
-    if (existing.project_id !== project.id) continue;
+    if (!accepted.has(existing.project_id)) continue;
     if (!sameRuleKind(existing, shape)) continue;
     if (existing.status === 'suggested') {
       existing.seen_count = seenCountOf(existing) + 1;
@@ -2411,7 +2483,7 @@ function suggestCandidateInStore(project, store, then) {
     return { write: false, result: { action: 'existing', rule: publicRule(existing), project } };
   }
   const suggestedCount = store.rules.filter(
-    (r) => r.project_id === project.id && r.status === 'suggested',
+    (r) => accepted.has(r.project_id) && r.status === 'suggested',
   ).length;
   if (suggestedCount >= MAX_SUGGESTED_RULES) {
     return { write: false, result: { action: 'capped', rule: null, project } };
@@ -2434,6 +2506,7 @@ function suggestCandidateInStore(project, store, then) {
 }
 
 async function suggestCandidate(config, then, cwd) {
+  const cleanedThen = cleanCandidateThen(then);
   const project = projectIdentity(cwd);
   const location = resolveStoreLocation(config);
   const file = location.file;
@@ -2441,7 +2514,7 @@ async function suggestCandidate(config, then, cwd) {
     for (let attempt = 0; ; attempt += 1) {
       if (location.defaultStore) migrateLegacyStoreLocked(file);
       const snapshot = readStoreSnapshot(file);
-      const outcome = suggestCandidateInStore(project, snapshot.store, then);
+      const outcome = suggestCandidateInStore(project, snapshot.store, cleanedThen);
       if (!outcome.write) return outcome.result;
       try {
         writeStore(file, snapshot.store, { expectedRaw: snapshot.raw });
@@ -2454,11 +2527,14 @@ async function suggestCandidate(config, then, cwd) {
   });
 }
 
-function relevantRules(config, projectId, prompt) {
+function relevantRules(config, projectId, prompt, allowedProjectIds = null) {
+  const accepted = new Set(allowedProjectIds && allowedProjectIds.length
+    ? allowedProjectIds : [projectId]);
+  accepted.add(projectId);
   const store = readStore(storePath(config));
   const promptFeatures = featureWeights(prompt);
   return store.rules
-    .filter((r) => r.project_id === projectId && r.status === 'on')
+    .filter((r) => accepted.has(r.project_id) && r.status === 'on')
     .map((r) => ({ score: weightedSimilarity(featureWeights(formatRule(r)), promptFeatures), rule: r }))
     .filter((x) => x.score >= RELEVANCE_THRESHOLD)
     .sort((a, b) => (
@@ -2517,6 +2593,7 @@ function userTextOf(messages) {
 }
 
 export function apply(ctx, config = {}) {
+  const seenPreSteps = new Set();
   ctx.systemPrompt.section({
     name: SECTION_NAME,
     order: 950,
@@ -2549,9 +2626,25 @@ export function apply(ctx, config = {}) {
       if (!decision || decision.kind === 'reject') return decision;
       const prompt = userTextOf(payload.messages);
       if (!prompt || !REWORK_SIGNAL_RE.test(normalizeText(prompt))) return decision;
-      const cwd = payload.agent && payload.agent.session && payload.agent.session.header
-        ? payload.agent.session.header.cwd : undefined;
+      const session = payload.agent && payload.agent.session;
+      const header = session && session.header;
+      const sessionKey = String(
+        (session && (session.id || session.sessionId))
+        || (header && (header.id || header.sessionId))
+        || (header && header.cwd)
+        || '',
+      );
+      const promptHash = crypto.createHash('sha256').update(prompt, 'utf8').digest('hex');
+      const seenKey = `${sessionKey}\u0000${promptHash}`;
+      if (seenPreSteps.has(seenKey)) return decision;
+      seenPreSteps.add(seenKey);
+      if (seenPreSteps.size > 200) {
+        const oldest = seenPreSteps.values().next().value;
+        seenPreSteps.delete(oldest);
+      }
+      const cwd = header ? header.cwd : undefined;
       const project = projectIdentity(cwd);
+      const acceptedProjectIdsForProject = acceptedProjectIds(project);
       let candidate = null;
       let candidateCapped = false;
       const candidateText = extractCandidate(prompt);
@@ -2561,7 +2654,7 @@ export function apply(ctx, config = {}) {
         else if (outcome.action === 'capped') candidateCapped = true;
         logEvent(config, 'candidate', { action: outcome.action, id: outcome.rule?.id ?? null, project: project.name });
       }
-      const relevant = relevantRules(config, project.id, prompt);
+      const relevant = relevantRules(config, project.id, prompt, acceptedProjectIdsForProject);
       if (!candidate && !relevant.length && !candidateCapped) return decision;
       const lines = [
         `Pressure Repair rework prompt detected for project "${project.name}". The current user instruction always overrides stored rules.`,

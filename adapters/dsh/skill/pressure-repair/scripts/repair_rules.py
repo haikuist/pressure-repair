@@ -259,13 +259,47 @@ def _project_root(start: Optional[str] = None) -> Path:
     return root
 
 
+def _project_id_from_canonical(canonical: str) -> str:
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
+    return f"proj-{digest}"
+
+
+def _project_ids_for_root(root: Path) -> List[str]:
+    """Return accepted project ids for read matching.
+
+    The first id is the current canonical id (case-folded on Windows and
+    macOS). On macOS the pre-casefold id is still accepted so rules written
+    before the macOS case-fold fix remain visible after upgrade.
+    """
+    base = str(root).replace("\\", "/").rstrip("/")
+    folded = base.casefold() if (os.name == "nt" or sys.platform == "darwin") else base
+    ids = [_project_id_from_canonical(folded)]
+    if sys.platform == "darwin" and base != folded:
+        legacy = _project_id_from_canonical(base)
+        if legacy not in ids:
+            ids.append(legacy)
+    return ids
+
+
+class _ProjectId(str):
+    """str project id that also carries accepted legacy ids for read matching."""
+
+    aliases: Tuple[str, ...]
+
+    def __new__(cls, value: str, aliases: List[str]) -> "_ProjectId":
+        obj = super().__new__(cls, value)
+        obj.aliases = tuple(aliases)
+        return obj
+
+
+def project_ids(start: Optional[str] = None) -> List[str]:
+    return _project_ids_for_root(_project_root(start))
+
+
 def project_identity(start: Optional[str] = None) -> Dict[str, str]:
     root = _project_root(start)
-    canonical = str(root).replace("\\", "/").rstrip("/")
-    if os.name == "nt":
-        canonical = canonical.casefold()
-    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
-    return {"id": f"proj-{digest}", "name": root.name or "project"}
+    ids = _project_ids_for_root(root)
+    return {"id": _ProjectId(ids[0], ids), "name": root.name or "project"}
 
 
 def _store_location() -> Tuple[Path, str]:
@@ -318,6 +352,21 @@ def _legacy_store_candidates() -> List[Tuple[Path, str]]:
     return candidates
 
 
+def _canonical_digest_value(value: Any) -> Any:
+    """Normalize numbers so 2 and 2.0 hash identically (JS JSON semantics)."""
+    if isinstance(value, float):
+        if value == 0:
+            return 0
+        if value.is_integer() and abs(value) < 1e21:
+            return int(value)
+        return value
+    if isinstance(value, dict):
+        return {key: _canonical_digest_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_canonical_digest_value(item) for item in value]
+    return value
+
+
 def _legacy_store_state(target: Path) -> Dict[str, Any]:
     entries: List[Dict[str, Any]] = []
     valid: List[Tuple[Path, str, Dict[str, Any], str]] = []
@@ -333,7 +382,11 @@ def _legacy_store_state(target: Path) -> Dict[str, Any]:
         else:
             entry["valid"] = True
             digest = hashlib.sha256(
-                json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8")
+                json.dumps(
+                    _canonical_digest_value(data),
+                    ensure_ascii=False,
+                    sort_keys=True,
+                ).encode("utf-8")
             ).hexdigest()
             valid.append((path, source, data, digest))
         entries.append(entry)
@@ -394,7 +447,7 @@ def _read_store(path: Path) -> Dict[str, Any]:
         return {"version": STORE_VERSION, "rules": []}
     try:
         data = json.loads(
-            path.read_text(encoding="utf-8"),
+            path.read_text(encoding="utf-8-sig"),
             parse_constant=_reject_json_constant,
         )
     except (OSError, ValueError) as exc:
@@ -431,6 +484,39 @@ def _read_store(path: Path) -> Dict[str, Any]:
     return store
 
 
+def _replace_with_retry(source: Path, target: Path) -> None:
+    """os.replace with a short Windows retry for transient sharing violations."""
+    attempts = 5 if os.name == "nt" else 1
+    for attempt in range(attempts):
+        try:
+            os.replace(str(source), str(target))
+            return
+        except PermissionError:
+            if attempt + 1 >= attempts:
+                raise
+            time.sleep(0.05 * (attempt + 1))
+
+
+def _fsync_directory(directory: Path) -> None:
+    """Best-effort fsync of a POSIX parent directory after rename."""
+    if os.name == "nt":
+        return
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    try:
+        fd = os.open(str(directory), flags)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
 def _write_store(path: Path, data: Dict[str, Any]) -> None:
     if path.exists():
         # Re-check just before replacing: never overwrite a malformed store or
@@ -464,7 +550,8 @@ def _write_store(path: Path, data: Dict[str, Any]) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         _chmod_private(tmp_path, 0o600)
-        os.replace(str(tmp_path), str(path))
+        _replace_with_retry(tmp_path, path)
+        _fsync_directory(path.parent)
     except Exception:
         if tmp_path is not None:
             try:
@@ -555,8 +642,14 @@ def _store_lock(path: Path) -> Iterator[None]:
                 observed_owner = lock_path.read_text(encoding="utf-8").strip()
                 age = time.time() - lock_path.stat().st_mtime
             except FileNotFoundError:
+                if time.monotonic() >= deadline:
+                    raise RuleError("Rule store is busy; try again.")
+                time.sleep(0.05)
                 continue
             except OSError:
+                if time.monotonic() >= deadline:
+                    raise RuleError("Rule store is busy; try again.")
+                time.sleep(0.05)
                 continue
             if age > LOCK_STALE_SECONDS:
                 if _reclaim_stale_lock(lock_path, observed_owner):
@@ -625,7 +718,7 @@ def _seen_count(value: Any) -> int:
         return 1
     try:
         count = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 1
     return count if count >= 1 else 1
 
@@ -649,11 +742,12 @@ def add_rule(when_raw: str, then_raw: str, project_start: Optional[str] = None) 
     when = _clean_field(when_raw, field="when", max_length=MAX_WHEN_CHARS, required=False)
     then = _clean_field(then_raw, field="then", max_length=MAX_THEN_CHARS, required=True)
     project = project_identity(project_start)
+    allowed_project_ids = set(project_ids(project_start))
     path = store_path()
     with _store_lock(path):
         store = _read_store(path)
         for existing in store["rules"]:
-            if existing["project_id"] != project["id"]:
+            if existing["project_id"] not in allowed_project_ids:
                 continue
             same_text = (
                 existing["when"].casefold() == when.casefold()
@@ -700,9 +794,10 @@ def add_rule(when_raw: str, then_raw: str, project_start: Optional[str] = None) 
 
 def list_rules(project_start: Optional[str] = None, show_all: bool = False) -> Dict[str, Any]:
     project = project_identity(project_start)
+    allowed_project_ids = set(project_ids(project_start))
     store = _read_store(store_path())
     rules = store["rules"] if show_all else [
-        rule for rule in store["rules"] if rule["project_id"] == project["id"]
+        rule for rule in store["rules"] if rule["project_id"] in allowed_project_ids
     ]
     rules = sorted(rules, key=lambda rule: rule["id"])
     rules = sorted(rules, key=lambda rule: rule["updated_at"], reverse=True)
@@ -723,13 +818,14 @@ def change_status(
     if status not in STATUSES:
         raise RuleError(f"Unsupported status: {status}")
     project = project_identity(project_start)
+    allowed_project_ids = set(project_ids(project_start))
     path = store_path()
     with _store_lock(path):
         store = _read_store(path)
         match = next((rule for rule in store["rules"] if rule["id"] == rule_id), None)
         if match is None:
             raise RuleError(f"Rule not found: {rule_id}")
-        if match["project_id"] != project["id"]:
+        if match["project_id"] not in allowed_project_ids:
             raise RuleError(
                 "Rule belongs to a different project; run this command from that project."
             )
@@ -750,6 +846,7 @@ def change_status(
 
 def delete_rule(rule_id: str, project_start: Optional[str] = None) -> Dict[str, Any]:
     project = project_identity(project_start)
+    allowed_project_ids = set(project_ids(project_start))
     path = store_path()
     with _store_lock(path):
         store = _read_store(path)
@@ -760,7 +857,7 @@ def delete_rule(rule_id: str, project_start: Optional[str] = None) -> Dict[str, 
         if index is None:
             raise RuleError(f"Rule not found: {rule_id}")
         match = store["rules"][index]
-        if match["project_id"] != project["id"]:
+        if match["project_id"] not in allowed_project_ids:
             raise RuleError(
                 "Rule belongs to a different project; run this command from that project."
             )
@@ -771,13 +868,14 @@ def delete_rule(rule_id: str, project_start: Optional[str] = None) -> Dict[str, 
 
 def approve_rule(rule_id: str, project_start: Optional[str] = None) -> Dict[str, Any]:
     project = project_identity(project_start)
+    allowed_project_ids = set(project_ids(project_start))
     path = store_path()
     with _store_lock(path):
         store = _read_store(path)
         match = next((rule for rule in store["rules"] if rule["id"] == rule_id), None)
         if match is None:
             raise RuleError(f"Rule not found: {rule_id}")
-        if match["project_id"] != project["id"]:
+        if match["project_id"] not in allowed_project_ids:
             raise RuleError(
                 "Rule belongs to a different project; run this command from that project."
             )
@@ -791,13 +889,14 @@ def approve_rule(rule_id: str, project_start: Optional[str] = None) -> Dict[str,
 
 def dismiss_rule(rule_id: str, project_start: Optional[str] = None) -> Dict[str, Any]:
     project = project_identity(project_start)
+    allowed_project_ids = set(project_ids(project_start))
     path = store_path()
     with _store_lock(path):
         store = _read_store(path)
         match = next((rule for rule in store["rules"] if rule["id"] == rule_id), None)
         if match is None:
             raise RuleError(f"Rule not found: {rule_id}")
-        if match["project_id"] != project["id"]:
+        if match["project_id"] not in allowed_project_ids:
             raise RuleError(
                 "Rule belongs to a different project; run this command from that project."
             )
@@ -868,12 +967,13 @@ def extract_candidate_rule(prompt: str) -> str:
 def suggest_candidate(then_raw: str, project_start: Optional[str] = None) -> Dict[str, Any]:
     then = _clean_field(then_raw, field="then", max_length=MAX_THEN_CHARS, required=True)
     project = project_identity(project_start)
+    allowed_project_ids = set(project_ids(project_start))
     path = store_path()
     with _store_lock(path):
         store = _read_store(path)
         candidate_shape = {"when": "", "then": then}
         for existing in store["rules"]:
-            if existing["project_id"] != project["id"]:
+            if existing["project_id"] not in allowed_project_ids:
                 continue
             if not _same_rule_kind(existing, candidate_shape):
                 continue
@@ -888,7 +988,7 @@ def suggest_candidate(then_raw: str, project_start: Optional[str] = None) -> Dic
         suggested_count = sum(
             1
             for rule in store["rules"]
-            if rule["project_id"] == project["id"] and rule["status"] == "suggested"
+            if rule["project_id"] in allowed_project_ids and rule["status"] == "suggested"
         )
         if suggested_count >= MAX_SUGGESTED_RULES:
             return {"action": "capped", "reason": "suggested rule limit reached", "rule": None}
@@ -920,12 +1020,16 @@ def find_relevant_rules(
     project_id: str,
     prompt: str,
     limit: int = MAX_RELEVANT_RULES,
+    allowed_project_ids: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
+    accepted = set(allowed_project_ids or ())
+    accepted.add(project_id)
+    accepted.update(getattr(project_id, "aliases", ()))
     store = _read_store(store_path())
     scored: List[Tuple[float, Dict[str, Any]]] = []
     prompt_features = _feature_weights(prompt)
     for rule in store["rules"]:
-        if rule["project_id"] != project_id or rule["status"] != "on":
+        if rule["project_id"] not in accepted or rule["status"] != "on":
             continue
         score = _weighted_similarity(_feature_weights(_format_rule(rule)), prompt_features)
         if score >= RELEVANCE_THRESHOLD:
@@ -955,11 +1059,12 @@ def _hook_prompt(payload: Dict[str, Any]) -> str:
 
 def build_context(project_start: Optional[str] = None) -> Tuple[Dict[str, str], int, int, str]:
     project = project_identity(project_start)
+    allowed_project_ids = set(project_ids(project_start))
     store = _read_store(store_path())
     active = [
         rule
         for rule in store["rules"]
-        if rule["project_id"] == project["id"] and rule["status"] == "on"
+        if rule["project_id"] in allowed_project_ids and rule["status"] == "on"
     ]
     active.sort(key=lambda rule: (rule["updated_at"], rule["id"]), reverse=True)
     selected = active[:MAX_LOAD_RULES]
@@ -1026,8 +1131,9 @@ def status_summary(project_start: Optional[str] = None) -> Dict[str, Any]:
             }
             for entry in _legacy_store_state(path)["entries"]
         ]
+    allowed_project_ids = set(_project_ids_for_root(root))
     project_rules = [
-        rule for rule in store["rules"] if rule["project_id"] == project["id"]
+        rule for rule in store["rules"] if rule["project_id"] in allowed_project_ids
     ]
     counts = _count_rules(project_rules)
     return {
@@ -1046,6 +1152,26 @@ def status_summary(project_start: Optional[str] = None) -> Dict[str, Any]:
         "total": len(project_rules),
         "session_start": _session_start_summary(counts["on"]),
     }
+
+
+def _directory_writable(directory: Path) -> bool:
+    """Probe real write access with a temporary file (os.access is weak on Windows)."""
+    probe: Optional[Path] = None
+    try:
+        fd, name = tempfile.mkstemp(
+            prefix=".pressure-repair-write-test.", dir=str(directory)
+        )
+        probe = Path(name)
+        os.close(fd)
+        return True
+    except OSError:
+        return False
+    finally:
+        if probe is not None:
+            try:
+                probe.unlink()
+            except OSError:
+                pass
 
 
 def doctor_report(project_start: Optional[str] = None) -> Dict[str, Any]:
@@ -1078,7 +1204,7 @@ def doctor_report(project_start: Optional[str] = None) -> Dict[str, Any]:
     if store_exists:
         try:
             raw = json.loads(
-                path.read_text(encoding="utf-8"),
+                path.read_text(encoding="utf-8-sig"),
                 parse_constant=_reject_json_constant,
             )
             if isinstance(raw, dict):
@@ -1103,8 +1229,9 @@ def doctor_report(project_start: Optional[str] = None) -> Dict[str, Any]:
         store_error = str(exc)
 
     if store_valid:
+        allowed_project_ids = set(_project_ids_for_root(root))
         project_rules = [
-            rule for rule in store["rules"] if rule["project_id"] == project["id"]
+            rule for rule in store["rules"] if rule["project_id"] in allowed_project_ids
         ]
         counts = _count_rules(project_rules)
         if store_exists:
@@ -1179,7 +1306,7 @@ def doctor_report(project_start: Optional[str] = None) -> Dict[str, Any]:
         parent = path.parent
         while not parent.exists() and parent != parent.parent:
             parent = parent.parent
-        if os.access(str(parent), os.W_OK):
+        if _directory_writable(parent):
             add_check("rule_store_write", "pass", f"Writable location: {parent}")
         else:
             add_check(
@@ -1347,7 +1474,9 @@ def prompt_hook_context(prompt: str, project_start: Optional[str] = None) -> str
             candidate = outcome["rule"]
         elif outcome["action"] == "capped":
             candidate_capped = True
-    relevant = find_relevant_rules(project["id"], prompt)
+    relevant = find_relevant_rules(
+        project["id"], prompt, allowed_project_ids=project_ids(cwd)
+    )
     if not candidate and not relevant and not candidate_capped:
         return ""
     lines = [
@@ -1412,6 +1541,10 @@ def _configure_stdio() -> None:
             stream.reconfigure(encoding="utf-8")
         except (AttributeError, OSError):
             pass
+    try:
+        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError, ValueError):
+        pass
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1510,6 +1643,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     except RuleError as exc:
         print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(
+            json.dumps(
+                {"error": f"Rule store operation failed: {exc}"},
+                ensure_ascii=False,
+            ),
+            file=sys.stderr,
+        )
         return 1
 
 

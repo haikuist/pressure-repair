@@ -8,6 +8,17 @@
 - **0.4——安全的候选规则：**如果自动把每次返工线索都存成永久规则，误读或一次性抱怨会变成长期约束。候选只保持 `suggested` 状态，不会自动生效，修复结束后最多询问一次。
 - **0.5——多宿主适配：**只有一个宿主不够用。轻量适配包和 `ADAPTING.zh-CN.md` 把同样的行为带到更多宿主，同时保持同一个本地规则库。
 
+## [0.8.2] — 2026-12-23
+
+深度审查修补版本：独立全代码审计的全部发现已修复并复验通过（75 个测试）。
+
+### 修复
+- Hook stdin 编码：hook 以 `-X utf8` 运行、助手将 stdin 重配为 UTF-8，中文 Windows 的 GBK 环境下 UTF-8 载荷不再被误解码（此前返工信号检测与非 ASCII 项目路径静默失效）。
+- 并发写：Windows 上原子替换对 `PermissionError` 重试；锁等待在持续读错误时遵守截止时间、不再无限忙等；规则库读取接受 UTF-8 BOM；POSIX 上替换后 fsync 父目录。
+- 跨端一致性：DSH 候选长度/截断按 Unicode 码点计数与 Python 一致，候选校验拒绝控制字符，`seen_count` 强制转换与迁移摘要与 Python 完全对齐。
+- 项目标识：Windows 与 macOS 对 project_id 做大小写折叠，并以双 id 兼容读保证 macOS 旧 id 下的历史规则继续加载（不重写、不孤立）。
+- WorkBuddy/Antigravity transcript 回退不再臆造不存在的项目；`doctor` 真实探测目录可写性，不再在 Windows 上轻信 `os.access`；DSH 对同一会话内重复的 pre-step 提示去重。
+
 ## [0.8.1] — 2026-12-22
 
 审查驱动的修补版本，聚焦跨端一致性、规则库安全与 hook 日志隐私。
@@ -224,14 +235,15 @@ B 阶段候选 hook，随 v0.4.0 发布。
 - 中文覆盖是完整的四模型 0.2.0 探索性基线，不是 0.2.1 测试。
 - 单样本结果不能证明稳定性、通用性或独立跨模型验证。
 
-[Unreleased]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.8.1...main
-[0.8.1]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.8.0...v0.8.1
-[0.8.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.7.0...v0.8.0
-[0.7.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.3...v0.7.0
-[0.5.3]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.2...v0.5.3
-[0.5.2]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.1...v0.5.2
-[0.5.1]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.5.0...v0.5.1
-[0.5.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/hchengrui9-del/pressure-repair/compare/v0.2.1...v0.3.0
-[0.2.1]: https://github.com/hchengrui9-del/pressure-repair/releases/tag/v0.2.1
+[Unreleased]: https://github.com/haikuist/pressure-repair/compare/v0.8.2...main
+[0.8.2]: https://github.com/haikuist/pressure-repair/compare/v0.8.1...v0.8.2
+[0.8.1]: https://github.com/haikuist/pressure-repair/compare/v0.8.0...v0.8.1
+[0.8.0]: https://github.com/haikuist/pressure-repair/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/haikuist/pressure-repair/compare/v0.5.3...v0.7.0
+[0.5.3]: https://github.com/haikuist/pressure-repair/compare/v0.5.2...v0.5.3
+[0.5.2]: https://github.com/haikuist/pressure-repair/compare/v0.5.1...v0.5.2
+[0.5.1]: https://github.com/haikuist/pressure-repair/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/haikuist/pressure-repair/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/haikuist/pressure-repair/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/haikuist/pressure-repair/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/haikuist/pressure-repair/releases/tag/v0.2.1

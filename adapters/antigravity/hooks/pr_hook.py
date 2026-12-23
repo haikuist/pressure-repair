@@ -55,8 +55,15 @@ def _project_dir(payload: dict) -> str:
         # (~/.gemini/antigravity/brain/<id>/scratch); scope those to home
         # so approved home rules load and candidates persist across chats.
         parts = [p.lower() for p in Path(cwd).parts]
-        if "antigravity" in parts and "brain" in parts:
-            return str(Path.home())
+        # No-Project scratch dirs have the exact shape
+        # ~/.gemini/antigravity/brain/<conversation-id>/scratch.
+        for index in range(len(parts) - 4):
+            if (
+                index + 4 == len(parts) - 1
+                and parts[index:index + 3] == [".gemini", "antigravity", "brain"]
+                and parts[index + 4] == "scratch"
+            ):
+                return str(Path.home())
         return cwd
     paths = payload.get("workspacePaths")
     if isinstance(paths, list):
