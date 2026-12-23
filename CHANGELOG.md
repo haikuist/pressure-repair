@@ -8,6 +8,16 @@ All notable changes to Pressure Repair are documented here. The format follows [
 - **0.4 - safe candidates:** automatically saving every rework cue could turn a misread or one-off complaint into a permanent rule. Candidates stay `suggested`, never activate on their own, and the agent asks once after the repair.
 - **0.5 - host adapters:** one host was not enough. Thin adapters and `ADAPTING.md` bring the same behavior to more hosts without splitting the local rule store.
 
+## [0.8.3] — 2026-12-23
+
+Rule scope layering: approved rules can now be project-scoped (default) or global.
+
+### Added
+- `scope: project | global` on rules. Existing rules without the field keep working as project rules; invalid scope values are rejected on read without rewriting the store.
+- `add`/`approve` accept `--scope` and `--global`; approving can promote a rule to global, and global rules inject across projects within the existing load/relevance caps.
+- Cross-project safety: approving another project's global rule from the current project is rejected instead of silently narrowing it; `add --global` on an existing rule applies the scope change and reports `updated`.
+- Python/JS parity for all scope behavior, verified by differential tests (88 tests).
+
 ## [0.8.2] — 2026-12-23
 
 Deep-review patch release: every finding from an independent full-code audit fixed and re-verified (75 tests).

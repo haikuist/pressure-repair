@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Approved project rework rules for Pressure Repair.
 
-Storage is local, project-scoped, and limited to user-approved one-line rules.
+Storage is local, scoped to a project or global, and limited to user-approved
+one-line rules.
 No network calls or third-party packages are used.
 
 The rule model (if-then rules, statuses, bilingual similarity, and constraint
@@ -39,6 +40,8 @@ LOCK_STALE_SECONDS = 30.0
 STATUSES = ("on", "off", "suggested", "dismissed")
 STATUS_ORDER = {"on": 0, "suggested": 1, "off": 2, "dismissed": 3}
 STORE_VERSION = 1
+SCOPES = ("project", "global")
+DEFAULT_SCOPE = "project"
 STRING_RULE_FIELDS = (
     "id", "project_id", "project_name", "when", "then",
     "status", "created_at", "updated_at",
@@ -135,6 +138,26 @@ def _clean_field(raw: Any, *, field: str, max_length: int, required: bool) -> st
     if any(ord(ch) < 32 for ch in text):
         raise RuleError(f"{field} contains control characters.")
     return text
+
+
+def _normalize_scope(raw: Any) -> str:
+    if raw is None:
+        return DEFAULT_SCOPE
+    if not isinstance(raw, str):
+        raise RuleError("scope must be 'project' or 'global'.")
+    value = raw.strip().casefold()
+    if value not in SCOPES:
+        raise RuleError("scope must be 'project' or 'global'.")
+    return value
+
+
+def _rule_scope(rule: Dict[str, Any]) -> str:
+    value = rule.get("scope")
+    return value if isinstance(value, str) and value in SCOPES else DEFAULT_SCOPE
+
+
+def _rule_applies_to_project(rule: Dict[str, Any], allowed_project_ids: Any) -> bool:
+    return _rule_scope(rule) == "global" or rule.get("project_id") in allowed_project_ids
 
 
 def _feature_weights(text: str) -> Tuple[Dict[str, float], float]:
@@ -479,6 +502,13 @@ def _read_store(path: Path) -> Dict[str, Any]:
             raise RuleError("Rule store contains an invalid rule record.")
         if item["status"] not in STATUSES:
             raise RuleError(f"Rule store contains unsupported status: {item['status']}")
+        if "scope" in item and (
+            not isinstance(item["scope"], str) or item["scope"] not in SCOPES
+        ):
+            raise RuleError(
+                "Rule store contains unsupported scope: "
+                f"{json.dumps(_canonical_digest_value(item['scope']), ensure_ascii=False)}"
+            )
     store = dict(data)
     store["version"] = STORE_VERSION
     return store
@@ -731,6 +761,7 @@ def _public_rule(rule: Dict[str, Any]) -> Dict[str, Any]:
         "when": rule["when"],
         "then": rule["then"],
         "status": rule["status"],
+        "scope": _rule_scope(rule),
         "created_at": rule["created_at"],
         "updated_at": rule["updated_at"],
         "origin": rule.get("origin", "user"),
@@ -738,16 +769,23 @@ def _public_rule(rule: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def add_rule(when_raw: str, then_raw: str, project_start: Optional[str] = None) -> Dict[str, Any]:
+def add_rule(
+    when_raw: str,
+    then_raw: str,
+    project_start: Optional[str] = None,
+    scope: Optional[str] = None,
+) -> Dict[str, Any]:
     when = _clean_field(when_raw, field="when", max_length=MAX_WHEN_CHARS, required=False)
     then = _clean_field(then_raw, field="then", max_length=MAX_THEN_CHARS, required=True)
+    requested_scope = None if scope is None else _normalize_scope(scope)
+    new_scope = requested_scope or DEFAULT_SCOPE
     project = project_identity(project_start)
     allowed_project_ids = set(project_ids(project_start))
     path = store_path()
     with _store_lock(path):
         store = _read_store(path)
         for existing in store["rules"]:
-            if existing["project_id"] not in allowed_project_ids:
+            if not _rule_applies_to_project(existing, allowed_project_ids):
                 continue
             same_text = (
                 existing["when"].casefold() == when.casefold()
@@ -756,12 +794,25 @@ def add_rule(when_raw: str, then_raw: str, project_start: Optional[str] = None) 
             if same_text or _same_rule_kind(existing, {"when": when, "then": then}):
                 if existing["status"] == "suggested":
                     existing["status"] = "on"
+                    existing["scope"] = (
+                        requested_scope
+                        if requested_scope is not None
+                        else _rule_scope(existing)
+                    )
                     existing["updated_at"] = _utc_now()
                     _write_store(path, store)
                     return {
                         "action": "approved",
                         "rule": _public_rule(existing),
                     }
+                if (
+                    requested_scope is not None
+                    and requested_scope != _rule_scope(existing)
+                ):
+                    existing["scope"] = requested_scope
+                    existing["updated_at"] = _utc_now()
+                    _write_store(path, store)
+                    return {"action": "updated", "rule": _public_rule(existing)}
                 result: Dict[str, Any] = {
                     "action": "unchanged",
                     "reason": "matching rule already exists",
@@ -782,6 +833,7 @@ def add_rule(when_raw: str, then_raw: str, project_start: Optional[str] = None) 
             "when": when,
             "then": then,
             "status": "on",
+            "scope": new_scope,
             "created_at": now,
             "updated_at": now,
             "origin": "user",
@@ -797,7 +849,9 @@ def list_rules(project_start: Optional[str] = None, show_all: bool = False) -> D
     allowed_project_ids = set(project_ids(project_start))
     store = _read_store(store_path())
     rules = store["rules"] if show_all else [
-        rule for rule in store["rules"] if rule["project_id"] in allowed_project_ids
+        rule
+        for rule in store["rules"]
+        if _rule_applies_to_project(rule, allowed_project_ids)
     ]
     rules = sorted(rules, key=lambda rule: rule["id"])
     rules = sorted(rules, key=lambda rule: rule["updated_at"], reverse=True)
@@ -825,7 +879,7 @@ def change_status(
         match = next((rule for rule in store["rules"] if rule["id"] == rule_id), None)
         if match is None:
             raise RuleError(f"Rule not found: {rule_id}")
-        if match["project_id"] not in allowed_project_ids:
+        if not _rule_applies_to_project(match, allowed_project_ids):
             raise RuleError(
                 "Rule belongs to a different project; run this command from that project."
             )
@@ -857,7 +911,7 @@ def delete_rule(rule_id: str, project_start: Optional[str] = None) -> Dict[str, 
         if index is None:
             raise RuleError(f"Rule not found: {rule_id}")
         match = store["rules"][index]
-        if match["project_id"] not in allowed_project_ids:
+        if not _rule_applies_to_project(match, allowed_project_ids):
             raise RuleError(
                 "Rule belongs to a different project; run this command from that project."
             )
@@ -866,7 +920,12 @@ def delete_rule(rule_id: str, project_start: Optional[str] = None) -> Dict[str, 
     return {"action": "deleted", "rule": _public_rule(match)}
 
 
-def approve_rule(rule_id: str, project_start: Optional[str] = None) -> Dict[str, Any]:
+def approve_rule(
+    rule_id: str,
+    project_start: Optional[str] = None,
+    scope: Optional[str] = None,
+) -> Dict[str, Any]:
+    requested_scope = None if scope is None else _normalize_scope(scope)
     project = project_identity(project_start)
     allowed_project_ids = set(project_ids(project_start))
     path = store_path()
@@ -880,8 +939,16 @@ def approve_rule(rule_id: str, project_start: Optional[str] = None) -> Dict[str,
                 "Rule belongs to a different project; run this command from that project."
             )
         if match["status"] == "on":
-            return {"action": "unchanged", "rule": _public_rule(match)}
+            if requested_scope is None or requested_scope == _rule_scope(match):
+                return {"action": "unchanged", "rule": _public_rule(match)}
+            match["scope"] = requested_scope
+            match["updated_at"] = _utc_now()
+            _write_store(path, store)
+            return {"action": "approved", "rule": _public_rule(match)}
         match["status"] = "on"
+        match["scope"] = (
+            requested_scope if requested_scope is not None else _rule_scope(match)
+        )
         match["updated_at"] = _utc_now()
         _write_store(path, store)
     return {"action": "approved", "rule": _public_rule(match)}
@@ -896,7 +963,7 @@ def dismiss_rule(rule_id: str, project_start: Optional[str] = None) -> Dict[str,
         match = next((rule for rule in store["rules"] if rule["id"] == rule_id), None)
         if match is None:
             raise RuleError(f"Rule not found: {rule_id}")
-        if match["project_id"] not in allowed_project_ids:
+        if not _rule_applies_to_project(match, allowed_project_ids):
             raise RuleError(
                 "Rule belongs to a different project; run this command from that project."
             )
@@ -973,7 +1040,7 @@ def suggest_candidate(then_raw: str, project_start: Optional[str] = None) -> Dic
         store = _read_store(path)
         candidate_shape = {"when": "", "then": then}
         for existing in store["rules"]:
-            if existing["project_id"] not in allowed_project_ids:
+            if not _rule_applies_to_project(existing, allowed_project_ids):
                 continue
             if not _same_rule_kind(existing, candidate_shape):
                 continue
@@ -988,7 +1055,8 @@ def suggest_candidate(then_raw: str, project_start: Optional[str] = None) -> Dic
         suggested_count = sum(
             1
             for rule in store["rules"]
-            if rule["project_id"] in allowed_project_ids and rule["status"] == "suggested"
+            if _rule_applies_to_project(rule, allowed_project_ids)
+            and rule["status"] == "suggested"
         )
         if suggested_count >= MAX_SUGGESTED_RULES:
             return {"action": "capped", "reason": "suggested rule limit reached", "rule": None}
@@ -1000,6 +1068,7 @@ def suggest_candidate(then_raw: str, project_start: Optional[str] = None) -> Dic
             "when": "",
             "then": then,
             "status": "suggested",
+            "scope": DEFAULT_SCOPE,
             "created_at": now,
             "updated_at": now,
             "origin": "hook-candidate",
@@ -1029,7 +1098,9 @@ def find_relevant_rules(
     scored: List[Tuple[float, Dict[str, Any]]] = []
     prompt_features = _feature_weights(prompt)
     for rule in store["rules"]:
-        if rule["project_id"] not in accepted or rule["status"] != "on":
+        if rule["status"] != "on":
+            continue
+        if _rule_scope(rule) != "global" and rule["project_id"] not in accepted:
             continue
         score = _weighted_similarity(_feature_weights(_format_rule(rule)), prompt_features)
         if score >= RELEVANCE_THRESHOLD:
@@ -1064,7 +1135,8 @@ def build_context(project_start: Optional[str] = None) -> Tuple[Dict[str, str], 
     active = [
         rule
         for rule in store["rules"]
-        if rule["project_id"] in allowed_project_ids and rule["status"] == "on"
+        if rule["status"] == "on"
+        and _rule_applies_to_project(rule, allowed_project_ids)
     ]
     active.sort(key=lambda rule: (rule["updated_at"], rule["id"]), reverse=True)
     selected = active[:MAX_LOAD_RULES]
@@ -1133,7 +1205,9 @@ def status_summary(project_start: Optional[str] = None) -> Dict[str, Any]:
         ]
     allowed_project_ids = set(_project_ids_for_root(root))
     project_rules = [
-        rule for rule in store["rules"] if rule["project_id"] in allowed_project_ids
+        rule
+        for rule in store["rules"]
+        if _rule_applies_to_project(rule, allowed_project_ids)
     ]
     counts = _count_rules(project_rules)
     return {
@@ -1231,7 +1305,9 @@ def doctor_report(project_start: Optional[str] = None) -> Dict[str, Any]:
     if store_valid:
         allowed_project_ids = set(_project_ids_for_root(root))
         project_rules = [
-            rule for rule in store["rules"] if rule["project_id"] in allowed_project_ids
+            rule
+            for rule in store["rules"]
+            if _rule_applies_to_project(rule, allowed_project_ids)
         ]
         counts = _count_rules(project_rules)
         if store_exists:
@@ -1549,13 +1625,26 @@ def _configure_stdio() -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Manage local, project-scoped, user-approved Pressure Repair rules."
+        description="Manage local, project/global-scoped, user-approved Pressure Repair rules."
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     add = subparsers.add_parser("add", help="save an explicitly approved rule")
     add.add_argument("--when", default="", help="trigger situation for the rule")
     add.add_argument("--then", required=True, help="required rework action")
+    add.add_argument(
+        "--scope",
+        choices=SCOPES,
+        default=None,
+        help="rule scope: project (default) or global",
+    )
+    add.add_argument(
+        "--global",
+        dest="scope",
+        action="store_const",
+        const="global",
+        help="shorthand for --scope global",
+    )
     add.add_argument("--project", default="", help="project path (default: current directory)")
 
     listing = subparsers.add_parser("list", help="list saved rules")
@@ -1570,6 +1659,20 @@ def build_parser() -> argparse.ArgumentParser:
     for name in ("approve", "dismiss"):
         command = subparsers.add_parser(name, help=f"{name} a suggested rule by id")
         command.add_argument("rule_id", help="rule id from list")
+        if name == "approve":
+            command.add_argument(
+                "--scope",
+                choices=SCOPES,
+                default=None,
+                help="scope after approval: project (default) or global",
+            )
+            command.add_argument(
+                "--global",
+                dest="scope",
+                action="store_const",
+                const="global",
+                help="shorthand for --scope global",
+            )
         command.add_argument("--project", default="", help="project path (default: current directory)")
 
     delete = subparsers.add_parser("delete", help="delete a saved rule by id")
@@ -1612,7 +1715,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             return hook_user_prompt()
         project = args.project or None
         if args.command == "add":
-            result = add_rule(args.when, args.then, project)
+            result = add_rule(args.when, args.then, project, scope=args.scope)
         elif args.command == "list":
             result = list_rules(project, show_all=args.all)
         elif args.command == "disable":
@@ -1620,7 +1723,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif args.command == "enable":
             result = change_status(args.rule_id, "on", project)
         elif args.command == "approve":
-            result = approve_rule(args.rule_id, project)
+            result = approve_rule(args.rule_id, project, scope=args.scope)
         elif args.command == "dismiss":
             result = dismiss_rule(args.rule_id, project)
         elif args.command == "delete":

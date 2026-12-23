@@ -25,7 +25,7 @@ Agent 被否定后，不该全盘重写，也不该继续硬撑。它应该先�
 
 这就是它和邻近工具的分界线。自动吸收观察的记忆层可能在人没点头的情况下悄悄漂移；自动改配置的 harness 框架会在任务做到一半时把脚下的规则换掉。Pressure Repair 故意把记忆做得很“素”：人批准过的文本、存在本地、按上限加载，没有隐式漂移。
 
-> **版本说明：**最新 Release 是 **v0.8.2**，修复中文 Windows 上 hook stdin 编码（UTF-8 载荷在 GBK 下被误解码、返工信号静默失效）、并发写与锁等待健壮性、JS/Python 候选规则一致性，以及 macOS 大小写不敏感文件系统的项目标识与旧规则兼容；75 个回归测试。核心 Skill 行为与 v0.5.2 一致。
+> **版本说明：**最新 Release 是 **v0.8.3**，修复中文 Windows 上 hook stdin 编码（UTF-8 载荷在 GBK 下被误解码、返工信号静默失效）、并发写与锁等待健壮性、JS/Python 候选规则一致性，以及 macOS 大小写不敏感文件系统的项目标识与旧规则兼容；75 个回归测试。核心 Skill 行为与 v0.5.2 一致。
 
 ### 为什么需要规则记忆
 
@@ -90,15 +90,15 @@ Pressure Repair 只发布一个安装包：
 
 #### 插件：推荐，包含 hook
 
-安装当前 v0.8.2 Release：
+安装当前 v0.8.3 Release：
 
 ```bash
-codex plugin marketplace add haikuist/pressure-repair --ref v0.8.2
+codex plugin marketplace add haikuist/pressure-repair --ref v0.8.3
 codex plugin add pressure-repair@pressure-repair
 codex plugin list
 ```
 
-测试未发布的 `main` 时，把 `--ref v0.8.2` 换成 `--ref main`。安装后启动新的
+测试未发布的 `main` 时，把 `--ref v0.8.3` 换成 `--ref main`。安装后启动新的
 Codex 会话，让随包 Skill 和 hook 加载。市场使用
 `.agents/plugins/marketplace.json`，插件清单是 `.codex-plugin/plugin.json`，
 hook 配置是 `hooks/codex-hooks.json`。
@@ -141,12 +141,12 @@ claude plugin list
 
 安装后启动新会话，让 `SessionStart` hook 执行。插件使用 `.claude-plugin/plugin.json` 和 `hooks/hooks.json`。
 
-#### v0.8.2 Release 压缩包：单会话插件加载
+#### v0.8.3 Release 压缩包：单会话插件加载
 
-只测试 v0.8.2 Release 资产、不做持久安装时：
+只测试 v0.8.3 Release 资产、不做持久安装时：
 
 ```bash
-claude --plugin-url "https://github.com/haikuist/pressure-repair/releases/download/v0.8.2/pressure-repair-0.8.2.zip"
+claude --plugin-url "https://github.com/haikuist/pressure-repair/releases/download/v0.8.3/pressure-repair-0.8.3.zip"
 ```
 
 `--plugin-url` 只为该会话加载压缩包，不会为未来会话安装插件。

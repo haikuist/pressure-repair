@@ -28,7 +28,7 @@ class ReleaseValidationTests(unittest.TestCase):
     def test_repository_passes_release_validation(self) -> None:
         report = VR.validate_repository(REPO_ROOT)
         self.assertEqual(report["errors"], [])
-        self.assertEqual(report["version"], "0.8.2")
+        self.assertEqual(report["version"], "0.8.3")
         self.assertGreater(report["stats"]["json_files"], 0)
         self.assertGreater(report["stats"]["readme_links"], 0)
         self.assertEqual(report["stats"]["rule_copies"], 4)
@@ -74,7 +74,7 @@ class ReleaseValidationTests(unittest.TestCase):
     def test_version_check_reports_manifest_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as temp_name:
             root = Path(temp_name)
-            self._write_manifests(root, core=("0.8.1", "0.8.2"))
+            self._write_manifests(root, core=("0.8.1", "0.8.3"))
             version, errors = VR._current_version(root)
             self.assertIsNone(version)
             self.assertEqual(len(errors), 1)

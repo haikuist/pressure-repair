@@ -146,8 +146,9 @@ class RepairRulesTests(unittest.TestCase):
         updated_at: str = "2026-12-20T00:00:00Z",
         origin: str = "user",
         seen_count: int = 1,
+        scope: str | None = None,
     ) -> dict:
-        return {
+        rule = {
             "id": rule_id,
             "project_id": project_id,
             "project_name": project_name,
@@ -159,6 +160,9 @@ class RepairRulesTests(unittest.TestCase):
             "origin": origin,
             "seen_count": seen_count,
         }
+        if scope is not None:
+            rule["scope"] = scope
+        return rule
 
     def find_node(self) -> str:
         node = os.environ.get("NODE_EXE") or shutil.which("node")
@@ -219,7 +223,7 @@ for (const op of request.ops) {
         result = mod.buildContext(op.args[0] ?? {}, op.args[1]);
         break;
       case 'relevantRules':
-        result = mod.relevantRules(op.args[0] ?? {}, op.args[1], op.args[2]);
+        result = mod.relevantRules(op.args[0] ?? {}, op.args[1], op.args[2], op.args[3] ?? null);
         break;
       case 'suggestCandidate':
         result = await mod.suggestCandidate(op.args[0] ?? {}, op.args[1], op.args[2]);
@@ -258,9 +262,54 @@ for (const op of request.ops) {
       case 'canonicalizeProjectPath':
         result = mod.canonicalizeProjectPath(op.args[0], op.args[1]);
         break;
+      case 'projectIdsForRoot':
+        result = mod.projectIdsForRoot(op.args[0], op.args[1]);
+        break;
       case 'canonicalJson':
         result = mod.canonicalJson(op.args[0]);
         break;
+      case 'addRule':
+        result = await mod.addRule(
+          op.args[0] ?? {}, op.args[1], op.args[2], op.args[3], op.args[4] ?? null,
+        );
+        break;
+      case 'approveRule':
+        result = await mod.approveRule(
+          op.args[0] ?? {}, op.args[1], op.args[2], op.args[3] ?? null,
+        );
+        break;
+      case 'macRelevantDirect': {
+        const originalPlatform = process.platform;
+        Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+        try {
+          const project = mod.projectIdentity(op.args[0]);
+          result = {
+            project,
+            relevant: mod.relevantRules(op.args[1] ?? {}, project.id, op.args[2]),
+          };
+        } finally {
+          Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+        }
+        break;
+      }
+      case 'prototypeScopeProbe': {
+        const hadOwn = Object.prototype.hasOwnProperty.call(Object.prototype, 'scope');
+        const previous = Object.prototype.scope;
+        Object.prototype.scope = 'global';
+        try {
+          const config = op.args[0] ?? {};
+          result = {
+            read: mod.readStore(op.args[1]),
+            contextB: mod.buildContext(config, op.args[4]),
+            contextA: mod.buildContext(config, op.args[5]),
+            relevantB: mod.relevantRules(config, op.args[2], op.args[3]),
+          };
+        } finally {
+          if (hadOwn) Object.prototype.scope = previous;
+          else delete Object.prototype.scope;
+        }
+        break;
+      }
       case 'macLegacyProbe': {
         const originalPlatform = process.platform;
         Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
@@ -3612,6 +3661,1414 @@ process.stdout.write(JSON.stringify({
                 "rule-mac-legacy", "on", str(mac_project)
             )
             self.assertEqual(enabled["action"], "enabled")
+
+    # --- scope layering (0.8.3 Python core) ------------------------------
+
+    def test_rule_scope_defaults_legacy_missing_field_and_validation(self) -> None:
+        rule = self.add_rule(self.project_a, "keep the header unchanged")
+        self.assertEqual(rule["scope"], "project")
+        stored = self.read_store()["rules"]
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored[0]["scope"], "project")
+
+        # Legacy store rule without scope is treated as project-scoped.
+        legacy = self.make_rule(
+            RR.project_identity(str(self.project_b.resolve()))["id"],
+            self.project_b.name,
+            "rule-legacy-no-scope",
+            "keep the legacy footer unchanged",
+        )
+        self.assertNotIn("scope", legacy)
+        self.write_rule_store(self.store_path, [legacy])
+        code, out, err = self.run_main(["list", "--project", str(self.project_b)])
+        self.assertEqual(code, 0, err)
+        listed = json.loads(out)
+        self.assertEqual(listed["count"], 1)
+        self.assertEqual(listed["rules"][0]["scope"], "project")
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            _, loaded, _, context = RR.build_context(str(self.project_b))
+            self.assertEqual(loaded, 1)
+            self.assertIn("keep the legacy footer unchanged", context)
+            relevant = RR.find_relevant_rules(
+                RR.project_identity(str(self.project_b.resolve()))["id"],
+                "keep the legacy footer unchanged",
+            )
+            self.assertEqual([r["id"] for r in relevant], ["rule-legacy-no-scope"])
+            self.assertEqual(relevant[0]["scope"], "project")
+            # Legacy project rule stays scoped to its own project.
+            self.assertEqual(RR.build_context(str(self.project_a))[1], 0)
+
+        with self.assertRaises(RR.RuleError):
+            RR.add_rule("", "keep invalid scope", str(self.project_a), scope="team")
+        with self.assertRaises(RR.RuleError):
+            RR._normalize_scope("team")
+
+        malformed = [dict(legacy, scope="team")]
+        raw = json.dumps({"version": 1, "rules": malformed}, ensure_ascii=False)
+        self.store_path.write_text(raw, encoding="utf-8")
+        code, out, err = self.run_main(["list", "--project", str(self.project_b)])
+        self.assertEqual(code, 1)
+        self.assertIn("unsupported scope", json.loads(err)["error"].lower())
+        self.assertEqual(self.store_path.read_text(encoding="utf-8"), raw)
+
+    def test_approve_candidate_can_promote_to_global(self) -> None:
+        prompt = "still wrong, from now on only change the title color"
+        self.run_main(
+            ["hook-user-prompt"],
+            stdin=json.dumps({"cwd": str(self.project_a), "prompt": prompt}),
+        )
+        candidate = self.read_store()["rules"][0]
+        self.assertEqual(candidate["status"], "suggested")
+        self.assertEqual(candidate["scope"], "project")
+
+        code, out, err = self.run_main(
+            [
+                "approve",
+                candidate["id"],
+                "--scope",
+                "global",
+                "--project",
+                str(self.project_a),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        approved = json.loads(out)
+        self.assertEqual(approved["action"], "approved")
+        self.assertEqual(approved["rule"]["scope"], "global")
+        self.assertEqual(
+            self.read_store()["rules"][0]["scope"], "global"
+        )
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            _, loaded, _, context = RR.build_context(str(self.project_b))
+            self.assertEqual(loaded, 1)
+            self.assertIn("only change the title color", context)
+            relevant = RR.find_relevant_rules(
+                RR.project_identity(str(self.project_b.resolve()))["id"],
+                "only change the title color",
+            )
+            self.assertEqual([rule["id"] for rule in relevant], [candidate["id"]])
+            self.assertEqual(relevant[0]["scope"], "global")
+
+        # A candidate approved without --scope remains project-scoped.
+        prompt_b = "wrong again, keep the original data table"
+        self.run_main(
+            ["hook-user-prompt"],
+            stdin=json.dumps({"cwd": str(self.project_a), "prompt": prompt_b}),
+        )
+        second = next(
+            rule
+            for rule in self.read_store()["rules"]
+            if rule["then"] == "keep the original data table"
+        )
+        code, out, err = self.run_main(
+            ["approve", second["id"], "--project", str(self.project_a)]
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["rule"]["scope"], "project")
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            _, loaded, _, context = RR.build_context(str(self.project_b))
+            self.assertEqual(loaded, 1)
+            self.assertNotIn("keep the original data table", context)
+            self.assertIn("only change the title color", context)
+
+        # Function API also supports promotion and rejects invalid scope.
+        third = self.make_rule(
+            RR.project_identity(str(self.project_a.resolve()))["id"],
+            self.project_a.name,
+            "rule-promote-fn",
+            "preserve the release checklist",
+            status="suggested",
+        )
+        store = self.read_store()
+        store["rules"].append(third)
+        self.store_path.write_text(
+            json.dumps(store, ensure_ascii=False), encoding="utf-8"
+        )
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            promoted = RR.approve_rule(
+                "rule-promote-fn", str(self.project_a), scope="global"
+            )
+        self.assertEqual(promoted["action"], "approved")
+        self.assertEqual(promoted["rule"]["scope"], "global")
+        self.store_path.write_text(
+            json.dumps(store, ensure_ascii=False), encoding="utf-8"
+        )
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            with self.assertRaises(RR.RuleError):
+                RR.approve_rule("rule-promote-fn", str(self.project_a), scope="wat")
+            # --scope global shorthand also works.
+            with mock.patch.dict(
+                os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+            ):
+                promoted2 = RR.approve_rule(
+                    "rule-promote-fn", str(self.project_a), scope="global"
+                )
+        self.assertEqual(promoted2["rule"]["scope"], "global")
+
+    def test_global_scope_cross_project_injection_and_project_isolation(self) -> None:
+        code, out, err = self.run_main(
+            [
+                "add",
+                "--then",
+                "keep the global header format",
+                "--scope",
+                "global",
+                "--project",
+                str(self.project_a),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        global_rule = json.loads(out)["rule"]
+        self.assertEqual(global_rule["scope"], "global")
+
+        project_a_rule = self.add_rule(
+            self.project_a, "keep the project a footer only"
+        )
+        project_b_rule = self.add_rule(
+            self.project_b, "keep the project b navigation only"
+        )
+        self.assertEqual(project_a_rule["scope"], "project")
+        self.assertEqual(project_b_rule["scope"], "project")
+
+        # Project B sees its own rule and the global rule, not project A's rule.
+        code, out, err = self.run_main(["list", "--project", str(self.project_b)])
+        self.assertEqual(code, 0, err)
+        listed_b = json.loads(out)
+        self.assertEqual(listed_b["count"], 2)
+        ids_b = {rule["id"] for rule in listed_b["rules"]}
+        self.assertEqual(ids_b, {global_rule["id"], project_b_rule["id"]})
+        scopes_b = {rule["id"]: rule["scope"] for rule in listed_b["rules"]}
+        self.assertEqual(scopes_b[global_rule["id"]], "global")
+
+        code, out, err = self.run_main(["list", "--all", "--project", str(self.project_b)])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["count"], 3)
+
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            _, loaded, active, context = RR.build_context(str(self.project_b))
+            self.assertEqual(loaded, 2)
+            self.assertEqual(active, 2)
+            self.assertIn("keep the global header format", context)
+            self.assertIn("keep the project b navigation only", context)
+            self.assertNotIn("keep the project a footer only", context)
+            self.assertIn("current user instruction always overrides", context)
+
+            _, loaded_a, _, context_a = RR.build_context(str(self.project_a))
+            self.assertEqual(loaded_a, 2)
+            self.assertIn("keep the global header format", context_a)
+            self.assertIn("keep the project a footer only", context_a)
+            self.assertNotIn("keep the project b navigation only", context_a)
+
+            project_b = RR.project_identity(str(self.project_b.resolve()))
+            relevant_b = RR.find_relevant_rules(
+                project_b["id"],
+                "keep the global header format and keep the project a footer only "
+                "and keep the project b navigation only",
+                limit=10,
+            )
+            relevant_ids_b = {rule["id"] for rule in relevant_b}
+            self.assertIn(global_rule["id"], relevant_ids_b)
+            self.assertIn(project_b_rule["id"], relevant_ids_b)
+            self.assertNotIn(project_a_rule["id"], relevant_ids_b)
+
+            hook_context = RR.prompt_hook_context(
+                "still wrong, keep the global header format", str(self.project_b)
+            )
+            self.assertIn("keep the global header format", hook_context)
+            self.assertIn("current user instruction always overrides", hook_context)
+            self.assertNotIn("keep the project a footer only", hook_context)
+
+        # Status and doctor count effective rules for project B.
+        code, out, err = self.run_main(["status", "--project", str(self.project_b)])
+        self.assertEqual(code, 0, err)
+        summary = json.loads(out)
+        self.assertEqual(summary["total"], 2)
+        self.assertEqual(summary["counts"]["on"], 2)
+        self.assertEqual(summary["session_start"]["active_count"], 2)
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            doctor = RR.doctor_report(str(self.project_b))
+        self.assertEqual(doctor["total"], 2)
+        self.assertEqual(doctor["counts"]["on"], 2)
+
+        # Global rules are manageable from another project; project rules are not.
+        code, _, err = self.run_main(
+            ["disable", global_rule["id"], "--project", str(self.project_b)]
+        )
+        self.assertEqual(code, 0, err)
+        code, out, err = self.run_main(["context", "--project", str(self.project_b)])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["loaded_count"], 1)
+        code, _, err = self.run_main(
+            ["enable", global_rule["id"], "--project", str(self.project_b)]
+        )
+        self.assertEqual(code, 0, err)
+        code, _, err = self.run_main(
+            ["disable", project_a_rule["id"], "--project", str(self.project_b)]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("different project", json.loads(err)["error"])
+
+        # Global rule prevents duplicate project rules in other projects.
+        code, out, err = self.run_main(
+            [
+                "add",
+                "--then",
+                "keep the global header format",
+                "--project",
+                str(self.project_b),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["action"], "unchanged")
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            existing = RR.suggest_candidate(
+                "keep the global header format", str(self.project_b)
+            )
+        self.assertEqual(existing["action"], "existing")
+
+    def test_scope_limits_remain_five_and_relevant_three_combined(self) -> None:
+        project = RR.project_identity(str(self.project_a.resolve()))
+        rules = []
+        for index in range(4):
+            rules.append(
+                self.make_rule(
+                    project["id"],
+                    project["name"],
+                    f"rule-project-{index}",
+                    f"preserve project detail {index}",
+                    updated_at=f"2026-12-20T00:00:0{index}Z",
+                    scope="project",
+                )
+            )
+        for index in range(2):
+            rules.append(
+                self.make_rule(
+                    project["id"],
+                    project["name"],
+                    f"rule-global-{index}",
+                    f"preserve global detail {index}",
+                    updated_at=f"2026-12-20T00:00:1{index}Z",
+                    scope="global",
+                )
+            )
+        self.write_rule_store(self.store_path, rules)
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            _, loaded, active, context = RR.build_context(str(self.project_a))
+            self.assertEqual(loaded, 5)
+            self.assertEqual(active, 6)
+            self.assertIn("1 older active rule(s) are not loaded", context)
+            self.assertIn("current user instruction always overrides", context)
+
+        # Relevant-rule injection stays capped at 3 across both scopes.
+        relevant_store = Path(self._temp.name) / "relevant-scope" / "rules.json"
+        relevant_rules = []
+        for index in range(6):
+            relevant_rules.append(
+                self.make_rule(
+                    project["id"],
+                    project["name"],
+                    f"rule-rel-{index}",
+                    "keep the approved shared detail",
+                    when="" if index % 2 == 0 else f"when editing part {index}",
+                    updated_at=f"2026-12-20T00:00:0{index}Z",
+                    scope="global" if index < 3 else "project",
+                )
+            )
+        self.write_rule_store(relevant_store, relevant_rules)
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(relevant_store)}
+        ):
+            relevant = RR.find_relevant_rules(
+                project["id"], "keep the approved shared detail"
+            )
+            self.assertEqual(len(relevant), RR.MAX_RELEVANT_RULES)
+            self.assertEqual(len({rule["id"] for rule in relevant}), 3)
+            self.assertTrue(
+                all(
+                    rule["scope"] in ("project", "global") for rule in relevant
+                )
+            )
+
+    # --- scope layering (0.8.3 DSH JS adapter parity) ----------------------
+
+    def _scope_store_rules(self, project_a: dict, project_b: dict) -> list[dict]:
+        return [
+            self.make_rule(
+                str(project_a["id"]), project_a["name"], "rule-a-legacy",
+                "keep the legacy alpha footer",
+            ),
+            self.make_rule(
+                str(project_a["id"]), project_a["name"], "rule-a-project",
+                "keep the alpha project header", scope="project",
+            ),
+            self.make_rule(
+                str(project_a["id"]), project_a["name"], "rule-a-global",
+                "keep the shared global banner", scope="global",
+            ),
+            self.make_rule(
+                str(project_b["id"]), project_b["name"], "rule-b-project",
+                "keep the beta project sidebar", scope="project",
+            ),
+            self.make_rule(
+                str(project_b["id"]), project_b["name"], "rule-b-global",
+                "keep the beta global checklist", scope="global",
+            ),
+            self.make_rule(
+                str(project_a["id"]), project_a["name"], "rule-a-global-off",
+                "keep the disabled global banner", status="off", scope="global",
+            ),
+            self.make_rule(
+                str(project_b["id"]), project_b["name"], "rule-b-global-dismissed",
+                "keep the dismissed global checklist", status="dismissed", scope="global",
+            ),
+        ]
+
+    def test_dsh_js_scope_defaults_global_injection_and_validation(self) -> None:
+        project_a = RR.project_identity(str(self.project_a.resolve()))
+        project_b = RR.project_identity(str(self.project_b.resolve()))
+        self.write_rule_store(
+            self.store_path, self._scope_store_rules(project_a, project_b)
+        )
+        config = {"rulesFile": str(self.store_path)}
+        ids_result = self.run_dsh_ops(
+            [{"name": "projectIdsForRoot", "args": [str(self.project_b.resolve())]}]
+        )
+        self.assertTrue(ids_result[0]["ok"], ids_result[0])
+        accepted_b = ids_result[0]["result"]
+        self.assertIn(str(project_b["id"]), accepted_b)
+        results = self.run_dsh_ops(
+            [
+                {"name": "buildContext", "args": [config, str(self.project_b)]},
+                {"name": "buildContext", "args": [config, str(self.project_a)]},
+                {
+                    "name": "relevantRules",
+                    "args": [config, str(project_b["id"]),
+                             "keep the shared global banner", accepted_b],
+                },
+                {
+                    "name": "relevantRules",
+                    "args": [config, str(project_b["id"]),
+                             "keep the alpha project header", accepted_b],
+                },
+                {
+                    "name": "relevantRules",
+                    "args": [config, str(project_b["id"]),
+                             "keep the legacy alpha footer", accepted_b],
+                },
+                {
+                    "name": "relevantRules",
+                    "args": [config, str(project_a["id"]),
+                             "keep the legacy alpha footer", [str(project_a["id"])]],
+                },
+                {
+                    "name": "relevantRules",
+                    "args": [config, str(project_b["id"]),
+                             "keep the disabled global banner", accepted_b],
+                },
+                {
+                    "name": "relevantRules",
+                    "args": [config, str(project_b["id"]),
+                             "keep the dismissed global checklist", accepted_b],
+                },
+            ]
+        )
+        for item in results:
+            self.assertTrue(item["ok"], item)
+
+        context_b = results[0]["result"]
+        context_a = results[1]["result"]
+        self.assertIn("keep the shared global banner", context_b)
+        self.assertIn("keep the beta global checklist", context_b)
+        self.assertIn("keep the beta project sidebar", context_b)
+        self.assertNotIn("keep the legacy alpha footer", context_b)
+        self.assertNotIn("keep the alpha project header", context_b)
+        self.assertIn("keep the legacy alpha footer", context_a)
+        self.assertIn("keep the alpha project header", context_a)
+        self.assertIn("keep the shared global banner", context_a)
+        self.assertIn("keep the beta global checklist", context_a)
+        self.assertNotIn("keep the beta project sidebar", context_a)
+        # Disabled and dismissed global rules stay out of every project.
+        self.assertNotIn("keep the disabled global banner", context_b)
+        self.assertNotIn("keep the dismissed global checklist", context_b)
+        self.assertNotIn("keep the disabled global banner", context_a)
+        self.assertNotIn("keep the dismissed global checklist", context_a)
+
+        global_rel = results[2]["result"]
+        self.assertEqual(global_rel[0]["id"], "rule-a-global")
+        self.assertEqual(global_rel[0]["scope"], "global")
+        alpha_rel_ids = [rule["id"] for rule in results[3]["result"]]
+        self.assertNotIn("rule-a-project", alpha_rel_ids)
+        legacy_rel_ids = [rule["id"] for rule in results[4]["result"]]
+        self.assertNotIn("rule-a-legacy", legacy_rel_ids)
+        own_legacy = results[5]["result"]
+        self.assertEqual(own_legacy[0]["id"], "rule-a-legacy")
+        self.assertEqual(own_legacy[0]["scope"], "project")
+        self.assertNotIn("rule-a-global-off", [rule["id"] for rule in results[6]["result"]])
+        self.assertNotIn(
+            "rule-b-global-dismissed", [rule["id"] for rule in results[7]["result"]]
+        )
+
+        results = self.run_dsh_ops(
+            [
+                {
+                    "name": "suggestCandidate",
+                    "args": [config, "keep the shared global banner", str(self.project_b)],
+                },
+                {
+                    "name": "suggestCandidate",
+                    "args": [config, "brand new scope candidate for beta", str(self.project_b)],
+                },
+            ]
+        )
+        for item in results:
+            self.assertTrue(item["ok"], item)
+        existing = results[0]["result"]
+        self.assertEqual(existing["action"], "existing")
+        self.assertEqual(existing["rule"]["scope"], "global")
+        created = results[1]["result"]
+        self.assertEqual(created["action"], "created")
+        self.assertEqual(created["rule"]["scope"], "project")
+        stored = self.read_store()["rules"]
+        new_rule = next(
+            rule for rule in stored if rule["then"] == "brand new scope candidate for beta"
+        )
+        self.assertEqual(new_rule["scope"], "project")
+        self.assertEqual(new_rule["project_id"], str(project_b["id"]))
+
+        # Cross-project suggestCandidate matrix: only rules that apply to project B
+        # (its own rules, legacy project rules, and global rules) are matched.
+        matrix_store = Path(self._temp.name) / "scope-matrix" / "rules.json"
+        matrix_store.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(self.store_path, matrix_store)
+        matrix_config = {"rulesFile": str(matrix_store)}
+        results = self.run_dsh_ops(
+            [
+                {
+                    "name": "suggestCandidate",
+                    "args": [matrix_config, "keep the alpha project header", str(self.project_b)],
+                },
+                {
+                    "name": "suggestCandidate",
+                    "args": [matrix_config, "keep the legacy alpha footer", str(self.project_b)],
+                },
+                {
+                    "name": "suggestCandidate",
+                    "args": [matrix_config, "keep the dismissed global checklist", str(self.project_b)],
+                },
+                {
+                    "name": "suggestCandidate",
+                    "args": [matrix_config, "keep the disabled global banner", str(self.project_b)],
+                },
+            ]
+        )
+        for item in results:
+            self.assertTrue(item["ok"], item)
+        self.assertEqual(results[0]["result"]["action"], "created")
+        self.assertEqual(results[1]["result"]["action"], "created")
+        self.assertEqual(results[2]["result"]["action"], "suppressed")
+        self.assertEqual(results[3]["result"]["action"], "existing")
+
+        # 4 project-B suggested + 1 global suggested from project A fill the cap.
+        cap_store = Path(self._temp.name) / "scope-cap" / "rules.json"
+        cap_rules = [
+            self.make_rule(
+                str(project_b["id"]), project_b["name"], f"rule-sug-{i}",
+                f"candidate suggestion number {i}", status="suggested", scope="project",
+            )
+            for i in range(4)
+        ] + [
+            self.make_rule(
+                str(project_a["id"]), project_a["name"], "rule-sug-global",
+                "global suggested candidate number zero", status="suggested", scope="global",
+            )
+        ]
+        self.write_rule_store(cap_store, cap_rules)
+        results = self.run_dsh_ops(
+            [
+                {
+                    "name": "suggestCandidate",
+                    "args": [{"rulesFile": str(cap_store)},
+                             "another fresh candidate for beta", str(self.project_b)],
+                }
+            ]
+        )
+        self.assertTrue(results[0]["ok"], results[0])
+        self.assertEqual(results[0]["result"]["action"], "capped")
+
+        # Suggested rules belonging to a different project must not fill B's cap.
+        cap_store2 = Path(self._temp.name) / "scope-cap2" / "rules.json"
+        cap_rules2 = [
+            self.make_rule(
+                str(project_a["id"]), project_a["name"], f"rule-a-sug-{i}",
+                f"alpha only suggestion number {i}", status="suggested", scope="project",
+            )
+            for i in range(4)
+        ] + [
+            self.make_rule(
+                str(project_b["id"]), project_b["name"], "rule-b-sug-0",
+                "beta only suggestion number zero", status="suggested", scope="project",
+            )
+        ]
+        self.write_rule_store(cap_store2, cap_rules2)
+        results = self.run_dsh_ops(
+            [
+                {
+                    "name": "suggestCandidate",
+                    "args": [{"rulesFile": str(cap_store2)},
+                             "another fresh beta candidate", str(self.project_b)],
+                }
+            ]
+        )
+        self.assertTrue(results[0]["ok"], results[0])
+        self.assertEqual(results[0]["result"]["action"], "created")
+
+        # Invalid scope values are rejected on read and the store is left untouched.
+        for index, bad_scope in enumerate(("team", None, 7)):
+            invalid_store = Path(self._temp.name) / f"invalid-scope-{index}" / "rules.json"
+            bad = self.make_rule(
+                str(project_a["id"]), project_a["name"], "rule-bad",
+                "keep bad scope", scope="project",
+            )
+            bad["scope"] = bad_scope
+            self.write_rule_store(invalid_store, [bad])
+            raw_bad = invalid_store.read_text(encoding="utf-8")
+            results = self.run_dsh_ops(
+                [
+                    {"name": "readStore", "args": [str(invalid_store)]},
+                    {
+                        "name": "buildContext",
+                        "args": [{"rulesFile": str(invalid_store)}, str(self.project_b)],
+                    },
+                    {
+                        "name": "suggestCandidate",
+                        "args": [{"rulesFile": str(invalid_store)},
+                                 "keep another candidate", str(self.project_b)],
+                    },
+                ]
+            )
+            for item in results:
+                self.assertFalse(item["ok"], (bad_scope, item))
+            self.assertIn("unsupported scope", results[0]["error"].lower())
+            self.assertEqual(invalid_store.read_text(encoding="utf-8"), raw_bad)
+
+    def test_dsh_js_scope_matches_python_contract(self) -> None:
+        project_a = RR.project_identity(str(self.project_a.resolve()))
+        project_b = RR.project_identity(str(self.project_b.resolve()))
+        self.write_rule_store(
+            self.store_path, self._scope_store_rules(project_a, project_b)
+        )
+        config = {"rulesFile": str(self.store_path)}
+        prompt = "keep the shared global banner and keep the beta project sidebar"
+        results = self.run_dsh_ops(
+            [
+                {"name": "buildContext", "args": [config, str(self.project_b)]},
+                {
+                    "name": "relevantRules",
+                    "args": [config, str(project_b["id"]), prompt, [str(project_b["id"])]],
+                },
+            ]
+        )
+        for item in results:
+            self.assertTrue(item["ok"], item)
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            _, loaded, active, context = RR.build_context(str(self.project_b))
+            relevant = RR.find_relevant_rules(str(project_b["id"]), prompt, limit=10)
+        self.assertEqual(loaded, active)
+        js_lines = {
+            line[2:] for line in results[0]["result"].splitlines() if line.startswith("- ")
+        }
+        py_lines = {line[2:] for line in context.splitlines() if line.startswith("- ")}
+        self.assertEqual(js_lines, py_lines)
+        self.assertEqual(len(js_lines), loaded)
+        js_ids = sorted(rule["id"] for rule in results[1]["result"])
+        py_ids = sorted(rule["id"] for rule in relevant)
+        self.assertEqual(js_ids, py_ids)
+        self.assertIn("rule-a-global", js_ids)
+        self.assertIn("rule-b-project", js_ids)
+        self.assertNotIn("rule-a-project", js_ids)
+        self.assertNotIn("rule-a-legacy", js_ids)
+
+        # A rule written as global by the Python CLI is visible to the JS adapter
+        # from another project.
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            code, out, err = self.run_main(
+                [
+                    "add",
+                    "--then",
+                    "keep the python written global rule",
+                    "--scope",
+                    "global",
+                    "--project",
+                    str(self.project_a),
+                ]
+            )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["rule"]["scope"], "global")
+        results = self.run_dsh_ops(
+            [{"name": "buildContext", "args": [config, str(self.project_b)]}]
+        )
+        self.assertTrue(results[0]["ok"], results[0])
+        self.assertIn("keep the python written global rule", results[0]["result"])
+
+    def test_dsh_js_prestep_injects_global_rule_from_other_project(self) -> None:
+        project_a = RR.project_identity(str(self.project_a.resolve()))
+        project_b = RR.project_identity(str(self.project_b.resolve()))
+        self.write_rule_store(
+            self.store_path,
+            [
+                self.make_rule(
+                    str(project_a["id"]), project_a["name"], "rule-a-global",
+                    "keep the shared global banner", scope="global",
+                ),
+                self.make_rule(
+                    str(project_a["id"]), project_a["name"], "rule-a-project",
+                    "keep the alpha project header", scope="project",
+                ),
+            ],
+        )
+        payload = {
+            "agent": {"session": {"id": "scope-sess-1", "header": {"cwd": str(self.project_b)}}},
+            # The alpha rule scores above RELEVANCE_THRESHOLD (0.54) for this prompt,
+            # so its absence from the injection is caused by scope, not by scoring.
+            "messages": [{
+                "role": "user",
+                "content": "still wrong, the alpha project header is still missing, keep the shared global banner",
+            }],
+        }
+        results = self.run_dsh_ops(
+            [{"name": "preStep", "args": [payload, {}]}],
+            extra_env={"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)},
+        )
+        self.assertTrue(results[0]["ok"], results[0])
+        outcome = results[0]["result"]
+        self.assertEqual(outcome["firstMessages"], 1)
+        self.assertIn("Relevant approved project rules:", outcome["firstText"])
+        self.assertIn("keep the shared global banner", outcome["firstText"])
+        self.assertNotIn("keep the alpha project header", outcome["firstText"])
+        self.assertEqual(len(self.read_store()["rules"]), 2)
+
+    def test_dsh_js_scope_respects_load_and_relevant_caps(self) -> None:
+        project_a = RR.project_identity(str(self.project_a.resolve()))
+        project_b = RR.project_identity(str(self.project_b.resolve()))
+        rules = [
+            self.make_rule(
+                str(project_b["id"]), project_b["name"], f"rule-b-{i}",
+                f"keep the shared detail project {i}", scope="project",
+                updated_at=f"2026-12-20T00:00:0{i}Z",
+            )
+            for i in range(4)
+        ] + [
+            self.make_rule(
+                str(project_a["id"]), project_a["name"], f"rule-g-{i}",
+                f"keep the shared detail global {i}", scope="global",
+                updated_at=f"2026-12-20T00:00:1{i}Z",
+            )
+            for i in range(2)
+        ]
+        self.write_rule_store(self.store_path, rules)
+        config = {"rulesFile": str(self.store_path)}
+        results = self.run_dsh_ops(
+            [
+                {"name": "buildContext", "args": [config, str(self.project_b)]},
+                {
+                    "name": "relevantRules",
+                    "args": [config, str(project_b["id"]),
+                             "keep the shared detail", [str(project_b["id"])]],
+                },
+            ]
+        )
+        for item in results:
+            self.assertTrue(item["ok"], item)
+        context = results[0]["result"]
+        loaded_lines = [line for line in context.splitlines() if line.startswith("- ")]
+        self.assertEqual(len(loaded_lines), RR.MAX_LOAD_RULES)
+        self.assertIn("1 older active rule(s) are not loaded", context)
+        # The two global rules are the newest, so both are among the 5 loaded.
+        self.assertIn("keep the shared detail global 0", context)
+        self.assertIn("keep the shared detail global 1", context)
+        relevant = results[1]["result"]
+        self.assertEqual(len(relevant), RR.MAX_RELEVANT_RULES)
+        self.assertEqual(len({rule["id"] for rule in relevant}), RR.MAX_RELEVANT_RULES)
+        self.assertTrue(all(rule["scope"] in ("project", "global") for rule in relevant))
+
+    # --- 0.8.3 scope parity follow-up fixes ------------------------------
+
+    def test_scope_parity_direct_relevant_and_js_scope_writes(self) -> None:
+        # Direct relevantRules call on macOS must find legacy-id rules,
+        # matching Python's ProjectId alias carrier.
+        mac_project = Path(self._temp.name) / "MacDirectScope"
+        (mac_project / ".git").mkdir(parents=True)
+        root = RR._project_root(str(mac_project))
+        base = str(root).replace("\\", "/").rstrip("/")
+        legacy_id = "proj-" + hashlib.sha256(base.encode("utf-8")).hexdigest()[:12]
+        legacy_rule = self.make_rule(
+            legacy_id,
+            root.name,
+            "rule-mac-direct-scope",
+            "keep the mac scoped legacy rule",
+        )
+        self.write_rule_store(self.store_path, [legacy_rule])
+        with mock.patch.object(RR.sys, "platform", "darwin"):
+            py_project = RR.project_identity(str(mac_project))
+            self.assertNotEqual(py_project["id"], legacy_id)
+            py_relevant = RR.find_relevant_rules(
+                py_project["id"], "keep the mac scoped legacy rule"
+            )
+            self.assertEqual(
+                [rule["id"] for rule in py_relevant], ["rule-mac-direct-scope"]
+            )
+        js_direct = self.run_dsh_ops(
+            [
+                {
+                    "name": "macRelevantDirect",
+                    "args": [
+                        str(mac_project),
+                        {"rulesFile": str(self.store_path)},
+                        "keep the mac scoped legacy rule",
+                    ],
+                }
+            ]
+        )[0]
+        self.assertTrue(js_direct["ok"], js_direct)
+        self.assertEqual(js_direct["result"]["project"]["id"], py_project["id"])
+        self.assertEqual(
+            [rule["id"] for rule in js_direct["result"]["relevant"]],
+            ["rule-mac-direct-scope"],
+        )
+
+        # JS addRule supports scope project/global like Python add_rule.
+        js_store = Path(self._temp.name) / "js-scope-write" / "rules.json"
+        js_store.parent.mkdir(parents=True)
+        config = {"rulesFile": str(js_store)}
+        project_a = RR.project_identity(str(self.project_a.resolve()))
+        project_b = RR.project_identity(str(self.project_b.resolve()))
+        results = self.run_dsh_ops(
+            [
+                {
+                    "name": "addRule",
+                    "args": [
+                        config,
+                        "when reviewing",
+                        "keep the js global header",
+                        str(self.project_a),
+                        "global",
+                    ],
+                },
+                {
+                    "name": "addRule",
+                    "args": [
+                        config,
+                        "",
+                        "keep the js project footer",
+                        str(self.project_a),
+                    ],
+                },
+                {
+                    "name": "buildContext",
+                    "args": [config, str(self.project_b)],
+                },
+                {
+                    "name": "buildContext",
+                    "args": [config, str(self.project_a)],
+                },
+            ]
+        )
+        for item in results:
+            self.assertTrue(item["ok"], item)
+        self.assertEqual(results[0]["result"]["action"], "added")
+        self.assertEqual(results[0]["result"]["rule"]["scope"], "global")
+        self.assertEqual(results[0]["result"]["rule"]["project_id"], str(project_a["id"]))
+        self.assertEqual(results[1]["result"]["action"], "added")
+        self.assertEqual(results[1]["result"]["rule"]["scope"], "project")
+        self.assertIn("keep the js global header", results[2]["result"])
+        self.assertNotIn("keep the js project footer", results[2]["result"])
+        self.assertIn("keep the js global header", results[3]["result"])
+        self.assertIn("keep the js project footer", results[3]["result"])
+        stored = json.loads(js_store.read_text(encoding="utf-8"))["rules"]
+        scopes = {rule["then"]: rule["scope"] for rule in stored}
+        self.assertEqual(scopes["keep the js global header"], "global")
+        self.assertEqual(scopes["keep the js project footer"], "project")
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(js_store)}
+        ):
+            py_list_b = RR.list_rules(str(self.project_b))
+        self.assertIn("keep the js global header", {r["then"] for r in py_list_b["rules"]})
+        self.assertNotIn("keep the js project footer", {r["then"] for r in py_list_b["rules"]})
+
+        # Invalid scope writes are rejected without modifying the store.
+        before = js_store.read_bytes()
+        invalid_add = self.run_dsh_ops(
+            [
+                {
+                    "name": "addRule",
+                    "args": [config, "", "keep invalid add", str(self.project_a), "team"],
+                },
+                {
+                    "name": "addRule",
+                    "args": [config, "", "keep invalid add number", str(self.project_a), 7],
+                },
+            ]
+        )
+        for item in invalid_add:
+            self.assertFalse(item["ok"], item)
+            self.assertIn("scope", item["error"].lower())
+        self.assertEqual(js_store.read_bytes(), before)
+
+        # JS approveRule can promote a candidate to global, preserve project
+        # default, normalize legacy missing scope, and enforce authorization.
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(js_store)}
+        ):
+            candidate = RR.suggest_candidate(
+                "preserve the js approved checklist", str(self.project_b)
+            )["rule"]
+        old_suggested = self.make_rule(
+            str(project_b["id"]),
+            project_b["name"],
+            "rule-old-suggested",
+            "preserve the old suggested checklist",
+            status="suggested",
+        )
+        store_data = json.loads(js_store.read_text(encoding="utf-8"))
+        store_data["rules"].append(old_suggested)
+        js_store.write_text(
+            json.dumps(store_data, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        results = self.run_dsh_ops(
+            [
+                {
+                    "name": "approveRule",
+                    "args": [config, candidate["id"], str(self.project_b), "global"],
+                },
+                {
+                    "name": "approveRule",
+                    "args": [config, "rule-old-suggested", str(self.project_b)],
+                },
+                {
+                    "name": "buildContext",
+                    "args": [config, str(self.project_a)],
+                },
+                {
+                    "name": "buildContext",
+                    "args": [config, str(self.project_b)],
+                },
+            ]
+        )
+        for item in results:
+            self.assertTrue(item["ok"], item)
+        self.assertEqual(results[0]["result"]["action"], "approved")
+        self.assertEqual(results[0]["result"]["rule"]["scope"], "global")
+        self.assertEqual(results[1]["result"]["action"], "approved")
+        self.assertEqual(results[1]["result"]["rule"]["scope"], "project")
+        self.assertIn("preserve the js approved checklist", results[2]["result"])
+        self.assertNotIn("preserve the old suggested checklist", results[2]["result"])
+        self.assertIn("preserve the old suggested checklist", results[3]["result"])
+        stored = {
+            rule["id"]: rule for rule in json.loads(js_store.read_text(encoding="utf-8"))["rules"]
+        }
+        self.assertEqual(stored[candidate["id"]]["scope"], "global")
+        self.assertEqual(stored["rule-old-suggested"]["scope"], "project")
+
+        before = js_store.read_bytes()
+        invalid_approve = self.run_dsh_ops(
+            [
+                {
+                    "name": "approveRule",
+                    "args": [config, candidate["id"], str(self.project_b), "team"],
+                },
+                {
+                    "name": "approveRule",
+                    "args": [config, candidate["id"], str(self.project_b), 7],
+                },
+            ]
+        )
+        for item in invalid_approve:
+            self.assertFalse(item["ok"], item)
+            self.assertIn("scope", item["error"].lower())
+        self.assertEqual(js_store.read_bytes(), before)
+
+        # Cross-project approval of a private suggested rule remains rejected.
+        private_candidate = self.make_rule(
+            str(project_a["id"]),
+            project_a["name"],
+            "rule-a-private-suggested",
+            "preserve the private alpha checklist",
+            status="suggested",
+            scope="project",
+        )
+        store_data = json.loads(js_store.read_text(encoding="utf-8"))
+        store_data["rules"].append(private_candidate)
+        js_store.write_text(
+            json.dumps(store_data, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        before = js_store.read_bytes()
+        rejected = self.run_dsh_ops(
+            [
+                {
+                    "name": "approveRule",
+                    "args": [
+                        config,
+                        "rule-a-private-suggested",
+                        str(self.project_b),
+                        "global",
+                    ],
+                }
+            ]
+        )[0]
+        self.assertFalse(rejected["ok"], rejected)
+        self.assertIn("different project", rejected["error"].lower())
+        self.assertEqual(js_store.read_bytes(), before)
+
+    def test_numeric_invalid_scope_error_matches_python_and_js(self) -> None:
+        project_a = RR.project_identity(str(self.project_a.resolve()))
+        invalid_values = ["team", None, 7, True, 5.0, 5.5, [], {}]
+        for index, value in enumerate(invalid_values):
+            raw_rule = self.make_rule(
+                str(project_a["id"]),
+                project_a["name"],
+                "rule-bad-scope",
+                "keep bad scope",
+                scope="project",
+            )
+            raw_rule["scope"] = value
+            store = Path(self._temp.name) / f"bad-scope-parity-{index}" / "rules.json"
+            store.parent.mkdir(parents=True)
+            raw = json.dumps({"version": 1, "rules": [raw_rule]}, ensure_ascii=False)
+            store.write_text(raw, encoding="utf-8")
+            with self.assertRaises(RR.RuleError) as caught:
+                RR._read_store(store)
+            py_error = str(caught.exception)
+            self.assertIn("unsupported scope", py_error.lower(), repr(value))
+            js_result = self.run_dsh_ops(
+                [
+                    {"name": "readStore", "args": [str(store)]},
+                    {
+                        "name": "buildContext",
+                        "args": [{"rulesFile": str(store)}, str(self.project_a)],
+                    },
+                ]
+            )
+            for item in js_result:
+                self.assertFalse(item["ok"], (value, item))
+                self.assertEqual(item["error"], py_error, repr(value))
+            self.assertEqual(store.read_text(encoding="utf-8"), raw)
+
+    def test_js_scope_ignores_prototype_pollution(self) -> None:
+        project_a = RR.project_identity(str(self.project_a.resolve()))
+        project_b = RR.project_identity(str(self.project_b.resolve()))
+        legacy = self.make_rule(
+            str(project_a["id"]),
+            project_a["name"],
+            "rule-legacy-prototype",
+            "keep the legacy prototype-safe rule",
+        )
+        self.assertNotIn("scope", legacy)
+        self.write_rule_store(self.store_path, [legacy])
+        config = {"rulesFile": str(self.store_path)}
+        result = self.run_dsh_ops(
+            [
+                {
+                    "name": "prototypeScopeProbe",
+                    "args": [
+                        config,
+                        str(self.store_path),
+                        str(project_b["id"]),
+                        "keep the legacy prototype-safe rule",
+                        str(self.project_b),
+                        str(self.project_a),
+                    ],
+                }
+            ]
+        )[0]
+        self.assertTrue(result["ok"], result)
+        probe = result["result"]
+        self.assertEqual(len(probe["read"]["rules"]), 1)
+        self.assertEqual(
+            probe["read"]["rules"][0].get("scope"), None
+        )
+        # Missing scope stays project even when Object.prototype.scope='global'.
+        self.assertEqual(probe["contextB"], "")
+        self.assertIn("keep the legacy prototype-safe rule", probe["contextA"])
+        self.assertEqual(probe["relevantB"], [])
+
+    # --- scope follow-up F2/F3 -------------------------------------------
+
+    def test_approve_scope_project_rejects_other_projects_global_rule(self) -> None:
+        project_a = RR.project_identity(str(self.project_a.resolve()))
+        project_b = RR.project_identity(str(self.project_b.resolve()))
+        code, out, err = self.run_main(
+            [
+                "add",
+                "--then",
+                "keep the shared global approval rule",
+                "--scope",
+                "global",
+                "--project",
+                str(self.project_a),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        rule = json.loads(out)["rule"]
+        self.assertEqual(rule["scope"], "global")
+
+        # From project B, narrowing A's global rule to project scope must fail
+        # instead of silently hiding it from B's view.
+        before = self.store_path.read_bytes()
+        code, out, err = self.run_main(
+            [
+                "approve",
+                rule["id"],
+                "--scope",
+                "project",
+                "--project",
+                str(self.project_b),
+            ]
+        )
+        self.assertEqual(code, 1, out)
+        self.assertIn("different project", json.loads(err)["error"].lower())
+        self.assertEqual(self.store_path.read_bytes(), before)
+        # Approval without an explicit scope is also rejected for another
+        # project's global rule (approve is owner-project only).
+        code, out, err = self.run_main(
+            ["approve", rule["id"], "--project", str(self.project_b)]
+        )
+        self.assertEqual(code, 1, out)
+        self.assertIn("different project", json.loads(err)["error"].lower())
+        self.assertEqual(self.store_path.read_bytes(), before)
+        stored = self.read_store()["rules"][0]
+        self.assertEqual(stored["scope"], "global")
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            self.assertIn(
+                "keep the shared global approval rule",
+                RR.build_context(str(self.project_b))[3],
+            )
+
+        # The owning project may narrow its own global rule to project scope.
+        code, out, err = self.run_main(
+            [
+                "approve",
+                rule["id"],
+                "--scope",
+                "project",
+                "--project",
+                str(self.project_a),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["action"], "approved")
+        self.assertEqual(json.loads(out)["rule"]["scope"], "project")
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            self.assertNotIn(
+                "keep the shared global approval rule",
+                RR.build_context(str(self.project_b))[3],
+            )
+            self.assertIn(
+                "keep the shared global approval rule",
+                RR.build_context(str(self.project_a))[3],
+            )
+
+        # Suggested global rule from A: B cannot approve it as project.
+        suggested = self.make_rule(
+            str(project_a["id"]),
+            project_a["name"],
+            "rule-global-suggested-a",
+            "keep the suggested global approval rule",
+            status="suggested",
+            scope="global",
+        )
+        self.write_rule_store(self.store_path, [suggested])
+        raw_store = self.store_path.read_bytes()
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            with self.assertRaises(RR.RuleError) as caught:
+                RR.approve_rule(
+                    "rule-global-suggested-a", str(self.project_b), scope="project"
+                )
+        self.assertIn("different project", str(caught.exception).lower())
+        self.assertEqual(self.store_path.read_bytes(), raw_store)
+
+        # JS approveRule has the same F2 guard and store behavior.
+        js_store = Path(self._temp.name) / "f2-js" / "rules.json"
+        js_store.parent.mkdir(parents=True)
+        config = {"rulesFile": str(js_store)}
+        results = self.run_dsh_ops(
+            [
+                {
+                    "name": "addRule",
+                    "args": [
+                        config,
+                        "",
+                        "keep the js shared global approval rule",
+                        str(self.project_a),
+                        "global",
+                    ],
+                }
+            ]
+        )
+        self.assertTrue(results[0]["ok"], results[0])
+        global_rule = results[0]["result"]["rule"]
+        self.assertEqual(global_rule["scope"], "global")
+        before_js = js_store.read_bytes()
+        rejected = self.run_dsh_ops(
+            [
+                {
+                    "name": "approveRule",
+                    "args": [config, global_rule["id"], str(self.project_b), "project"],
+                }
+            ]
+        )[0]
+        self.assertFalse(rejected["ok"], rejected)
+        self.assertIn("different project", rejected["error"].lower())
+        self.assertEqual(js_store.read_bytes(), before_js)
+        rejected_no_scope = self.run_dsh_ops(
+            [
+                {
+                    "name": "approveRule",
+                    "args": [config, global_rule["id"], str(self.project_b)],
+                }
+            ]
+        )[0]
+        self.assertFalse(rejected_no_scope["ok"], rejected_no_scope)
+        self.assertIn("different project", rejected_no_scope["error"].lower())
+        self.assertEqual(js_store.read_bytes(), before_js)
+        self.assertIn(
+            "keep the js shared global approval rule",
+            self.run_dsh_ops(
+                [{"name": "buildContext", "args": [config, str(self.project_b)]}]
+            )[0]["result"],
+        )
+        allowed = self.run_dsh_ops(
+            [
+                {
+                    "name": "approveRule",
+                    "args": [config, global_rule["id"], str(self.project_a), "project"],
+                },
+                {"name": "buildContext", "args": [config, str(self.project_b)]},
+                {"name": "buildContext", "args": [config, str(self.project_a)]},
+            ]
+        )
+        for item in allowed:
+            self.assertTrue(item["ok"], item)
+        self.assertEqual(allowed[0]["result"]["action"], "approved")
+        self.assertEqual(allowed[0]["result"]["rule"]["scope"], "project")
+        self.assertNotIn("keep the js shared global approval rule", allowed[1]["result"])
+        self.assertIn("keep the js shared global approval rule", allowed[2]["result"])
+
+        # Same guard for JS suggested global rule owned by A.
+        js_suggested_store = Path(self._temp.name) / "f2-js-suggested" / "rules.json"
+        self.write_rule_store(
+            js_suggested_store,
+            [
+                self.make_rule(
+                    str(project_a["id"]),
+                    project_a["name"],
+                    "rule-js-global-suggested",
+                    "keep the js suggested global rule",
+                    status="suggested",
+                    scope="global",
+                )
+            ],
+        )
+        js_suggested_config = {"rulesFile": str(js_suggested_store)}
+        before_suggested = js_suggested_store.read_bytes()
+        rejected_suggested = self.run_dsh_ops(
+            [
+                {
+                    "name": "approveRule",
+                    "args": [
+                        js_suggested_config,
+                        "rule-js-global-suggested",
+                        str(self.project_b),
+                        "project",
+                    ],
+                }
+            ]
+        )[0]
+        self.assertFalse(rejected_suggested["ok"], rejected_suggested)
+        self.assertIn("different project", rejected_suggested["error"].lower())
+        self.assertEqual(js_suggested_store.read_bytes(), before_suggested)
+
+    def test_add_scope_change_applies_to_existing_rule_in_python_and_js(self) -> None:
+        # Python: existing project rule + add --global -> updated, not unchanged.
+        rule = self.add_rule(self.project_a, "keep the shared scope change rule")
+        self.assertEqual(rule["scope"], "project")
+        code, out, err = self.run_main(
+            [
+                "add",
+                "--then",
+                "keep the shared scope change rule",
+                "--global",
+                "--project",
+                str(self.project_a),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        updated = json.loads(out)
+        self.assertEqual(updated["action"], "updated")
+        self.assertEqual(updated["rule"]["id"], rule["id"])
+        self.assertEqual(updated["rule"]["scope"], "global")
+        self.assertEqual(self.read_store()["rules"][0]["scope"], "global")
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            self.assertIn(
+                "keep the shared scope change rule",
+                RR.build_context(str(self.project_b))[3],
+            )
+
+        # Explicitly scoping back to project also returns updated.
+        code, out, err = self.run_main(
+            [
+                "add",
+                "--then",
+                "keep the shared scope change rule",
+                "--scope",
+                "project",
+                "--project",
+                str(self.project_a),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        updated = json.loads(out)
+        self.assertEqual(updated["action"], "updated")
+        self.assertEqual(updated["rule"]["scope"], "project")
+        with mock.patch.dict(
+            os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}
+        ):
+            self.assertNotIn(
+                "keep the shared scope change rule",
+                RR.build_context(str(self.project_b))[3],
+            )
+
+        # Omitting --scope still leaves an existing matching rule unchanged.
+        self.run_main(
+            [
+                "add",
+                "--then",
+                "keep the shared scope change rule",
+                "--global",
+                "--project",
+                str(self.project_a),
+            ]
+        )
+        code, out, err = self.run_main(
+            [
+                "add",
+                "--then",
+                "keep the shared scope change rule",
+                "--project",
+                str(self.project_a),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        unchanged = json.loads(out)
+        self.assertEqual(unchanged["action"], "unchanged")
+        self.assertEqual(unchanged["rule"]["scope"], "global")
+
+        # JS addRule mirrors F3.
+        js_store = Path(self._temp.name) / "f3-js" / "rules.json"
+        js_store.parent.mkdir(parents=True)
+        config = {"rulesFile": str(js_store)}
+        results = self.run_dsh_ops(
+            [
+                {
+                    "name": "addRule",
+                    "args": [
+                        config,
+                        "",
+                        "keep the js shared scope change rule",
+                        str(self.project_a),
+                        "project",
+                    ],
+                },
+                {
+                    "name": "addRule",
+                    "args": [
+                        config,
+                        "",
+                        "keep the js shared scope change rule",
+                        str(self.project_a),
+                        "global",
+                    ],
+                },
+                {"name": "buildContext", "args": [config, str(self.project_b)]},
+                {
+                    "name": "addRule",
+                    "args": [
+                        config,
+                        "",
+                        "keep the js shared scope change rule",
+                        str(self.project_a),
+                        "project",
+                    ],
+                },
+                {"name": "buildContext", "args": [config, str(self.project_b)]},
+                {
+                    "name": "addRule",
+                    "args": [
+                        config,
+                        "",
+                        "keep the js shared scope change rule",
+                        str(self.project_a),
+                        "global",
+                    ],
+                },
+                {
+                    "name": "addRule",
+                    "args": [
+                        config,
+                        "",
+                        "keep the js shared scope change rule",
+                        str(self.project_a),
+                    ],
+                },
+            ]
+        )
+        for item in results:
+            self.assertTrue(item["ok"], item)
+        self.assertEqual(results[0]["result"]["action"], "added")
+        self.assertEqual(results[0]["result"]["rule"]["scope"], "project")
+        self.assertEqual(results[1]["result"]["action"], "updated")
+        self.assertEqual(results[1]["result"]["rule"]["scope"], "global")
+        self.assertIn("keep the js shared scope change rule", results[2]["result"])
+        self.assertEqual(results[3]["result"]["action"], "updated")
+        self.assertEqual(results[3]["result"]["rule"]["scope"], "project")
+        self.assertNotIn("keep the js shared scope change rule", results[4]["result"])
+        self.assertEqual(results[5]["result"]["action"], "updated")
+        self.assertEqual(results[5]["result"]["rule"]["scope"], "global")
+        self.assertEqual(results[6]["result"]["action"], "unchanged")
+        self.assertEqual(results[6]["result"]["rule"]["scope"], "global")
+        stored = json.loads(js_store.read_text(encoding="utf-8"))["rules"]
+        self.assertEqual(stored[0]["scope"], "global")
 
 
 if __name__ == "__main__":

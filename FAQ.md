@@ -2,7 +2,7 @@
 
 [中文](FAQ.zh-CN.md) · [English](FAQ.md)
 
-This document describes the v0.8.2 behavior, including Stage B candidate hooks and the WorkBuddy, DSH, and Antigravity adapters (see `adapters/` and `ADAPTING.md`). Examples illustrate expected behavior; they are not fixed scripts or guaranteed model wording.
+This document describes the v0.8.3 behavior, including Stage B candidate hooks and the WorkBuddy, DSH, and Antigravity adapters (see `adapters/` and `ADAPTING.md`). Examples illustrate expected behavior; they are not fixed scripts or guaranteed model wording.
 
 ## FAQ
 

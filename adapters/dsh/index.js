@@ -29,6 +29,7 @@ const MAX_LOAD_RULES = 5;
 const MAX_SUGGESTED_RULES = 5;
 const MAX_RELEVANT_RULES = 3;
 const RELEVANCE_THRESHOLD = 0.12;
+const MAX_WHEN_CHARS = 240;
 const MAX_THEN_CHARS = 500;
 const SECTION_NAME = 'pressure-repair:approved-rules';
 const STORE_VERSION = 1;
@@ -40,6 +41,10 @@ const REQUIRED_RULE_FIELDS = [
   'status', 'created_at', 'updated_at',
 ];
 const STATUSES = new Set(['on', 'off', 'suggested', 'dismissed']);
+const SCOPES = ['project', 'global'];
+const DEFAULT_SCOPE = 'project';
+const MAX_PROJECT_ID_ALIASES = 500;
+const projectIdAliases = new Map();
 const INTEGER_LITERAL_RE = /^-?(?:0|[1-9]\d*)$/;
 
 const REWORK_SIGNAL_RE = /还是不对|又不对|又跑偏|跑偏了|又错了|你?改坏了?|又改坏|重做|返工|重来|根本没修|根本没改|(?<![A-Za-z0-9_])(?:still wrong|wrong again|try again|do (?:it|that) again|redo|rework|you broke|didn't fix|did not fix|not fixed|broken again|fail(?:s|ed)? again)(?![A-Za-z0-9_])/i;
@@ -1711,13 +1716,40 @@ function projectIdsForRoot(root, platform = process.platform) {
   return ids;
 }
 
-function acceptedProjectIds(project, platform = process.platform) {
-  if (project && typeof project.root === 'string' && project.root) {
-    const ids = projectIdsForRoot(project.root, platform);
-    if (project.id && !ids.includes(project.id)) ids.unshift(project.id);
-    return ids;
+function rememberProjectIds(ids) {
+  if (!ids || !ids.length) return;
+  const normalized = ids.map((id) => String(id));
+  const primary = normalized[0];
+  projectIdAliases.delete(primary);
+  projectIdAliases.set(primary, normalized);
+  while (projectIdAliases.size > MAX_PROJECT_ID_ALIASES) {
+    const oldest = projectIdAliases.keys().next().value;
+    projectIdAliases.delete(oldest);
   }
-  return project && project.id ? [project.id] : [];
+}
+
+function acceptedProjectIds(project, platform = process.platform) {
+  let ids;
+  if (project && typeof project.root === 'string' && project.root) {
+    ids = projectIdsForRoot(project.root, platform);
+    const ownId = project.id ? String(project.id) : '';
+    if (ownId && !ids.includes(ownId)) ids.unshift(ownId);
+  } else {
+    ids = project && project.id ? [String(project.id)] : [];
+  }
+  rememberProjectIds(ids);
+  return ids;
+}
+
+function ruleScope(rule) {
+  const value = rule && Object.prototype.hasOwnProperty.call(rule, 'scope')
+    ? rule.scope
+    : undefined;
+  return typeof value === 'string' && SCOPES.includes(value) ? value : DEFAULT_SCOPE;
+}
+
+function ruleAppliesToProject(rule, accepted) {
+  return ruleScope(rule) === 'global' || accepted.has(rule.project_id);
 }
 
 function projectIdentity(start) {
@@ -1734,6 +1766,7 @@ function projectIdentity(start) {
     probe = parent;
   }
   const ids = projectIdsForRoot(root);
+  rememberProjectIds(ids);
   return { id: ids[0], name: path.basename(root) || 'project', root };
 }
 
@@ -1758,7 +1791,6 @@ function parseStoreText(rawText) {
       throw new Error(`Unsupported rule store version ${JSON.stringify(version)}; this build supports version ${STORE_VERSION}. The store was not modified.`);
     }
   }
-  if (hasUnsafeNumberLiteral(rawText)) throw unsafeNumberError();
   for (const item of data.rules) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
       throw new Error('invalid rule record');
@@ -1770,7 +1802,12 @@ function parseStoreText(rawText) {
     if (!STATUSES.has(item.status)) {
       throw new Error(`unsupported status: ${item.status}`);
     }
+    if (Object.prototype.hasOwnProperty.call(item, 'scope')
+        && (typeof item.scope !== 'string' || !SCOPES.includes(item.scope))) {
+      throw new Error(`Rule store contains unsupported scope: ${JSON.stringify(item.scope)}`);
+    }
   }
+  if (hasUnsafeNumberLiteral(rawText)) throw unsafeNumberError();
   return { ...data, version: STORE_VERSION };
 }
 
@@ -2355,7 +2392,7 @@ function buildContext(config, cwd) {
   const accepted = new Set(acceptedProjectIds(project));
   const store = readStore(storePath(config));
   const active = store.rules
-    .filter((r) => accepted.has(r.project_id) && r.status === 'on')
+    .filter((r) => ruleAppliesToProject(r, accepted) && r.status === 'on')
     .sort((a, b) => {
       if (a.updated_at !== b.updated_at) return a.updated_at < b.updated_at ? 1 : -1;
       if (a.id === b.id) return 0;
@@ -2447,6 +2484,7 @@ function publicRule(rule) {
     when: rule.when,
     then: rule.then,
     status: rule.status,
+    scope: ruleScope(rule),
     created_at: rule.created_at,
     updated_at: rule.updated_at,
     origin: rule.origin ?? 'user',
@@ -2454,23 +2492,138 @@ function publicRule(rule) {
   };
 }
 
-function cleanCandidateThen(raw) {
+function normalizeScope(raw) {
+  if (raw === null || raw === undefined) return DEFAULT_SCOPE;
+  if (typeof raw !== 'string') throw new Error("scope must be 'project' or 'global'.");
+  const value = raw.trim().toLowerCase();
+  if (!SCOPES.includes(value)) throw new Error("scope must be 'project' or 'global'.");
+  return value;
+}
+
+function cleanRuleField(raw, field, maxLength, required) {
   const text = normalizeText(raw);
-  if (!text) throw new Error('then is required.');
-  if (Array.from(text).length > MAX_THEN_CHARS) {
-    throw new Error(`then is too long (maximum ${MAX_THEN_CHARS} characters).`);
+  if (!text) {
+    if (required) throw new Error(`${field} is required.`);
+    return '';
+  }
+  if (Array.from(text).length > maxLength) {
+    throw new Error(`${field} is too long (maximum ${maxLength} characters).`);
   }
   for (const ch of text) {
-    if (ch.codePointAt(0) < 32) throw new Error('then contains control characters.');
+    if (ch.codePointAt(0) < 32) throw new Error(`${field} contains control characters.`);
   }
   return text;
+}
+
+function cleanCandidateThen(raw) {
+  return cleanRuleField(raw, 'then', MAX_THEN_CHARS, true);
+}
+
+async function mutateStoreAsync(location, mutator) {
+  return withStoreLockAsync(location.file, () => {
+    for (let attempt = 0; ; attempt += 1) {
+      if (location.defaultStore) migrateLegacyStoreLocked(location.file);
+      const snapshot = readStoreSnapshot(location.file);
+      const outcome = mutator(snapshot.store);
+      if (!outcome.write) return outcome.result;
+      try {
+        writeStore(location.file, snapshot.store, { expectedRaw: snapshot.raw });
+      } catch (error) {
+        if (error && error.code === 'ECONFLICT' && attempt < 2) continue;
+        throw error;
+      }
+      return outcome.result;
+    }
+  });
+}
+
+export async function addRule(config, whenRaw, thenRaw, cwd, scope = null) {
+  const when = cleanRuleField(whenRaw, 'when', MAX_WHEN_CHARS, false);
+  const then = cleanRuleField(thenRaw, 'then', MAX_THEN_CHARS, true);
+  const requestedScope = scope === null || scope === undefined ? null : normalizeScope(scope);
+  const newScope = requestedScope === null ? DEFAULT_SCOPE : requestedScope;
+  const project = projectIdentity(cwd);
+  const accepted = new Set(acceptedProjectIds(project));
+  const location = resolveStoreLocation(config);
+  return mutateStoreAsync(location, (store) => {
+    for (const existing of store.rules) {
+      if (!ruleAppliesToProject(existing, accepted)) continue;
+      const sameText = casefoldText(existing.when) === casefoldText(when)
+        && casefoldText(existing.then) === casefoldText(then);
+      if (sameText || sameRuleKind(existing, { when, then })) {
+        if (existing.status === 'suggested') {
+          existing.status = 'on';
+          existing.scope = requestedScope !== null ? requestedScope : ruleScope(existing);
+          existing.updated_at = utcNow();
+          return { write: true, result: { action: 'approved', rule: publicRule(existing) } };
+        }
+        if (requestedScope !== null && requestedScope !== ruleScope(existing)) {
+          existing.scope = requestedScope;
+          existing.updated_at = utcNow();
+          return { write: true, result: { action: 'updated', rule: publicRule(existing) } };
+        }
+        const result = {
+          action: 'unchanged',
+          reason: 'matching rule already exists',
+          rule: publicRule(existing),
+        };
+        if (existing.status === 'off' || existing.status === 'dismissed') {
+          const action = existing.status === 'off' ? 'enable' : 'approve';
+          result.hint = `Matching rule is ${existing.status}; use ${action} ${existing.id} to reactivate it.`;
+        }
+        return { write: false, result };
+      }
+    }
+    const now = utcNow();
+    const rule = {
+      id: ruleId(project.id, when, then),
+      project_id: project.id,
+      project_name: project.name,
+      when,
+      then,
+      status: 'on',
+      scope: newScope,
+      created_at: now,
+      updated_at: now,
+      origin: 'user',
+      seen_count: 1,
+    };
+    store.rules.push(rule);
+    return { write: true, result: { action: 'added', rule: publicRule(rule) } };
+  });
+}
+
+export async function approveRule(config, ruleIdValue, cwd, scope = null) {
+  const requestedScope = scope === null || scope === undefined ? null : normalizeScope(scope);
+  const project = projectIdentity(cwd);
+  const accepted = new Set(acceptedProjectIds(project));
+  const location = resolveStoreLocation(config);
+  return mutateStoreAsync(location, (store) => {
+    const match = store.rules.find((rule) => rule.id === ruleIdValue);
+    if (!match) throw new Error(`Rule not found: ${ruleIdValue}`);
+    if (!accepted.has(match.project_id)) {
+      throw new Error('Rule belongs to a different project; run this command from that project.');
+    }
+    if (match.status === 'on') {
+      if (requestedScope === null || requestedScope === ruleScope(match)) {
+        return { write: false, result: { action: 'unchanged', rule: publicRule(match) } };
+      }
+      match.scope = requestedScope;
+      match.updated_at = utcNow();
+      return { write: true, result: { action: 'approved', rule: publicRule(match) } };
+    }
+    match.status = 'on';
+    match.scope = requestedScope !== null ? requestedScope : ruleScope(match);
+    match.updated_at = utcNow();
+    return { write: true, result: { action: 'approved', rule: publicRule(match) } };
+  });
 }
 
 function suggestCandidateInStore(project, store, then) {
   const shape = { when: '', then };
   const accepted = new Set(acceptedProjectIds(project));
   for (const existing of store.rules) {
-    if (!accepted.has(existing.project_id)) continue;
+    if (!ruleAppliesToProject(existing, accepted)) continue;
     if (!sameRuleKind(existing, shape)) continue;
     if (existing.status === 'suggested') {
       existing.seen_count = seenCountOf(existing) + 1;
@@ -2483,7 +2636,7 @@ function suggestCandidateInStore(project, store, then) {
     return { write: false, result: { action: 'existing', rule: publicRule(existing), project } };
   }
   const suggestedCount = store.rules.filter(
-    (r) => accepted.has(r.project_id) && r.status === 'suggested',
+    (r) => ruleAppliesToProject(r, accepted) && r.status === 'suggested',
   ).length;
   if (suggestedCount >= MAX_SUGGESTED_RULES) {
     return { write: false, result: { action: 'capped', rule: null, project } };
@@ -2496,6 +2649,7 @@ function suggestCandidateInStore(project, store, then) {
     when: '',
     then,
     status: 'suggested',
+    scope: DEFAULT_SCOPE,
     created_at: now,
     updated_at: now,
     origin: 'hook-candidate',
@@ -2528,13 +2682,19 @@ async function suggestCandidate(config, then, cwd) {
 }
 
 function relevantRules(config, projectId, prompt, allowedProjectIds = null) {
-  const accepted = new Set(allowedProjectIds && allowedProjectIds.length
-    ? allowedProjectIds : [projectId]);
-  accepted.add(projectId);
+  const projectObject = projectId && typeof projectId === 'object' ? projectId : null;
+  const primaryId = String(projectObject ? (projectObject.id ?? '') : (projectId ?? ''));
+  let defaultIds;
+  if (projectObject) defaultIds = acceptedProjectIds(projectObject);
+  else defaultIds = projectIdAliases.get(primaryId) || [primaryId];
+  const accepted = new Set(
+    allowedProjectIds && allowedProjectIds.length ? allowedProjectIds : defaultIds,
+  );
+  accepted.add(primaryId);
   const store = readStore(storePath(config));
   const promptFeatures = featureWeights(prompt);
   return store.rules
-    .filter((r) => accepted.has(r.project_id) && r.status === 'on')
+    .filter((r) => ruleAppliesToProject(r, accepted) && r.status === 'on')
     .map((r) => ({ score: weightedSimilarity(featureWeights(formatRule(r)), promptFeatures), rule: r }))
     .filter((x) => x.score >= RELEVANCE_THRESHOLD)
     .sort((a, b) => (

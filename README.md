@@ -26,7 +26,7 @@ Here, "harness" means the guardrails around the model: no extra model call to de
 
 That is the line between this and its neighbours. Memory layers that absorb observations automatically can drift without anyone signing off on the change. Harness frameworks that edit configuration on their own change the ground rules while you are mid-task. Pressure Repair keeps memory deliberately plain: human-approved text, stored locally, loaded under a cap, with no implicit drift.
 
-> **Version note:** the latest Release is **v0.8.2**. It fixes hook stdin encoding on Chinese Windows (UTF-8 payloads were misdecoded under GBK, silently breaking rework detection), concurrent-write and lock-wait robustness, JS/Python candidate parity, and macOS case-insensitive project identity with legacy rule compatibility; 75 regression tests. Core skill behavior is unchanged from v0.5.2.
+> **Version note:** the latest Release is **v0.8.3**. It fixes hook stdin encoding on Chinese Windows (UTF-8 payloads were misdecoded under GBK, silently breaking rework detection), concurrent-write and lock-wait robustness, JS/Python candidate parity, and macOS case-insensitive project identity with legacy rule compatibility; 88 regression tests. Core skill behavior is unchanged from v0.5.2.
 
 ### Why rule memory exists
 
@@ -92,15 +92,15 @@ install both.
 
 #### Plugin: recommended, includes hooks
 
-For the current v0.8.2 Release:
+For the current v0.8.3 Release:
 
 ```bash
-codex plugin marketplace add haikuist/pressure-repair --ref v0.8.2
+codex plugin marketplace add haikuist/pressure-repair --ref v0.8.3
 codex plugin add pressure-repair@pressure-repair
 codex plugin list
 ```
 
-For unreleased `main`, replace `--ref v0.8.2` with `--ref main`. Start a new
+For unreleased `main`, replace `--ref v0.8.3` with `--ref main`. Start a new
 Codex session after installation so the bundled skill and hooks load. The
 marketplace uses `.agents/plugins/marketplace.json`, the plugin manifest is
 `.codex-plugin/plugin.json`, and the hook configuration is
@@ -145,12 +145,12 @@ claude plugin list
 
 Start a new session after installation to run the `SessionStart` hook. The plugin uses `.claude-plugin/plugin.json` and `hooks/hooks.json`.
 
-#### v0.8.2 Release archive: one-session plugin load
+#### v0.8.3 Release archive: one-session plugin load
 
-To test the exact v0.8.2 Release asset without a persistent installation:
+To test the exact v0.8.3 Release asset without a persistent installation:
 
 ```bash
-claude --plugin-url "https://github.com/haikuist/pressure-repair/releases/download/v0.8.2/pressure-repair-0.8.2.zip"
+claude --plugin-url "https://github.com/haikuist/pressure-repair/releases/download/v0.8.3/pressure-repair-0.8.3.zip"
 ```
 
 `--plugin-url` loads the archive for that session only. It does not install the
