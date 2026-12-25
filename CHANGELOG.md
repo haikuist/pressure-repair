@@ -29,6 +29,7 @@ All notable changes to Pressure Repair are documented here. The format follows [
 - Confirmation-tail follow-up: option-question filtering now preserves clauses with reusable-rule cues instead of discarding the whole comma chunk. Corrections such as `以后...，懂吗？` and `keep..., correct?` survive, while plain proposal/confirmation questions remain silent and cannot flood the five-candidate queue. Added one dual-end regression test (159 tests).
 
 - Windows Codex P0 fix: replace nested PowerShell hook commands with direct `python -X utf8 "$env:PLUGIN_ROOT/..."` commands so SessionStart and UserPromptSubmit execute and inject 2 resident + up to 3 dynamic rules. `mute <rule-id> once` now requires `--session`; omitting `once` is an explicit global mute, so repeated model CLI calls cannot silently turn a one-session mute into a wildcard global mute (159 tests).
+- Cross-platform retrieval path fix: resolve absolute root and file paths together before `file_globs` matching, so Windows/macOS symlink, short-path, or other realpath aliases cannot leave an in-project `tests/**` rule unmatched and let keyword-only rules outrank it. Added a Python/DSH alias regression while keeping the full suite at 159 tests.
 ## [0.8.3] — 2026-12-23
 
 Rule scope layering: approved rules can now be project-scoped (default) or global.

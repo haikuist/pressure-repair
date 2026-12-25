@@ -2023,17 +2023,17 @@ def _normalize_context_path(raw: str, root: Optional[Path]) -> str:
         return ""
     if root is not None:
         try:
-            raw_path = Path(raw)
+            raw_path = Path(raw).resolve()
             if raw_path.is_absolute():
-                rel = os.path.relpath(str(raw_path), str(root)).replace("\\", "/")
+                rel = os.path.relpath(str(raw_path), str(Path(root).resolve())).replace("\\", "/")
                 if rel != ".." and not rel.startswith("../"):
                     text = rel
                 else:
                     try:
-                        common = os.path.commonpath([str(root), str(raw_path)])
+                        common = os.path.commonpath([str(Path(root).resolve()), str(raw_path)])
                     except ValueError:
                         common = ""
-                    if common and os.path.normcase(common) == os.path.normcase(str(root)):
+                    if common and os.path.normcase(common) == os.path.normcase(str(Path(root).resolve())):
                         text = rel
             else:
                 root_text = str(root).replace("\\", "/").rstrip("/")

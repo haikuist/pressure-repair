@@ -2795,7 +2795,7 @@ function normalizeContextPath(raw, root) {
     const rootText = String(root).replace(/\\/g, '/').replace(/\/+$/, '');
     if (path.isAbsolute(String(raw))) {
       try {
-        const rel = path.relative(path.resolve(String(root)), path.resolve(String(raw)))
+        const rel = path.relative(resolveRealPathLoose(String(root)), resolveRealPathLoose(String(raw)))
           .replace(/\\/g, '/');
         if (rel && rel !== '..' && !rel.startsWith('../')) text = rel;
       } catch { /* keep raw */ }

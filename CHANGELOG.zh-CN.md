@@ -29,6 +29,7 @@
 - 确认尾巴误吞修复：选项疑问句过滤不再丢弃含可复用规则线索的子句，`以后...，懂吗？`、`keep..., correct?` 等明确纠正可正常提取；普通提议/确认问句仍保持静默，不会挤满 5 槽候选队列。新增 1 个双端回归测试（159 个测试）。
 
 - Windows Codex P0 修复：hook 改为直接执行 `python -X utf8 "$env:PLUGIN_ROOT/..."`，移除被外层展开的嵌套 PowerShell，SessionStart 与 UserPromptSubmit 可实际注入 2 常驻 + 最多 3 动态。`mute <规则 ID> once` 现在必须提供 `--session`；不带 `once` 才是显式全局静音，避免模型重复调用 CLI 把单会话静音写成通配全局静音（159 个测试）。
+- 跨平台检索路径修复：绝对路径的 root 与文件在 `file_globs` 匹配前统一 realpath，避免 Windows/macOS 的软链接、短路径等 realpath 别名使项目内 `tests/**` 规则漏配并被纯关键词规则抢占首位。补充 Python/DSH 别名回归，测试总数保持 159 项。
 ## [0.8.3] — 2026-12-23
 
 规则作用域分层：已批准规则现在可分项目级（默认）与全局级。

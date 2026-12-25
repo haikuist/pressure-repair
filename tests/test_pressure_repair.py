@@ -212,7 +212,7 @@ class RepairRulesTests(unittest.TestCase):
             "buildContext, userTextOf, logEvent, reclaimStaleLock, ruleId, "
             "seenCountOf, ruleSource, publicRule, normalizeText, casefoldText, "
             "canonicalizeProjectPath, fsyncDirectory, canonicalJson, "
-            "projectIdsForRoot, selectSyncRules, renderSyncBody, sanitizeSyncText, "
+            "projectIdsForRoot, normalizeContextPath, selectSyncRules, renderSyncBody, sanitizeSyncText, "
             "parseSyncBlock, applySyncBlock, syncSha256, globMatch, ruleTags, "
             "ruleFileGlobs, ruleSupersedes, ruleLastTriggeredAt, "
             "selectResidentRules, retrieveInjection, muteRuleOnce, "
@@ -236,6 +236,19 @@ for (const op of request.ops) {
       case 'projectIdentity':
         result = mod.projectIdentity(op.args[0]);
         break;
+      case 'normalizeContextPathAlias': {
+        const originalRealpath = fs.realpathSync;
+        const alias = op.args[2];
+        const real = op.args[3];
+        fs.realpathSync = (candidate) => String(candidate).startsWith(alias)
+          ? String(candidate).replace(alias, real) : originalRealpath(candidate);
+        try {
+          result = mod.normalizeContextPath(op.args[0], op.args[1]);
+        } finally {
+          fs.realpathSync = originalRealpath;
+        }
+        break;
+      }
       case 'extractCandidate':
         result = mod.extractCandidate(op.args[0]);
         break;
@@ -9936,6 +9949,33 @@ process.stdout.write(JSON.stringify({
         )
         self.assertEqual(js_results[1]["result"], [])
         self.assertEqual(js_results[2]["result"], [])
+
+        # Absolute file paths must be resolved with the root as one unit so a
+        # symlink/short-path alias cannot make an in-project tests/** rule miss.
+        alias_root = Path(self._temp.name) / "path-alias"
+        real_root = Path(self._temp.name) / "path-real"
+        alias_file = str(alias_root / "tests" / "test_a.py")
+        original_resolve = Path.resolve
+
+        def resolve_alias(value):
+            text = str(value)
+            if text.startswith(str(alias_root)):
+                return real_root / text[len(str(alias_root)):].lstrip("/\\")
+            return original_resolve(value)
+
+        with mock.patch.object(Path, "resolve", new=resolve_alias):
+            normalized_alias = RR._normalize_context_path(alias_file, real_root)
+        self.assertEqual(normalized_alias, "tests/test_a.py")
+        js_alias = self.run_dsh_ops(
+            [
+                {
+                    "name": "normalizeContextPathAlias",
+                    "args": [alias_file, str(real_root), str(alias_root), str(real_root)],
+                }
+            ]
+        )[0]
+        self.assertTrue(js_alias["ok"], js_alias)
+        self.assertEqual(js_alias["result"], normalized_alias)
 
     def test_retrieval_history_stats_always_add_and_legacy_defaults(self) -> None:
         code, out, err = self.run_main(
