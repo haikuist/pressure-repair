@@ -2,8 +2,8 @@
 //
 // Two mechanisms, mirroring the Codex/Claude hooks and the WorkBuddy adapter:
 //   1. A system-prompt section whose provider reads the shared rule store
-//      (~/.pressure-repair/rules.json) and injects up to 5 user-approved
-//      rules for the session's project at assembly time.
+//      (~/.pressure-repair/rules.json) and injects up to 2 resident project
+//      rules at assembly time, plus up to 3 dynamic rules per task turn.
 //   2. An agent/pre-step listener that watches user prompts for rework
 //      signals, stores a `suggested` candidate rule (never active until
 //      the user approves), and appends relevant approved rules plus a
@@ -25,9 +25,13 @@ import crypto from 'node:crypto';
 export const name = 'pressure-repair';
 export const inject = ['systemPrompt', 'agents'];
 
-const MAX_LOAD_RULES = 5;
+const MAX_INJECTION_RULES = 5;
+const MAX_RESIDENT_RULES = 2;
+const MAX_DYNAMIC_RULES = 3;
+// Backwards-compatible name: session start now fills resident slots only.
+const MAX_LOAD_RULES = MAX_RESIDENT_RULES;
 const MAX_SUGGESTED_RULES = 5;
-const MAX_RELEVANT_RULES = 3;
+const MAX_RELEVANT_RULES = MAX_DYNAMIC_RULES;
 const RELEVANCE_THRESHOLD = 0.12;
 const MAX_WHEN_CHARS = 240;
 const MAX_THEN_CHARS = 500;
@@ -43,15 +47,62 @@ const REQUIRED_RULE_FIELDS = [
 const STATUSES = new Set(['on', 'off', 'suggested', 'dismissed']);
 const SCOPES = ['project', 'global'];
 const DEFAULT_SCOPE = 'project';
+const DEFAULT_SOURCE = 'user';
+const SOURCES = ['user', 'hook-candidate'];
+const MAX_SAFE_SEEN_COUNT = Number.MAX_SAFE_INTEGER;
+const MAX_SYNC_RULES = 5;
+const SYNC_TARGETS = ['CLAUDE.md', 'AGENTS.md', '.cursorrules', '.pressure-repair/RULES.md'];
+const SYNC_START_PREFIX = '<!-- pressure-repair:start';
+const SYNC_END_MARKER = '<!-- pressure-repair:end -->';
+const SYNC_BODY_HEADER = '## Pressure Repair rules';
+const SYNC_START_RE = /^<!--[ \t]*pressure-repair:start[ \t]+count=([0-9]{1,16})[ \t]+sha256=([0-9a-f]{8})[ \t]*-->$/;
+const SYNC_MAX_COUNT = MAX_SAFE_SEEN_COUNT;
+const MIN_SYNC_TIMESTAMP_MS = -Number.MAX_SAFE_INTEGER;
 const MAX_PROJECT_ID_ALIASES = 500;
 const projectIdAliases = new Map();
 const INTEGER_LITERAL_RE = /^-?(?:0|[1-9]\d*)$/;
+const INJECTION_HEADER_ZH = '若与用户当前显式指令冲突，以当前指令为准。';
+const INJECTION_LOG_NAME = 'injection.log';
+const SESSION_MUTES_NAME = 'session-mutes.json';
+const LATIN_TOKEN_RE = /[a-z0-9]+/g;
+const MUTE_COMMAND_RE = /^\s*mute\s+([A-Za-z0-9_.:-]+)(?:\s+(once))?\s*$/i;
+const EXPLICIT_OVERRIDE_RE = /这次(?:临时|先不|不用|跳过|忽略|就别)|临时跳过|这次用.+?(?:不用|别用)|跳过(?:测试|检查|校验)|不用(?:跑|执行|运行)(?:测试|检查)?|(?<![A-Za-z0-9_])(?:this time|for this one)\s+(?:skip|ignore|use\b|don['’]t\b)|ignore\s+(?:the\s+)?(?:stored\s+)?rules?|temporarily\s+skip/i;
+const CHAT_PROMPT_RE = /^\s*(?:hi|hello|hey|thanks|thank\s+you|ok(?:ay)?|cool|sure|你好|您好|谢谢|好的|嗯+|哈哈+|嗨)[\s!,.，。!?？~～]*$/i;
+const READ_ONLY_EXPLAIN_RE = /^\s*(?:please\s+)?(?:explain|describe|tell\s+me\s+about|what\s+(?:is|are|does)|why\b|how\s+(?:does|do)\b)|^\s*(?:请)?(?:解释一下|解释|介绍一下|说明一下|什么是|为什么|如何理解)/i;
+const EDIT_ACTION_CUE_RE = /改|修|写|创建|删除|新增|运行|执行|提交|测试|重构|部署|回滚|撤销|替换|调整|(?<![A-Za-z0-9_])(?:fix|edit|write|change|update|run|commit|refactor|add|remove|create|delete|deploy|revert|test|migrate|build)(?![A-Za-z0-9_])/i;
+const TASK_TYPE_TAG_SYNONYMS = {
+  test: 'test', tests: 'test', testing: 'test', spec: 'test', specs: 'test', tdd: 'test',
+  doc: 'doc', docs: 'doc', documentation: 'doc', readme: 'doc', markdown: 'doc',
+  code: 'code', coding: 'code', dev: 'code', development: 'code',
+  git: 'git', vcs: 'git', commit: 'git',
+  infra: 'infra', devops: 'infra', ops: 'infra', deploy: 'infra', ci: 'infra', config: 'infra',
+};
 
-const REWORK_SIGNAL_RE = /还是不对|又不对|又跑偏|跑偏了|又错了|你?改坏了?|又改坏|重做|返工|重来|根本没修|根本没改|(?<![A-Za-z0-9_])(?:still wrong|wrong again|try again|do (?:it|that) again|redo|rework|you broke|didn't fix|did not fix|not fixed|broken again|fail(?:s|ed)? again)(?![A-Za-z0-9_])/i;
-const RULE_CUE_RE = /不要|不能|不准|不许|保留|保持|只修|只改|只调整|必须|应该|以后|下次|别再|不要再|别改|别动|别把|别让|别用|别加|别删|避免|(?<![A-Za-z0-9_])(?:do not|don't|never|keep|preserve|only|must|should|next time|from now on|avoid|stop)(?![A-Za-z0-9_])/i;
-const META_CLAUSE_RE = /^(?:请)?(?:别|不要)?(?:解释|说明|废话|道歉)|^直接给|^直接告诉|^只回复|^不要说太多|^(?:no explanation|don't explain|do not explain|just give|reply only|say only)(?![A-Za-z0-9_])/i;
-const REWORK_PREFIX_ZH_RE = /^(?:(?:还是不对|又不对|又错了|又跑偏了?|跑偏了?|你?改坏了?|重做|返工|重来)[，,：:\s-]*)/;
-const REWORK_PREFIX_EN_RE = /^(?:(?:still wrong|wrong again|try again|do (?:it|that) again|redo|rework|you broke it|it broke|broken again|fail(?:s|ed)? again)[\s,:;-]*)/i;
+const CAPTURE_GUIDANCE = "Pressure Repair rule capture is ready: if the user corrects your work in a way that reveals a reusable preference (not a one-off edit), after completing the repair, propose it as a When/Then rule and ask whether to save it with `repair_rules.py add --when ... --then ...`. To correct a suggested candidate, use `repair_rules.py approve <id> --when ... --then ...`; otherwise dismiss it. Only propose genuinely reusable ones; the current user instruction always overrides stored rules.";
+const REWORK_SIGNAL_RE = /还是不对|又不对|又跑偏|跑偏了|又错了|你改坏了?|又改坏|重做|返工|重来|根本没修|根本没改|不对(?=[，,])|(?<![写算看听搞弄])错了(?=[，,])|答案有误|不正确(?=[，,])|你错了|你?搞错了?|你?弄错了?|你?理解错了?|搞反了|(?<![A-Za-z0-9_])(?:still wrong|wrong again|try again|do (?:it|that) again|redo|rework|you broke|didn['’]t fix|did not fix|not fixed|broken again|fail(?:s|ed)? again|that['’]s not what|not what I|you misunderstood|I meant|I wanted|change it to|incorrect|fix (?:it )?this|that['’]s wrong|that is wrong|you['’]re wrong|wrong approach|not what I (?:asked|meant|want))(?![A-Za-z0-9_])/i;
+const RULE_CUE_RE = /不要|不能|不准|不许|保留|保持|只修|只改|只调整|必须|应该|以后|下次|别再|不要再|别改|别动|别把|别让|别用|别加|别删|避免|改成|换成|恢复|还原|回退|撤销|我要的是|我是要|我想要|我希望|我喜欢|请用|改用|使用|(?<![引费信通作日使不用])用(?!户|途|法|心|力|于|品|量)|更好|更(?:简洁|短|清楚|清晰|简单|准确|稳定|安全)|互换|交换|对调|(?<![A-Za-z0-9_])(?:do not|don['’]t|never|keep|preserve|only|must|should|next time|from now on|avoid|stop|change (?:it )?to|change to|use|restore|revert|undo|I want(?:ed)?|I need|I['’]d like|would like|make it|set it|prefer|better)(?![A-Za-z0-9_])/i;
+const META_CLAUSE_RE = /^(?:请)?(?:别|不要)?(?:解释|说明|废话|道歉)|^直接给|^直接告诉|^只回复|^不要说太多|^(?:no explanation|don['’]t explain|do not explain|just give|reply only|say only)(?![A-Za-z0-9_])/i;
+const REWORK_PREFIX_ZH_RE = /^(?:(?:还是不对|又不对|不对|又错了|错了|又跑偏了?|跑偏了?|你?改坏了?|重做|返工|重来|搞反了|你?搞错了?|你?弄错了?|你?理解错了?|不是这样|答案有误|不正确)[，,：:\s\-—–]*)/;
+const REWORK_PREFIX_EN_RE = /^(?:(?:no(?=[\s,:;\-—–])|still wrong|wrong again|try again|do (?:it|that) again|redo|rework|you broke(?: it)?|it broke|broken again|fail(?:s|ed)? again|did(?:n['’]t| not) fix(?: it)?|that['’]s not what(?: I)?(?: asked| meant| want)?|not what I(?: asked| meant| want)?|you misunderstood(?:\s+the question)?|that['’]s wrong|that is wrong|you['’]re wrong|wrong approach|this is incorrect|that['’]s incorrect|incorrect|fix (?:it )?this)[\s,:;\-—–]*)+/i;
+const CAPTURE_QUESTION_START_RE = /^(?:(?:and|but|so)\s+)?(?:what\s+(?:is|are|was|were|do|does|did|should|can|could|would|will|has|have)\b|why\b|how\s+(?:do|does|did|can|could|should|would|is|are|to)\b|when\s+(?:do|does|did|is|are|should|can|will)\b|where\b|which\b|who\b|(?:is|are|was|were|am|do|does|did|can|could|should|would|will|shall|may|might|have|has)\s+(?:you|we|i|they|he|she|it|this|that|these|those|the|a|an|there|my|your|our|his|her|its|any)\b)/i;
+const CAPTURE_CJK_QUESTION_RE = /怎么|为什么|为何|如何|什么|哪(?:个|些|里|儿|种|边)?|谁|多少|是否|能不能|可不可以|要不要|该不该|是不是|对不对|行不行|好不好|有没有|吗\s*$|呢\s*$/;
+const ONE_OFF_CLAUSE_RE = /这次|这回|刚才|刚刚|这份|那份|这条|那条|这张|那张|第\s*[0-9]+\s*[张行页条个段]|还是按原样|\b(?:just asked|this file|that file|this commit|that commit|this edit|that edit|this one|that one|only in this|table header|old header|old topics|for now|this time|just now)\b/i;
+const SELF_ERROR_CLAUSE_RE = /(?<!不是)我(?:理解|搞|弄|记|看)错|我刚才/;
+const FRAGMENT_CLAUSE_RE = /^(?:it|this|that|these|those|they|he|she)\s+(?:is|are|was|were|should|would|could|can|must|has|have|had|will|shall|may|might)\b|^(?:这个|那个|这种|那种|这样|那样|这里|那里)(?:提示|问题|现象|情况|东西|地方|部分|片段|引用)|^(?:这|那)(?:段|条|张|份)(?:引用|内容|代码|文字|说明)?/i;
+const PERSISTENT_RULE_CUE_RE = /以后|往后|今后|下次|每次|永远|始终|一律|统一|\b(?:from now on|always|never|every|each time|next time)\b/i;
+const REUSABLE_CUE_RE = /以后|往后|今后|下次|每次|永远|始终|一律|统一|所有|全部|必须|应该|不要|不能|不准|不许|禁止|别再|别把|别让|别用|别改|别动|保留|保持|避免|\b(?:from now on|always|never|every|each time|next time|must|should|do not|don['’]t|avoid|keep|preserve|all)\b/i;
+const OPTION_QUESTION_MARKER_RE = /还是(?!不对)|或者|或是|抑或|(?:^|\s)or(?:\s|$)/i;
+const QUESTION_PROPOSAL_RE = /^(?:建议|可以|不如|要不要|(?:我们|咱们|大家)(?:可以|能|应该|要|先|再)?|(?:we|i|you)\s+(?:can|could|should|would|might|may|will)\b|maybe\b|perhaps\b|or\b|and\b|but\b)/i;
+const QUESTION_CONFIRMATION_TAIL_RE = /^(?:好(?:吗|不好|不)|行(?:吗|不行|不)|成(?:吗|不)|对(?:吗|不|吧|么)|可以(?:吗|么)|中(?:不中|不|吗|么)|妥(?:不妥|不|吗|么)|[\u4e00-\u9fff]不[\u4e00-\u9fff]|[\u4e00-\u9fff](?:吗|么)|(?:你|您)?(?:看|觉得|说)(?:呢|怎么样|如何|行不行|行吗|好吗|对不对|可不可以|咋样|咋办)?|怎么样|如何|咋样|咋办|是吧|对吧|对不|对么|呢|what do you think|what do you say|how does that sound|(?:does|would|will) (?:that|this) (?:sound|work)(?: (?:good|ok|okay|fine|right|alright))?|should (?:we|i|you) do (?:that|this)|should (?:we|i)|shall (?:we|i)|(?:is|would) (?:that|this) (?:ok|okay|fine|good|right|alright)(?: with you)?|(?:isn['’]t|aren['’]t|doesn['’]t|don['’]t|won['’]t)\s+(?:it|that|this|we|you|they)|(?:does|would|will) (?:that|this) work(?: for you)?|works for you|sound good|sounds good|does that make sense|do you agree|don['’]t you think|you know|you see|any thoughts|thoughts|yeah|yea|yep|yup|ya|eh|huh|hmm+|uh-huh|innit|sure|cool|deal|fair|agreed|correct|true|right|okay|ok|alright|all right)\??$/i;
+const DIRECTIVE_CUE_RE = /改成|换成|改用|请用|使用|恢复|还原|回退|撤销|保留|保持|互换|交换|对调|(?<![引费信通作日使不用])用(?!户|途|法|心|力|于|品|量)|(?<![A-Za-z0-9_])(?:change (?:it )?to|change to|use|restore|revert|undo|keep|preserve|make it|set it)(?![A-Za-z0-9_])/i;
+const SPECIFIC_OBJECT_CLAUSE_RE = /^把/;
+const PAIRED_THIS_TIME_RE = /这次|这回|this time/i;
+const PAIRED_NEXT_RE = /^下次(?:再|还是)/;
+const CONTINUATION_CLAUSE_RE = /^(?:not\b|but not\b|rather than\b|instead of\b|而不是|不是)/i;
+const CANDIDATE_PREFIX_ZH_RE = /^(?:我要的是|我是要|我想要|我希望|我喜欢|我是说)\s*/;
+const CANDIDATE_PREFIX_EN_RE = /^(?:what\s+I\s+wanted\s+(?:was|is)\s+|I(?:['’]d like|\s+(?:want|wanted|need|prefer|would like))\s+(?:you\s+to\s+)?)/i;
+const CANDIDATE_DEMONSTRATIVE_ZH_RE = /^(?:这个|那个|这些|那些|这|那)(?=[\u4e00-\u9fffA-Za-z0-9_])/;
+const CANDIDATE_DEMONSTRATIVE_EN_RE = /^(?:this|that)\s+(?=[A-Za-z0-9_])/i;
 const CJK_RUN_RE = /[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+/g;
 const CJK_ANY_RE = /[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/;
 const LATIN_WORD_RE = /[a-z0-9]+/g;
@@ -1748,8 +1799,121 @@ function ruleScope(rule) {
   return typeof value === 'string' && SCOPES.includes(value) ? value : DEFAULT_SCOPE;
 }
 
+const SOURCE_TRIM_RE = /^[\t\n\v\f\r \u001c-\u001f\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\t\n\v\f\r \u001c-\u001f\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g;
+
+function normalizeSourceValue(value) {
+  if (typeof value !== 'string') return null;
+  const text = casefoldText(value.replace(SOURCE_TRIM_RE, ''));
+  if (text === 'hook') return 'hook-candidate';
+  if (SOURCES.includes(text)) return text;
+  return null;
+}
+
+function ruleSource(rule) {
+  for (const key of ['source', 'origin']) {
+    if (!rule || !Object.prototype.hasOwnProperty.call(rule, key)) continue;
+    const value = normalizeSourceValue(rule[key]);
+    if (value !== null) return value;
+  }
+  return DEFAULT_SOURCE;
+}
+
 function ruleAppliesToProject(rule, accepted) {
   return ruleScope(rule) === 'global' || accepted.has(rule.project_id);
+}
+
+function trimSharedText(value) {
+  return String(value ?? '').replace(SOURCE_TRIM_RE, '');
+}
+
+function sameStringList(left, right) {
+  return left.length === right.length && left.every((item, index) => item === right[index]);
+}
+
+function normalizeStringList(value) {
+  if (!Array.isArray(value)) return [];
+  const result = [];
+  for (const item of value) {
+    if (typeof item === 'string') {
+      const text = trimSharedText(item);
+      if (text && !result.includes(text)) result.push(text);
+    }
+  }
+  return result;
+}
+
+function ruleTags(rule) {
+  return normalizeStringList(rule && rule.tags);
+}
+
+function ruleFileGlobs(rule) {
+  return normalizeStringList(rule && rule.file_globs);
+}
+
+function ruleSupersedes(rule) {
+  const value = rule && rule.supersedes;
+  if (typeof value !== 'string') return null;
+  const text = trimSharedText(value);
+  return text || null;
+}
+
+function ruleLastTriggeredAt(rule) {
+  const value = rule && rule.last_triggered_at;
+  if (typeof value !== 'string') return null;
+  const text = trimSharedText(value);
+  return text || null;
+}
+
+function nonnegCountOf(value) {
+  if (value === null || value === undefined || typeof value === 'boolean') return null;
+  let number;
+  if (typeof value === 'string') {
+    const trimmed = trimSharedText(value);
+    if (!/^[+-]?[0-9]+(?:_[0-9]+)*$/.test(trimmed)) return null;
+    number = Number(trimmed.replace(/_/g, ''));
+  } else if (typeof value === 'number') {
+    number = value;
+  } else {
+    return null;
+  }
+  if (!Number.isFinite(number)) return null;
+  const count = Math.trunc(number);
+  return count >= 0 && count <= MAX_SAFE_SEEN_COUNT ? count : null;
+}
+
+function ruleAlways(rule) {
+  if (!rule || typeof rule !== 'object' || !Object.prototype.hasOwnProperty.call(rule, 'always')) {
+    return false;
+  }
+  const value = rule.always;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  if (typeof value === 'string') {
+    return ['1', 'true', 'yes', 'on'].includes(casefoldText(trimSharedText(value)));
+  }
+  return false;
+}
+
+function ruleReinforceCount(rule) {
+  if (rule && typeof rule === 'object' && Object.prototype.hasOwnProperty.call(rule, 'reinforce_count')) {
+    const value = nonnegCountOf(rule.reinforce_count);
+    if (value !== null) return value;
+  }
+  return rule && typeof rule === 'object' ? seenCountOf(rule) : 1;
+}
+
+function ruleHits(rule) {
+  if (!rule || typeof rule !== 'object' || !Object.prototype.hasOwnProperty.call(rule, 'hits')) {
+    return 0;
+  }
+  const value = nonnegCountOf(rule.hits);
+  return value === null ? 0 : value;
+}
+
+function ensureProjectScopeChangeAllowed(rule, targetScope, accepted) {
+  if (targetScope === 'project' && !accepted.has(rule.project_id)) {
+    throw new Error('Rule belongs to a different project; run this command from that project.');
+  }
 }
 
 function projectIdentity(start) {
@@ -1929,6 +2093,16 @@ function isUnsafeNumberLiteral(literal) {
   return JSON.stringify(parsed) !== literal;
 }
 
+function isSeenCountNumberAt(text, position) {
+  let i = position - 1;
+  while (i >= 0 && /\s/.test(text[i])) i -= 1;
+  if (text[i] !== ':') return false;
+  i -= 1;
+  while (i >= 0 && /\s/.test(text[i])) i -= 1;
+  if (text[i] !== '"') return false;
+  return text.slice(i - 11, i + 1) === '"seen_count"';
+}
+
 function hasUnsafeNumberLiteral(text) {
   const numberRe = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
   let i = 0;
@@ -1945,7 +2119,10 @@ function hasUnsafeNumberLiteral(text) {
         i += 1;
         continue;
       }
-      if (isUnsafeNumberLiteral(match[0])) return true;
+      // `seen_count` is coerced with a shared fallback rule on both hosts, so
+      // legacy numeric spellings there must not make the whole store unreadable
+      // to JS; seenCountOf bounds/truncates the parsed value identically.
+      if (!isSeenCountNumberAt(text, i) && isUnsafeNumberLiteral(match[0])) return true;
       i = numberRe.lastIndex;
       continue;
     }
@@ -2030,7 +2207,44 @@ function writeStore(file, data, options = {}) {
     }
   }
   ensurePrivateDir(path.dirname(file));
-  const payload = JSON.stringify({ ...data, version: STORE_VERSION }, null, 2) + '\n';
+  const writeData = {
+    ...data,
+    version: STORE_VERSION,
+    rules: data.rules.map((rule) => {
+      if (!rule || typeof rule !== 'object' || Array.isArray(rule)) return rule;
+      const out = { ...rule };
+      if (Object.prototype.hasOwnProperty.call(rule, 'seen_count')) {
+        out.seen_count = seenCountOf(rule);
+      }
+      if (Object.prototype.hasOwnProperty.call(rule, 'reinforce_count')) {
+        const value = nonnegCountOf(rule.reinforce_count);
+        out.reinforce_count = value === null ? seenCountOf(rule) : value;
+      }
+      if (Object.prototype.hasOwnProperty.call(rule, 'hits')) {
+        const value = nonnegCountOf(rule.hits);
+        out.hits = value === null ? 0 : value;
+      }
+      if (Object.prototype.hasOwnProperty.call(rule, 'always')) {
+        out.always = ruleAlways(rule);
+      }
+      return out;
+    }),
+  };
+  let payload;
+  try {
+    payload = JSON.stringify(
+      writeData,
+      (key, value) => {
+        if (typeof value === 'number' && !Number.isFinite(value)) {
+          throw new Error('non-finite number in rule store');
+        }
+        return value;
+      },
+      2,
+    ) + '\n';
+  } catch (error) {
+    throw new Error(`Refusing to write rule store: ${(error && error.message) || error}`);
+  }
   if (exclusive) {
     // Exclusive create: fails with EEXIST if another writer created the file
     // after our lock/check, so an existing home store is never overwritten.
@@ -2387,70 +2601,719 @@ function formatRule(rule) {
   return when ? `When ${when}: ${then}` : then;
 }
 
-function buildContext(config, cwd) {
+function sessionMutesFile(config) {
+  return path.join(path.dirname(resolveStoreLocation(config).file), SESSION_MUTES_NAME);
+}
+
+function readSessionMutesFile(file) {
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    return {};
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+  const raw = data.mutes;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const mutes = {};
+  for (const [session, ruleIds] of Object.entries(raw)) {
+    if (typeof session !== 'string' || !Array.isArray(ruleIds)) continue;
+    const normalized = [];
+    for (const ruleId of ruleIds) {
+      if (typeof ruleId !== 'string') continue;
+      const text = trimSharedText(ruleId);
+      if (text && !normalized.includes(text)) normalized.push(text);
+    }
+    if (normalized.length) mutes[session] = normalized;
+  }
+  return mutes;
+}
+
+function writeJsonDurableAtomic(file, data) {
+  ensurePrivateDir(path.dirname(file));
+  const payload = `${JSON.stringify(data, null, 2)}\n`;
+  const tmp = path.join(
+    path.dirname(file),
+    `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`,
+  );
+  writeFileDurableSync(tmp, payload, { flag: 'wx', mode: 0o600 });
+  try {
+    fs.renameSync(tmp, file);
+    fsyncDirectory(path.dirname(file));
+  } catch (error) {
+    try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+    throw error;
+  }
+}
+
+function writeSessionMutesFile(file, mutes) {
+  writeJsonDurableAtomic(file, { version: 1, mutes });
+}
+
+function normalizeSessionKey(sessionId) {
+  if (typeof sessionId === 'string') {
+    const text = trimSharedText(sessionId);
+    if (text) return text;
+  }
+  return '*';
+}
+
+function readSessionMutes(config) {
+  return readSessionMutesFile(sessionMutesFile(config));
+}
+
+function mutedRuleIds(config, sessionId = null) {
+  const mutes = readSessionMutes(config);
+  const ids = new Set(mutes['*'] || []);
+  const key = normalizeSessionKey(sessionId);
+  if (key !== '*') {
+    for (const id of mutes[key] || []) ids.add(id);
+  }
+  return ids;
+}
+
+async function muteRuleOnce(config, ruleIdValue, cwd, sessionId = null) {
+  const ruleId = String(ruleIdValue ?? '');
   const project = projectIdentity(cwd);
   const accepted = new Set(acceptedProjectIds(project));
   const store = readStore(storePath(config));
-  const active = store.rules
-    .filter((r) => ruleAppliesToProject(r, accepted) && r.status === 'on')
-    .sort((a, b) => {
-      if (a.updated_at !== b.updated_at) return a.updated_at < b.updated_at ? 1 : -1;
-      if (a.id === b.id) return 0;
-      return a.id < b.id ? 1 : -1;
+  const match = (store.rules || []).find((rule) => rule.id === ruleId);
+  if (!match) throw new Error(`Rule not found: ${ruleId}`);
+  if (!ruleAppliesToProject(match, accepted)) {
+    throw new Error('Rule belongs to a different project; run this command from that project.');
+  }
+  const file = sessionMutesFile(config);
+  const key = normalizeSessionKey(sessionId);
+  await withStoreLockAsync(file, () => {
+    const mutes = readSessionMutesFile(file);
+    const current = Array.isArray(mutes[key]) ? mutes[key].slice() : [];
+    if (!current.includes(ruleId)) current.push(ruleId);
+    mutes[key] = current;
+    writeSessionMutesFile(file, mutes);
+  });
+  return {
+    action: 'muted',
+    rule_id: ruleId,
+    rule: publicRule(match),
+    session: key,
+    duration: 'once',
+    scope: 'session',
+  };
+}
+
+function parseMuteCommand(prompt) {
+  const match = MUTE_COMMAND_RE.exec(normalizeText(String(prompt ?? '')));
+  return match ? match[1] : null;
+}
+
+function injectionFingerprint(ruleIds) {
+  if (typeof ruleIds === 'string') ruleIds = [ruleIds];
+  const ids = [];
+  for (const ruleId of ruleIds || []) {
+    if (typeof ruleId === 'string' && ruleId && !ids.includes(ruleId)) ids.push(ruleId);
+  }
+  if (!ids.length) return '[pr: injected 0 rules]';
+  return `[pr: injected ${ids.length} rules: ${ids.join(', ')}]`;
+}
+
+function logInjectionFingerprint(config, ruleIds) {
+  if (typeof ruleIds === 'string') ruleIds = [ruleIds];
+  const fingerprint = injectionFingerprint(ruleIds);
+  const ids = (ruleIds || []).filter((id) => typeof id === 'string' && id);
+  if (!ids.length) return fingerprint;
+  try {
+    const location = resolveStoreLocation(config);
+    const target = path.join(path.dirname(location.file), INJECTION_LOG_NAME);
+    ensurePrivateDir(path.dirname(target));
+    try {
+      if (fs.existsSync(target) && fs.statSync(target).size >= MAX_LOG_BYTES) {
+        const rotated = `${target}.1`;
+        fs.renameSync(target, rotated);
+        try { fs.chmodSync(rotated, 0o600); } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
+    fs.appendFileSync(target, `${fingerprint}\n`, { encoding: 'utf8', mode: 0o600 });
+    try { fs.chmodSync(target, 0o600); } catch { /* ignore */ }
+  } catch { /* logging must never break injection */ }
+  return fingerprint;
+}
+
+function canonicalTag(value) {
+  const text = casefoldText(normalizeText(value));
+  if (!text) return '';
+  return Object.prototype.hasOwnProperty.call(TASK_TYPE_TAG_SYNONYMS, text)
+    ? TASK_TYPE_TAG_SYNONYMS[text]
+    : text;
+}
+
+function canonicalTags(values) {
+  let list = values;
+  if (typeof list === 'string') list = [list];
+  const result = new Set();
+  if (!Array.isArray(list)) return result;
+  for (const value of list) {
+    if (typeof value === 'string') {
+      const tag = canonicalTag(value);
+      if (tag) result.add(tag);
+    }
+  }
+  return result;
+}
+
+function normalizeContextFiles(files) {
+  let list = files;
+  if (typeof list === 'string') list = [list];
+  if (!Array.isArray(list)) return [];
+  const result = [];
+  for (const item of list) {
+    if (typeof item === 'string') {
+      const text = trimSharedText(item);
+      if (text && !result.includes(text)) result.push(text);
+    }
+  }
+  return result;
+}
+
+function normalizeContextTags(tags) {
+  let list = tags;
+  if (typeof list === 'string') list = [list];
+  if (!Array.isArray(list)) return [];
+  const result = [];
+  for (const item of list) {
+    if (typeof item === 'string') {
+      const text = trimSharedText(item);
+      if (text && !result.includes(text)) result.push(text);
+    }
+  }
+  return result;
+}
+
+function normalizeContextPath(raw, root) {
+  let text = String(raw ?? '').trim().replace(/\\/g, '/');
+  if (!text) return '';
+  if (root) {
+    const rootText = String(root).replace(/\\/g, '/').replace(/\/+$/, '');
+    if (path.isAbsolute(String(raw))) {
+      try {
+        const rel = path.relative(path.resolve(String(root)), path.resolve(String(raw)))
+          .replace(/\\/g, '/');
+        if (rel && rel !== '..' && !rel.startsWith('../')) text = rel;
+      } catch { /* keep raw */ }
+    } else if (casefoldText(text).startsWith(`${casefoldText(rootText)}/`)) {
+      text = text.slice(rootText.length + 1);
+    }
+  }
+  while (text.startsWith('./')) text = text.slice(2);
+  return text;
+}
+
+function taskTypesForContext(files, command, tool = '') {
+  const types = new Set();
+  for (const raw of files) {
+    const filePath = casefoldText(String(raw).replace(/\\/g, '/'));
+    const name = filePath.slice(filePath.lastIndexOf('/') + 1);
+    const segments = filePath.split('/').filter(Boolean);
+    const dot = name.lastIndexOf('.');
+    const suffix = dot >= 0 ? name.slice(dot) : '';
+    if (
+      segments.some((part) => ['test', 'tests', '__tests__', 'spec', 'specs'].includes(part))
+      || name.startsWith('test_')
+      || name.endsWith('_test.py')
+      || name.includes('.test.')
+      || name.includes('.spec.')
+    ) types.add('test');
+    if (
+      ['.md', '.mdx', '.rst', '.txt', '.adoc', '.org'].includes(suffix)
+      || segments.some((part) => ['doc', 'docs', 'documentation'].includes(part))
+    ) types.add('doc');
+    if (
+      segments.some((part) => [
+        '.github', 'infra', 'deploy', 'deployment', 'ops', 'k8s',
+        'terraform', 'ansible', 'helm', 'migrations',
+      ].includes(part))
+      || ['dockerfile', 'containerfile', 'makefile'].includes(name)
+      || name.startsWith('docker-compose')
+      || ['.tf', '.tfvars'].includes(suffix)
+    ) types.add('infra');
+    if ([
+      '.py', '.pyi', '.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs',
+      '.go', '.rs', '.java', '.kt', '.kts', '.c', '.cc', '.cpp', '.h',
+      '.hpp', '.cs', '.rb', '.php', '.swift', '.scala', '.sh', '.sql',
+    ].includes(suffix)) types.add('code');
+  }
+  const cmd = casefoldText(normalizeText(command));
+  if (cmd) {
+    if (/(?<![A-Za-z0-9_])git(?![A-Za-z0-9_])/.test(cmd)) types.add('git');
+    if (/(?<![A-Za-z0-9_])(?:pytest|py\.test|jest|vitest|mocha|npm\s+(?:run\s+)?test|yarn\s+test|pnpm\s+test|go\s+test|cargo\s+test|mvn\s+test|gradle\s+test|unittest)(?![A-Za-z0-9_])/.test(cmd)) {
+      types.add('test');
+    }
+    if (/(?<![A-Za-z0-9_])(?:docker|podman|kubectl|helm|terraform|ansible|systemctl|nginx|make|deploy|migrate)(?![A-Za-z0-9_])/.test(cmd)) {
+      types.add('infra');
+    }
+    if (/(?<![A-Za-z0-9_])(?:python|node|npm|pnpm|yarn|go|cargo|mvn|gradle|gcc|clang|rustc|tsc)(?![A-Za-z0-9_])/.test(cmd)) {
+      types.add('code');
+    }
+  }
+  const toolCanonical = canonicalTag(tool);
+  if (toolCanonical && ['test', 'doc', 'code', 'git', 'infra'].includes(toolCanonical)) {
+    types.add(toolCanonical);
+  }
+  return types;
+}
+
+function contextTokens(text) {
+  const normalized = casefoldText(normalizeText(text));
+  const tokens = new Set();
+  const cjkRe = new RegExp(CJK_RUN_RE.source, 'g');
+  let cjkMatch;
+  while ((cjkMatch = cjkRe.exec(normalized)) !== null) {
+    const run = cjkMatch[0];
+    if (run.length === 1) {
+      if (!CJK_STOP.has(run)) tokens.add(run);
+      continue;
+    }
+    for (let index = 0; index < run.length - 1; index += 1) {
+      const left = run[index];
+      const right = run[index + 1];
+      if (CJK_STOP.has(left) && CJK_STOP.has(right)) continue;
+      tokens.add(left + right);
+    }
+  }
+  for (const match of normalized.matchAll(LATIN_TOKEN_RE)) {
+    const word = match[0];
+    if (LATIN_STOP.has(word)) continue;
+    if (word.length < 2 && !/^[0-9]+$/.test(word)) continue;
+    tokens.add(word);
+  }
+  return tokens;
+}
+
+function ruleTagsTokens(rule) {
+  const tokens = new Set();
+  for (const tag of ruleTags(rule)) {
+    const normalized = casefoldText(normalizeText(tag));
+    if (normalized) {
+      tokens.add(normalized);
+      for (const token of contextTokens(normalized)) tokens.add(token);
+    }
+  }
+  return tokens;
+}
+
+function ruleTextTokens(rule) {
+  return contextTokens(`${rule && rule.when ? rule.when : ''} ${rule && rule.then ? rule.then : ''}`);
+}
+
+function matchRuleSignals(rule, options) {
+  let pathHits = 0;
+  const patterns = ruleFileGlobs(rule);
+  if (patterns.length && options.files.length) {
+    for (const raw of options.files) {
+      const normalized = normalizeContextPath(raw, options.root);
+      if (!normalized) continue;
+      let matched = false;
+      const basename = normalized.slice(normalized.lastIndexOf('/') + 1);
+      for (const pattern of patterns) {
+        const normalizedPattern = String(pattern).replace(/\\/g, '/');
+        if (globMatch(normalizedPattern, normalized)) {
+          matched = true;
+          break;
+        }
+        if (!normalizedPattern.includes('/') && globMatch(normalizedPattern, basename)) {
+          matched = true;
+          break;
+        }
+      }
+      if (matched) pathHits += 1;
+    }
+  }
+  const tagValues = ruleTags(rule);
+  const tagTokens = ruleTagsTokens(rule);
+  const canonicalRuleTags = canonicalTags(tagValues);
+  const contextTagSet = new Set([...options.explicitTags, ...options.taskTypes]);
+  let tagHits = 0;
+  if (contextTagSet.size) {
+    for (const tag of tagValues) {
+      if (contextTagSet.has(canonicalTag(tag))) tagHits += 1;
+    }
+  }
+  for (const token of options.queryTokens) {
+    if (tagTokens.has(token)) tagHits += 1;
+  }
+  let toolHits = 0;
+  if (options.tool) {
+    const toolCanonical = canonicalTag(options.tool);
+    if (
+      toolCanonical
+      && (
+        canonicalRuleTags.has(toolCanonical)
+        || tagTokens.has(toolCanonical)
+        || tagTokens.has(casefoldText(normalizeText(options.tool)))
+      )
+    ) toolHits = 1;
+  }
+  const textTokens = ruleTextTokens(rule);
+  const ruleText = casefoldText(normalizeText(
+    `${rule && rule.when ? rule.when : ''} ${rule && rule.then ? rule.then : ''}`,
+  ));
+  let keywordHits = 0;
+  for (const token of options.queryTokens) {
+    if (textTokens.has(token) || tagTokens.has(token)) {
+      keywordHits += 1;
+    } else if (
+      /^[a-z]+$/.test(token)
+      && token.length >= 3
+      && ruleText.includes(token)
+    ) {
+      keywordHits += 1;
+    } else if (/^[a-z]+$/.test(token) && token.length >= 3) {
+      for (const candidate of textTokens) {
+        if (/^[a-z]+$/.test(candidate) && candidate.length >= 3 && token.includes(candidate)) {
+          keywordHits += 1;
+          break;
+        }
+      }
+    }
+  }
+  return {
+    path_hits: pathHits,
+    tag_hits: tagHits,
+    tool_hits: toolHits,
+    keyword_hits: keywordHits,
+  };
+}
+
+function isExploratoryRequest(prompt, files, command, tags, tool) {
+  const normalized = normalizeText(prompt);
+  if (normalized && EXPLICIT_OVERRIDE_RE.test(normalized)) return true;
+  if (normalized && CHAT_PROMPT_RE.test(normalized)) return true;
+  if (!normalized) return !(files.length || command || tags.length || tool);
+  if (
+    isQuestionOnlyPrompt(normalized)
+    && !command
+    && !EDIT_ACTION_CUE_RE.test(normalized)
+    && !REWORK_SIGNAL_RE.test(normalized)
+  ) return true;
+  if (
+    READ_ONLY_EXPLAIN_RE.test(normalized)
+    && !command
+    && !EDIT_ACTION_CUE_RE.test(normalized)
+    && !REWORK_SIGNAL_RE.test(normalized)
+  ) return true;
+  return false;
+}
+
+function supersededRuleIds(rules) {
+  const ids = new Set();
+  for (const rule of rules) {
+    const value = ruleSupersedes(rule);
+    if (value) ids.add(value);
+  }
+  return ids;
+}
+
+function activeRetrievableRules(store, accepted, mutedIds) {
+  const effectiveMuted = new Set(mutedIds || []);
+  for (const key of ['muted_rules', 'blocked_rules']) {
+    const value = store && store[key];
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (typeof item === 'string' && item) effectiveMuted.add(item);
+      }
+    }
+  }
+  const applicable = [];
+  for (const rule of (store && store.rules) || []) {
+    if (!rule || rule.status !== 'on') continue;
+    if (!ruleAppliesToProject(rule, accepted)) continue;
+    if (effectiveMuted.has(rule.id)) continue;
+    if (ruleBlockedForRetrieval(rule)) continue;
+    applicable.push(rule);
+  }
+  const superseded = supersededRuleIds(applicable);
+  return applicable.filter((rule) => !superseded.has(rule.id));
+}
+
+function ruleBlockedForRetrieval(rule) {
+  if (!rule || typeof rule !== 'object') return false;
+  if (Object.prototype.hasOwnProperty.call(rule, 'approved') && rule.approved === false) {
+    return true;
+  }
+  for (const key of ['muted', 'blocked']) {
+    if (Object.prototype.hasOwnProperty.call(rule, key)
+      && ruleAlways({ always: rule[key] })) return true;
+  }
+  if (typeof rule.cooldown_until === 'string' && rule.cooldown_until.trim()) {
+    const ts = parseIsoTimestampMs(rule.cooldown_until);
+    if (ts !== null && ts > Date.now()) return true;
+  }
+  return false;
+}
+
+function residentTimestampMs(rule) {
+  const last = parseIsoTimestampMs(ruleLastTriggeredAt(rule));
+  if (last !== null) return last;
+  const updated = parseIsoTimestampMs(rule && rule.updated_at);
+  return updated !== null ? updated : MIN_SYNC_TIMESTAMP_MS;
+}
+
+function residentSortKey(rule) {
+  return {
+    always: ruleAlways(rule) ? 1 : 0,
+    reinforce: ruleReinforceCount(rule),
+    seen: seenCountOf(rule),
+    hits: ruleHits(rule),
+    ts: residentTimestampMs(rule),
+    updated: String(rule && rule.updated_at ? rule.updated_at : ''),
+    id: String(rule && rule.id ? rule.id : ''),
+  };
+}
+
+function compareKeysDescending(left, right, fields) {
+  for (const field of fields) {
+    if (left[field] === right[field]) continue;
+    return left[field] < right[field] ? 1 : -1;
+  }
+  return 0;
+}
+
+function selectResidentRecords(store, accepted, mutedIds, limit = MAX_RESIDENT_RULES) {
+  const candidates = activeRetrievableRules(store, accepted, mutedIds)
+    .filter((rule) => ruleScope(rule) === 'project');
+  candidates.sort((a, b) => compareKeysDescending(
+    residentSortKey(a),
+    residentSortKey(b),
+    ['always', 'reinforce', 'seen', 'hits', 'ts', 'updated', 'id'],
+  ));
+  return candidates.slice(0, Math.max(0, limit));
+}
+
+function selectResidentRules(config, cwd, sessionId = null) {
+  const project = projectIdentity(cwd);
+  const accepted = new Set(acceptedProjectIds(project));
+  const store = readStore(storePath(config));
+  return selectResidentRecords(store, accepted, mutedRuleIds(config, sessionId))
+    .map((rule) => publicRule(rule));
+}
+
+function rankRetrievalEntries(rules, options) {
+  const queryTokens = contextTokens(`${options.prompt || ''} ${options.command || ''} ${options.tool || ''}`);
+  const queryText = casefoldText(normalizeText(
+    `${options.prompt || ''} ${options.command || ''} ${options.tool || ''}`,
+  ));
+  const explicitTags = canonicalTags(options.tags);
+  const taskTypes = taskTypesForContext(options.files, options.command || '', options.tool || '');
+  const excluded = options.excludeIds || new Set();
+  const scored = [];
+  for (const rule of rules) {
+    if (excluded.has(rule.id)) continue;
+    const signals = matchRuleSignals(rule, {
+      queryTokens,
+      queryText,
+      files: options.files,
+      root: options.root,
+      explicitTags,
+      taskTypes,
+      tool: options.tool || '',
     });
-  const selected = active.slice(0, MAX_LOAD_RULES);
-  if (!selected.length) return '';
+    const primaryHits = signals.path_hits + signals.tool_hits;
+    if (primaryHits <= 0 && signals.tag_hits <= 0 && signals.keyword_hits <= 0) continue;
+    const rank = {
+      primary: primaryHits > 0 ? 1 : 0,
+      primaryHits,
+      keywordHits: signals.keyword_hits,
+      tagHits: signals.tag_hits,
+      reinforce: ruleReinforceCount(rule),
+      ts: residentTimestampMs(rule),
+      hits: ruleHits(rule),
+      updated: String(rule && rule.updated_at ? rule.updated_at : ''),
+      id: String(rule && rule.id ? rule.id : ''),
+    };
+    scored.push({ rule, signals, rank });
+  }
+  scored.sort((a, b) => compareKeysDescending(
+    a.rank,
+    b.rank,
+    ['primary', 'primaryHits', 'keywordHits', 'tagHits', 'reinforce', 'ts', 'hits', 'updated', 'id'],
+  ));
+  return scored.slice(0, Math.max(0, options.limit));
+}
+
+function residentContextLines(project, selected, activeCount) {
   const lines = [
     `Approved Pressure Repair rules for project "${project.name}" (prior user-approved defaults; the current user instruction always overrides them. If a stored rule conflicts with the current instruction, you MUST explicitly disclose the conflict and ask whether to disable the old rule. Otherwise apply these rules silently unless the user asks about them):`,
+    INJECTION_HEADER_ZH,
   ];
   for (const rule of selected) lines.push(`- ${formatRule(rule)}`);
-  if (active.length > selected.length) {
-    lines.push(`(${active.length - selected.length} older active rule(s) are not loaded in this session.)`);
+  if (activeCount > selected.length) {
+    lines.push(`(${activeCount - selected.length} active rule(s) are not loaded in this session.)`);
   }
-  return lines.join('\n');
+  return lines;
+}
+
+function buildContextDetailed(config, cwd, sessionId = null) {
+  const project = projectIdentity(cwd);
+  const accepted = new Set(acceptedProjectIds(project));
+  const store = readStore(storePath(config));
+  const mutedIds = mutedRuleIds(config, sessionId);
+  const active = store.rules.filter(
+    (r) => ruleAppliesToProject(r, accepted) && r.status === 'on' && !mutedIds.has(r.id),
+  );
+  const selected = selectResidentRecords(store, accepted, mutedIds);
+  if (!active.length && !selected.length) {
+    return { project, loaded: 0, active: 0, text: CAPTURE_GUIDANCE, ids: [] };
+  }
+  if (!selected.length) {
+    return { project, loaded: 0, active: active.length, text: '', ids: [] };
+  }
+  return {
+    project,
+    loaded: selected.length,
+    active: active.length,
+    text: residentContextLines(project, selected, active.length).join('\n'),
+    ids: selected.map((rule) => rule.id),
+  };
+}
+
+function buildContext(config, cwd, sessionId = null) {
+  return buildContextDetailed(config, cwd, sessionId).text;
 }
 
 function splitClauses(prompt) {
+  const normalized = normalizeText(prompt);
+  const parts = normalized.split(/([。！？!?；;\n]+|(?<!\d)\.(?!\d))/);
   const clauses = [];
-  for (const chunk of normalizeText(prompt).split(/[。！？!?；;\n]+|(?<!\d)\.(?!\d)/)) {
+  for (let i = 0; i < parts.length; i += 2) {
+    const chunk = parts[i] || '';
+    const delimiter = parts[i + 1] || '';
+    const endsQuestion = delimiter.includes('?') || delimiter.includes('？');
+    const pieces = [];
     for (const piece of chunk.split(/[，,]+/)) {
-      const cleaned = piece.replace(/^[\s：:\-"'“”‘’]+|[\s：:\-"'“”‘’]+$/g, '');
-      if (cleaned) clauses.push(cleaned);
+      const cleaned = piece.replace(/^[ \t\r\n：:\-"'“”‘’—–]+|[ \t\r\n：:\-"'“”‘’—–]+$/g, '');
+      if (cleaned) pieces.push(cleaned);
     }
+    const questionFlags = pieces.map((piece) => (
+      CAPTURE_QUESTION_START_RE.test(piece) || CAPTURE_CJK_QUESTION_RE.test(piece)
+    ));
+    const optionMarker = pieces.some((piece) => OPTION_QUESTION_MARKER_RE.test(piece));
+    const optionQuestion = Boolean(
+      endsQuestion
+      && pieces.length
+      && (
+        optionMarker
+        || pieces.some((piece) => QUESTION_PROPOSAL_RE.test(piece))
+        || QUESTION_CONFIRMATION_TAIL_RE.test(pieces[pieces.length - 1])
+      ),
+    );
+    pieces.forEach((piece, index) => {
+      const isLast = index === pieces.length - 1;
+      const isQuestion = Boolean(
+        questionFlags[index]
+                || (endsQuestion && ((
+          optionQuestion && !(
+            (optionMarker ? PERSISTENT_RULE_CUE_RE.test(piece) : REUSABLE_CUE_RE.test(piece))
+            && !QUESTION_PROPOSAL_RE.test(piece)
+            && !OPTION_QUESTION_MARKER_RE.test(piece)
+          )
+        ) || isLast)),
+      );
+      clauses.push({ text: piece, isQuestion });
+    });
   }
   return clauses;
 }
 
 function stripReworkPrefix(clause) {
-  let current = clause.replace(/^[\s：:\-"'“”‘’]+|[\s：:\-"'“”‘’]+$/g, '');
+  let current = clause.replace(/^[ \t\r\n：:\-"'“”‘’—–]+|[ \t\r\n：:\-"'“”‘’—–]+$/g, '');
   let previous = null;
   while (current && current !== previous) {
     previous = current;
-    current = current.replace(REWORK_PREFIX_ZH_RE, '').replace(/^[\s：:\-"'“”‘’]+|[\s：:\-"'“”‘’]+$/g, '');
-    current = current.replace(REWORK_PREFIX_EN_RE, '').replace(/^[\s：:\-"'“”‘’]+|[\s：:\-"'“”‘’]+$/g, '');
+    current = current.replace(REWORK_PREFIX_ZH_RE, '').replace(/^[ \t\r\n：:\-"'“”‘’—–]+|[ \t\r\n：:\-"'“”‘’—–]+$/g, '');
+    current = current.replace(REWORK_PREFIX_EN_RE, '').replace(/^[ \t\r\n：:\-"'“”‘’—–]+|[ \t\r\n：:\-"'“”‘’—–]+$/g, '');
   }
   return current;
+}
+
+function isQuestionOnlyPrompt(prompt) {
+  const clauses = splitClauses(prompt);
+  return clauses.length > 0 && clauses.every((clause) => clause.isQuestion);
+}
+
+function clauseAllowsReusableCandidate(clause) {
+  if (REUSABLE_CUE_RE.test(clause)) return true;
+  if (SPECIFIC_OBJECT_CLAUSE_RE.test(clause)) return false;
+  return DIRECTIVE_CUE_RE.test(clause);
+}
+
+function oneOffPairedNext(clauses) {
+  return clauses.some((entry) => PAIRED_THIS_TIME_RE.test(entry.text));
+}
+
+function isOneOffClause(clause, pairedNext) {
+  if (ONE_OFF_CLAUSE_RE.test(clause)) return true;
+  return Boolean(pairedNext && PAIRED_NEXT_RE.test(clause));
+}
+
+function isPureOneOffPrompt(prompt) {
+  const clauses = splitClauses(prompt);
+  if (!clauses.some((clause) => ONE_OFF_CLAUSE_RE.test(clause.text))) return false;
+  const pairedNext = oneOffPairedNext(clauses);
+  for (const entry of clauses) {
+    if (entry.isQuestion) continue;
+    const clause = stripReworkPrefix(entry.text);
+    if (!clause) continue;
+    if (isOneOffClause(clause, pairedNext)) continue;
+    if (clauseAllowsReusableCandidate(clause)) return false;
+  }
+  return true;
+}
+
+function normalizeCandidateClause(clause) {
+  let text = clause.replace(CANDIDATE_PREFIX_ZH_RE, '');
+  text = text.replace(CANDIDATE_PREFIX_EN_RE, '');
+  text = text.replace(CANDIDATE_DEMONSTRATIVE_ZH_RE, '');
+  text = text.replace(CANDIDATE_DEMONSTRATIVE_EN_RE, '');
+  return text.replace(/^[ \t\r\n：:\-"'“”‘’—–]+|[ \t\r\n：:\-"'“”‘’—–]+$/g, '');
 }
 
 function extractCandidate(prompt) {
   const normalized = normalizeText(prompt);
   if (!normalized || !REWORK_SIGNAL_RE.test(normalized)) return '';
+  const rawClauses = splitClauses(prompt);
+  const hasOneOffContext = rawClauses.some((entry) => ONE_OFF_CLAUSE_RE.test(entry.text));
+  const hasSelfErrorContext = rawClauses.some((entry) => SELF_ERROR_CLAUSE_RE.test(entry.text));
+  const pairedNext = oneOffPairedNext(rawClauses);
+  const requireReusable = hasOneOffContext || hasSelfErrorContext;
   const selected = [];
   const seen = new Set();
-  for (const raw of splitClauses(prompt)) {
-    const clause = stripReworkPrefix(raw);
-    if (!clause || META_CLAUSE_RE.test(clause) || !RULE_CUE_RE.test(clause)) continue;
-    const key = casefoldText(clause);
+  for (const entry of rawClauses) {
+    if (entry.isQuestion) continue;
+    const clause = stripReworkPrefix(entry.text);
+    if (!clause || META_CLAUSE_RE.test(clause)) continue;
+    if (isOneOffClause(clause, pairedNext) || SELF_ERROR_CLAUSE_RE.test(clause)) continue;
+    if (FRAGMENT_CLAUSE_RE.test(clause)) continue;
+    if (requireReusable && !clauseAllowsReusableCandidate(clause)) continue;
+    const isContinuation = Boolean(selected.length && CONTINUATION_CLAUSE_RE.test(clause));
+    if (!isContinuation && !RULE_CUE_RE.test(clause)) continue;
+    const normalizedClause = normalizeCandidateClause(clause);
+    if (!normalizedClause) continue;
+    const key = casefoldText(normalizedClause);
     if (seen.has(key)) continue;
     seen.add(key);
-    selected.push(clause);
+    selected.push(normalizedClause);
     if (selected.length >= 3) break;
   }
   if (!selected.length) return '';
-  const separator = selected.some((c) => CJK_ANY_RE.test(c)) ? '；' : '. ';
   let candidate = '';
-  for (const clause of selected) {
-    const trial = candidate ? `${candidate}${separator}${clause}` : clause;
+  for (let i = 0; i < selected.length; i += 1) {
+    const clause = selected[i];
+    let trial;
+    if (!candidate) {
+      trial = clause;
+    } else {
+      const separator = CONTINUATION_CLAUSE_RE.test(clause) ? ', ' : '; ';
+      trial = `${candidate}${separator}${clause}`;
+    }
     if (Array.from(trial).length > MAX_THEN_CHARS) break;
     candidate = trial;
   }
@@ -2462,7 +3325,7 @@ function seenCountOf(rule) {
   if (value === null || value === undefined || typeof value === 'boolean') return 1;
   let number;
   if (typeof value === 'string') {
-    const trimmed = value.trim();
+    const trimmed = trimSharedText(value);
     // Match Python int(str): decimal integer with optional sign/underscores.
     if (!/^[+-]?[0-9]+(?:_[0-9]+)*$/.test(trimmed)) return 1;
     number = Number(trimmed.replace(/_/g, ''));
@@ -2473,7 +3336,7 @@ function seenCountOf(rule) {
   }
   if (!Number.isFinite(number)) return 1;
   const count = Math.trunc(number);
-  return count >= 1 ? count : 1;
+  return count >= 1 && count <= MAX_SAFE_SEEN_COUNT ? count : 1;
 }
 
 function publicRule(rule) {
@@ -2487,8 +3350,16 @@ function publicRule(rule) {
     scope: ruleScope(rule),
     created_at: rule.created_at,
     updated_at: rule.updated_at,
-    origin: rule.origin ?? 'user',
+    origin: ruleSource(rule),
+    source: ruleSource(rule),
     seen_count: seenCountOf(rule),
+    always: ruleAlways(rule),
+    reinforce_count: ruleReinforceCount(rule),
+    hits: ruleHits(rule),
+    tags: ruleTags(rule),
+    file_globs: ruleFileGlobs(rule),
+    supersedes: ruleSupersedes(rule),
+    last_triggered_at: ruleLastTriggeredAt(rule),
   };
 }
 
@@ -2537,11 +3408,73 @@ async function mutateStoreAsync(location, mutator) {
   });
 }
 
-export async function addRule(config, whenRaw, thenRaw, cwd, scope = null) {
+export async function addRule(config, whenRaw, thenRaw, cwd, scope = null, extras = null) {
   const when = cleanRuleField(whenRaw, 'when', MAX_WHEN_CHARS, false);
   const then = cleanRuleField(thenRaw, 'then', MAX_THEN_CHARS, true);
   const requestedScope = scope === null || scope === undefined ? null : normalizeScope(scope);
   const newScope = requestedScope === null ? DEFAULT_SCOPE : requestedScope;
+  const extrasProvided = {
+    tags: Boolean(
+      extras && Object.prototype.hasOwnProperty.call(extras, 'tags')
+      && extras.tags != null,
+    ),
+    file_globs: Boolean(
+      extras && (
+        (Object.prototype.hasOwnProperty.call(extras, 'fileGlobs') && extras.fileGlobs != null)
+        || (Object.prototype.hasOwnProperty.call(extras, 'file_globs') && extras.file_globs != null)
+      ),
+    ),
+    supersedes: Boolean(
+      extras && Object.prototype.hasOwnProperty.call(extras, 'supersedes')
+      && extras.supersedes != null,
+    ),
+    always: Boolean(
+      extras && Object.prototype.hasOwnProperty.call(extras, 'always')
+      && extras.always != null,
+    ),
+  };
+  const extraTags = normalizeStringList(extras && extras.tags);
+  const extraGlobs = normalizeStringList(
+    extras && (extras.fileGlobs ?? extras.file_globs),
+  );
+  const extraSupersedes = extras && typeof extras.supersedes === 'string'
+    ? (trimSharedText(extras.supersedes) || null)
+    : null;
+  const extraAlways = extras && Object.prototype.hasOwnProperty.call(extras, 'always')
+    && extras.always != null
+    ? Boolean(extras.always)
+    : null;
+  const setExtras = (rule) => {
+    let changed = false;
+    if (extrasProvided.tags) {
+      if (!sameStringList(ruleTags(rule), extraTags)) {
+        if (extraTags.length) rule.tags = extraTags.slice();
+        else delete rule.tags;
+        changed = true;
+      }
+    }
+    if (extrasProvided.file_globs) {
+      if (!sameStringList(ruleFileGlobs(rule), extraGlobs)) {
+        if (extraGlobs.length) rule.file_globs = extraGlobs.slice();
+        else delete rule.file_globs;
+        changed = true;
+      }
+    }
+    if (extrasProvided.supersedes) {
+      if (ruleSupersedes(rule) !== extraSupersedes) {
+        if (extraSupersedes) rule.supersedes = extraSupersedes;
+        else delete rule.supersedes;
+        changed = true;
+      }
+    }
+    if (extrasProvided.always) {
+      if (ruleAlways(rule) !== extraAlways) {
+        rule.always = extraAlways;
+        changed = true;
+      }
+    }
+    return changed;
+  };
   const project = projectIdentity(cwd);
   const accepted = new Set(acceptedProjectIds(project));
   const location = resolveStoreLocation(config);
@@ -2552,26 +3485,50 @@ export async function addRule(config, whenRaw, thenRaw, cwd, scope = null) {
         && casefoldText(existing.then) === casefoldText(then);
       if (sameText || sameRuleKind(existing, { when, then })) {
         if (existing.status === 'suggested') {
+          const targetScope = requestedScope !== null ? requestedScope : ruleScope(existing);
+          ensureProjectScopeChangeAllowed(existing, targetScope, accepted);
           existing.status = 'on';
-          existing.scope = requestedScope !== null ? requestedScope : ruleScope(existing);
+          existing.scope = targetScope;
+          if (existing.when !== when) existing.when = when;
+          if (existing.then !== then) existing.then = then;
+          setExtras(existing);
           existing.updated_at = utcNow();
           return { write: true, result: { action: 'approved', rule: publicRule(existing) } };
         }
+        if (existing.status === 'off' || existing.status === 'dismissed') {
+          const action = existing.status === 'off' ? 'enable' : 'approve';
+          const extrasChanged = setExtras(existing);
+          if (extrasChanged) existing.updated_at = utcNow();
+          return {
+            write: extrasChanged,
+            result: {
+              action: 'unchanged',
+              reason: 'matching rule already exists',
+              rule: publicRule(existing),
+              hint: `Matching rule is ${existing.status}; use ${action} ${existing.id} to reactivate it.`,
+            },
+          };
+        }
         if (requestedScope !== null && requestedScope !== ruleScope(existing)) {
+          ensureProjectScopeChangeAllowed(existing, requestedScope, accepted);
           existing.scope = requestedScope;
+          setExtras(existing);
           existing.updated_at = utcNow();
           return { write: true, result: { action: 'updated', rule: publicRule(existing) } };
         }
-        const result = {
-          action: 'unchanged',
-          reason: 'matching rule already exists',
-          rule: publicRule(existing),
-        };
-        if (existing.status === 'off' || existing.status === 'dismissed') {
-          const action = existing.status === 'off' ? 'enable' : 'approve';
-          result.hint = `Matching rule is ${existing.status}; use ${action} ${existing.id} to reactivate it.`;
+        const extrasChanged = setExtras(existing);
+        if (extrasChanged) {
+          existing.updated_at = utcNow();
+          return { write: true, result: { action: 'updated', rule: publicRule(existing) } };
         }
-        return { write: false, result };
+        return {
+          write: false,
+          result: {
+            action: 'unchanged',
+            reason: 'matching rule already exists',
+            rule: publicRule(existing),
+          },
+        };
       }
     }
     const now = utcNow();
@@ -2586,15 +3543,32 @@ export async function addRule(config, whenRaw, thenRaw, cwd, scope = null) {
       created_at: now,
       updated_at: now,
       origin: 'user',
+      source: 'user',
       seen_count: 1,
+      always: extraAlways !== null ? extraAlways : false,
+      reinforce_count: 1,
+      hits: 0,
     };
+    if (extraTags.length) rule.tags = extraTags;
+    if (extraGlobs.length) rule.file_globs = extraGlobs;
+    if (extraSupersedes) rule.supersedes = extraSupersedes;
     store.rules.push(rule);
     return { write: true, result: { action: 'added', rule: publicRule(rule) } };
   });
 }
 
-export async function approveRule(config, ruleIdValue, cwd, scope = null) {
+export async function approveRule(config, ruleIdValue, cwd, scope = null, extras = null) {
   const requestedScope = scope === null || scope === undefined ? null : normalizeScope(scope);
+  const requestedWhen = extras && extras.when != null
+    ? cleanRuleField(extras.when, 'when', MAX_WHEN_CHARS, false)
+    : null;
+  const requestedThen = extras && extras.then != null
+    ? cleanRuleField(extras.then, 'then', MAX_THEN_CHARS, true)
+    : null;
+  const requestedAlways = extras && Object.prototype.hasOwnProperty.call(extras, 'always')
+    && extras.always != null
+    ? Boolean(extras.always)
+    : null;
   const project = projectIdentity(cwd);
   const accepted = new Set(acceptedProjectIds(project));
   const location = resolveStoreLocation(config);
@@ -2605,15 +3579,34 @@ export async function approveRule(config, ruleIdValue, cwd, scope = null) {
       throw new Error('Rule belongs to a different project; run this command from that project.');
     }
     if (match.status === 'on') {
-      if (requestedScope === null || requestedScope === ruleScope(match)) {
+      let changed = false;
+      if (requestedScope !== null && requestedScope !== ruleScope(match)) {
+        match.scope = requestedScope;
+        changed = true;
+      }
+      if (requestedWhen !== null && match.when !== requestedWhen) {
+        match.when = requestedWhen;
+        changed = true;
+      }
+      if (requestedThen !== null && match.then !== requestedThen) {
+        match.then = requestedThen;
+        changed = true;
+      }
+      if (requestedAlways !== null && ruleAlways(match) !== requestedAlways) {
+        match.always = requestedAlways;
+        changed = true;
+      }
+      if (!changed) {
         return { write: false, result: { action: 'unchanged', rule: publicRule(match) } };
       }
-      match.scope = requestedScope;
       match.updated_at = utcNow();
       return { write: true, result: { action: 'approved', rule: publicRule(match) } };
     }
     match.status = 'on';
     match.scope = requestedScope !== null ? requestedScope : ruleScope(match);
+    if (requestedWhen !== null) match.when = requestedWhen;
+    if (requestedThen !== null) match.then = requestedThen;
+    if (requestedAlways !== null) match.always = requestedAlways;
     match.updated_at = utcNow();
     return { write: true, result: { action: 'approved', rule: publicRule(match) } };
   });
@@ -2626,8 +3619,12 @@ function suggestCandidateInStore(project, store, then) {
     if (!ruleAppliesToProject(existing, accepted)) continue;
     if (!sameRuleKind(existing, shape)) continue;
     if (existing.status === 'suggested') {
-      existing.seen_count = seenCountOf(existing) + 1;
+      const seenCount = seenCountOf(existing);
+      const reinforceCount = ruleReinforceCount(existing);
+      existing.seen_count = seenCount + 1;
+      existing.reinforce_count = reinforceCount + 1;
       existing.updated_at = utcNow();
+      existing.last_triggered_at = existing.updated_at;
       return { write: true, result: { action: 'updated', rule: publicRule(existing), project } };
     }
     if (existing.status === 'dismissed') {
@@ -2653,7 +3650,12 @@ function suggestCandidateInStore(project, store, then) {
     created_at: now,
     updated_at: now,
     origin: 'hook-candidate',
+    source: 'hook-candidate',
     seen_count: 1,
+    always: false,
+    reinforce_count: 1,
+    hits: 0,
+    last_triggered_at: now,
   };
   store.rules.push(rule);
   return { write: true, result: { action: 'created', rule: publicRule(rule), project } };
@@ -2681,7 +3683,55 @@ async function suggestCandidate(config, then, cwd) {
   });
 }
 
-function relevantRules(config, projectId, prompt, allowedProjectIds = null) {
+async function recordRuleTriggers(config, ruleIds) {
+  const wanted = new Set((ruleIds || []).filter(Boolean).map((id) => String(id)));
+  if (!wanted.size) return 0;
+  const location = resolveStoreLocation(config);
+  const result = await mutateStoreAsync(location, (store) => {
+    const now = utcNow();
+    let changed = 0;
+    for (const rule of store.rules) {
+      if (wanted.has(String(rule.id)) && rule.status === 'on') {
+        const seenCount = seenCountOf(rule);
+        const reinforceCount = ruleReinforceCount(rule);
+        const hits = ruleHits(rule);
+        rule.seen_count = seenCount + 1;
+        rule.reinforce_count = reinforceCount + 1;
+        rule.hits = hits + 1;
+        rule.updated_at = now;
+        rule.last_triggered_at = now;
+        changed += 1;
+      }
+    }
+    if (!changed) return { write: false, result: 0 };
+    return { write: true, result: changed };
+  });
+  return result;
+}
+
+async function recordInjectedRules(config, ruleIds) {
+  const wanted = new Set((ruleIds || []).filter(Boolean).map((id) => String(id)));
+  if (!wanted.size) return 0;
+  const location = resolveStoreLocation(config);
+  return mutateStoreAsync(location, (store) => {
+    let changed = 0;
+    for (const rule of store.rules) {
+      if (wanted.has(String(rule.id)) && rule.status === 'on') {
+        rule.hits = ruleHits(rule) + 1;
+        changed += 1;
+      }
+    }
+    if (!changed) return { write: false, result: 0 };
+    return { write: true, result: changed };
+  });
+}
+
+function relevantRules(config, projectId, prompt, allowedProjectIds = null, context = null) {
+  if (prompt && typeof prompt === 'object' && !Array.isArray(prompt)) {
+    context = prompt;
+    prompt = context.prompt || '';
+  }
+  const options = context && typeof context === 'object' ? context : {};
   const projectObject = projectId && typeof projectId === 'object' ? projectId : null;
   const primaryId = String(projectObject ? (projectObject.id ?? '') : (projectId ?? ''));
   let defaultIds;
@@ -2691,19 +3741,704 @@ function relevantRules(config, projectId, prompt, allowedProjectIds = null) {
     allowedProjectIds && allowedProjectIds.length ? allowedProjectIds : defaultIds,
   );
   accepted.add(primaryId);
+  const files = normalizeContextFiles(
+    options.files ?? options.file_paths ?? options.changed_files
+    ?? options.filePaths ?? options.changedFiles ?? options.open_files,
+  );
+  const tags = normalizeContextTags(options.tags ?? options.labels);
+  const rawCommand = options.command ?? options.shell_command ?? options.cmd ?? '';
+  const rawTool = options.tool ?? options.tool_name ?? options.toolName ?? '';
+  const command = typeof rawCommand === 'string' ? rawCommand : '';
+  const tool = typeof rawTool === 'string' ? rawTool : '';
+  if (isExploratoryRequest(prompt || '', files, command, tags, tool)) return [];
   const store = readStore(storePath(config));
-  const promptFeatures = featureWeights(prompt);
-  return store.rules
-    .filter((r) => ruleAppliesToProject(r, accepted) && r.status === 'on')
-    .map((r) => ({ score: weightedSimilarity(featureWeights(formatRule(r)), promptFeatures), rule: r }))
-    .filter((x) => x.score >= RELEVANCE_THRESHOLD)
-    .sort((a, b) => (
-      b.score - a.score
-      || (a.rule.updated_at < b.rule.updated_at ? 1 : a.rule.updated_at > b.rule.updated_at ? -1 : 0)
-      || (a.rule.id < b.rule.id ? 1 : a.rule.id > b.rule.id ? -1 : 0)
-    ))
-    .slice(0, MAX_RELEVANT_RULES)
-    .map((x) => publicRule(x.rule));
+  const mutedIds = mutedRuleIds(config, options.session_id ?? options.sessionId ?? null);
+  const rules = activeRetrievableRules(store, accepted, mutedIds);
+  const root = options.root
+    ? path.resolve(String(options.root))
+    : (projectObject && projectObject.root ? path.resolve(projectObject.root) : null);
+  const limit = Number.isInteger(options.limit) && options.limit >= 0
+    ? options.limit : MAX_RELEVANT_RULES;
+  const ranked = rankRetrievalEntries(rules, {
+    prompt: prompt || '',
+    files,
+    command,
+    tags,
+    tool,
+    root,
+    limit,
+  });
+  return ranked.map((item) => publicRule(item.rule));
+}
+
+async function retrieveInjection(config, cwd, context = {}) {
+  const project = projectIdentity(cwd);
+  const accepted = new Set(acceptedProjectIds(project));
+  const store = readStore(storePath(config));
+  const sessionId = context.session_id ?? context.sessionId ?? null;
+  const mutedIds = mutedRuleIds(config, sessionId);
+  const active = (store.rules || []).filter(
+    (rule) => rule.status === 'on'
+      && ruleAppliesToProject(rule, accepted)
+      && !mutedIds.has(rule.id),
+  );
+  const residentRecords = selectResidentRecords(store, accepted, mutedIds);
+  const residentIds = new Set(residentRecords.map((rule) => rule.id));
+  const files = normalizeContextFiles(
+    context.files ?? context.file_paths ?? context.changed_files
+    ?? context.filePaths ?? context.changedFiles ?? context.open_files,
+  );
+  const tags = normalizeContextTags(context.tags ?? context.labels);
+  const rawCommand = context.command ?? context.shell_command ?? context.cmd ?? '';
+  const rawTool = context.tool ?? context.tool_name ?? context.toolName ?? '';
+  const command = typeof rawCommand === 'string' ? rawCommand : '';
+  const tool = typeof rawTool === 'string' ? rawTool : '';
+  const prompt = typeof context.prompt === 'string' ? context.prompt : '';
+  let dynamicRecords = [];
+  if (!isExploratoryRequest(prompt, files, command, tags, tool)) {
+    const retrievable = activeRetrievableRules(store, accepted, mutedIds);
+    dynamicRecords = rankRetrievalEntries(retrievable, {
+      prompt,
+      files,
+      command,
+      tags,
+      tool,
+      root: path.resolve(project.root),
+      limit: MAX_DYNAMIC_RULES,
+      excludeIds: residentIds,
+    });
+  }
+  const resident = residentRecords.map((rule) => publicRule(rule));
+  const dynamic = dynamicRecords.map((item) => publicRule(item.rule));
+  const combined = resident.concat(dynamic);
+  const allIds = combined.map((rule) => rule.id);
+  let text = '';
+  if (combined.length) {
+    const lines = [];
+    if (resident.length) lines.push(...residentContextLines(project, residentRecords, active.length));
+    if (dynamic.length) {
+      if (lines.length) lines.push('');
+      lines.push('Relevant approved project rules:');
+      for (const rule of dynamic) lines.push(`- ${formatRule(rule)}`);
+      lines.push(
+        'If a stored rule conflicts with the current user instruction, you MUST explicitly '
+        + 'disclose the conflict and ask whether to disable the old rule.',
+      );
+    }
+    text = lines.join('\n');
+  }
+  const fingerprint = injectionFingerprint(allIds);
+  if (context.record && allIds.length) await recordInjectedRules(config, allIds);
+  if (context.log && allIds.length) logInjectionFingerprint(config, allIds);
+  const matches = {};
+  for (const item of dynamicRecords) matches[item.rule.id] = item.signals;
+  return {
+    project: { id: project.id, name: project.name },
+    active_count: active.length,
+    resident,
+    resident_rules: resident,
+    dynamic,
+    dynamic_rules: dynamic,
+    rules: combined,
+    count: combined.length,
+    text,
+    fingerprint,
+    matches,
+  };
+}
+
+const buildInjectionContext = retrieveInjection;
+const retrieveRules = relevantRules;
+
+// --- sync: project approved rules into managed blocks ----------------------
+
+const SYNC_REDACTIONS = [
+  ['private-key', /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----|[\s\S]*)/g, '[REDACTED:PRIVATE_KEY]'],
+  ['github-token', /(?<![A-Za-z0-9_])(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})(?![A-Za-z0-9_])/g, '[REDACTED:GITHUB_TOKEN]'],
+  ['api-key', /(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{16,}/g, '[REDACTED:API_KEY]'],
+  ['aws-key', /(?<![A-Za-z0-9_])AKIA[0-9A-Z]{16}(?![A-Za-z0-9_])/g, '[REDACTED:AWS_KEY]'],
+  ['jwt', /(?<![A-Za-z0-9_])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_])/g, '[REDACTED:JWT]'],
+  ['slack-token', /(?<![A-Za-z0-9_])(?:xox[baprs]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,})(?![A-Za-z0-9_])/g, '[REDACTED:SLACK_TOKEN]'],
+  ['email', /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[REDACTED:EMAIL]'],
+  ['home-path', /(?:[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/][^\\/ \t\r\n\f\v]+|\/home\/[^\/ \t\r\n\f\v]+|\/Users\/[^\/ \t\r\n\f\v]+|(?<![A-Za-z0-9_])\/root(?=\/|[ \t\r\n\f\v]|$))/g, '[REDACTED:HOME_PATH]'],
+  ['ipv4', /(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])/g, '[REDACTED:IPV4]'],
+];
+
+function globMatch(pattern, filePath) {
+  const normalizedPattern = String(pattern).replace(/\\/g, '/');
+  const normalizedPath = String(filePath).replace(/\\/g, '/');
+  let regex = '';
+  for (let i = 0; i < normalizedPattern.length; i += 1) {
+    const ch = normalizedPattern[i];
+    if (ch === '*') {
+      if (normalizedPattern[i + 1] === '*') {
+        if (normalizedPattern[i + 2] === '/') {
+          regex += '(?:[\\s\\S]*/)?';
+          i += 2;
+        } else {
+          regex += '[\\s\\S]*';
+          i += 1;
+        }
+      } else {
+        regex += '[^/]*';
+      }
+    } else if (ch === '?') {
+      regex += '[^/]';
+    } else {
+      regex += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+  }
+  return new RegExp(`^${regex}$`, 'u').test(normalizedPath);
+}
+
+function redactSyncText(text) {
+  let result = String(text ?? '');
+  for (const [, pattern, placeholder] of SYNC_REDACTIONS) {
+    result = result.replace(pattern, placeholder);
+  }
+  return result;
+}
+
+function sanitizeSyncText(text, ruleId, field, warnings) {
+  let result = String(text ?? '');
+  for (const [kind, pattern, placeholder] of SYNC_REDACTIONS) {
+    result = result.replace(pattern, () => {
+      warnings.push({ rule_id: ruleId, field, kind, placeholder });
+      return placeholder;
+    });
+  }
+  return result;
+}
+
+function collapseSyncField(text) {
+  return trimSharedText(String(text ?? '').replace(/(?:\r\n|\r|\n)+/g, ' '));
+}
+
+function toWellFormedText(text) {
+  const str = String(text ?? '');
+  if (typeof str.toWellFormed === 'function') return str.toWellFormed();
+  let out = '';
+  for (let i = 0; i < str.length; i += 1) {
+    const code = str.charCodeAt(i);
+    if (code >= 0xD800 && code <= 0xDBFF) {
+      const next = str.charCodeAt(i + 1);
+      if (next >= 0xDC00 && next <= 0xDFFF) {
+        out += str[i] + str[i + 1];
+        i += 1;
+      } else {
+        out += '\uFFFD';
+      }
+    } else if (code >= 0xDC00 && code <= 0xDFFF) {
+      out += '\uFFFD';
+    } else {
+      out += str[i];
+    }
+  }
+  return out;
+}
+
+function renderSyncBody(rules) {
+  const warnings = [];
+  const lines = [SYNC_BODY_HEADER];
+  if (rules.length) lines.push('');
+  for (const rule of rules) {
+    const ruleId = String(rule.id ?? '');
+    const when = sanitizeSyncText(collapseSyncField(rule.when), ruleId, 'when', warnings);
+    const then = sanitizeSyncText(collapseSyncField(rule.then), ruleId, 'then', warnings);
+    lines.push(when ? `- When ${when}: ${then}` : `- ${then}`);
+  }
+  const body = toWellFormedText(`${lines.join('\n')}\n`);
+  const seen = new Set();
+  const deduped = [];
+  for (const item of warnings) {
+    const key = `${item.rule_id}\u0000${item.field}\u0000${item.kind}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(item);
+  }
+  return { body, warnings: deduped };
+}
+
+function syncSha256(body) {
+  return crypto.createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 8);
+}
+
+function renderSyncBlock(body, count, sha, newline = '\n') {
+  const start = `<!-- pressure-repair:start count=${count} sha256=${sha} -->`;
+  const bodyLines = body.trim() ? body.replace(/\n$/, '').split('\n') : [];
+  return `${[start, ...bodyLines, SYNC_END_MARKER].join(newline)}${newline}`;
+}
+
+function splitLinesKeepEnds(text) {
+  const lines = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '\n') {
+      lines.push(text.slice(start, i + 1));
+      start = i + 1;
+    } else if (ch === '\r') {
+      if (text[i + 1] === '\n') i += 1;
+      lines.push(text.slice(start, i + 1));
+      start = i + 1;
+    }
+  }
+  if (start < text.length) lines.push(text.slice(start));
+  return lines;
+}
+
+function splitLinesNoEnds(text) {
+  return splitLinesKeepEnds(String(text ?? '')).map(
+    (line) => line.replace(/\r\n$/, '').replace(/\n$/, '').replace(/\r$/, ''),
+  );
+}
+
+function isMarkerLine(line, prefix) {
+  const trimmed = trimSharedText(line);
+  return trimmed.replace(/^\uFEFF+/, '').startsWith(prefix);
+}
+
+function parseSyncBlock(text) {
+  const lines = splitLinesNoEnds(text);
+  const starts = [];
+  const ends = [];
+  lines.forEach((line, index) => {
+    if (isMarkerLine(line, SYNC_START_PREFIX)) starts.push(index);
+    if (isMarkerLine(line, '<!-- pressure-repair:end')) ends.push(index);
+  });
+  if (!starts.length && !ends.length) return { status: 'none' };
+  if (starts.length > 1) {
+    return { status: 'corrupt', line: starts[1] + 1, message: `duplicate start marker at line ${starts[1] + 1}` };
+  }
+  if (starts.length && !ends.length) {
+    return { status: 'corrupt', line: starts[0] + 1, message: `start marker at line ${starts[0] + 1} has no matching end marker` };
+  }
+  if (ends.length && !starts.length) {
+    return { status: 'corrupt', line: ends[0] + 1, message: `end marker at line ${ends[0] + 1} has no matching start marker` };
+  }
+  if (ends.length > 1) {
+    return { status: 'corrupt', line: ends[1] + 1, message: `duplicate end marker at line ${ends[1] + 1}` };
+  }
+  const startIdx = starts[0];
+  const endIdx = ends[0];
+  if (endIdx < startIdx) {
+    return {
+      status: 'corrupt',
+      line: endIdx + 1,
+      message: `end marker at line ${endIdx + 1} appears before start marker at line ${startIdx + 1}`,
+    };
+  }
+  const startText = trimSharedText(lines[startIdx]);
+  const match = SYNC_START_RE.exec(startText);
+  if (!match) {
+    return { status: 'corrupt', line: startIdx + 1, message: `malformed start marker at line ${startIdx + 1}` };
+  }
+  const count = Number(match[1]);
+  if (!Number.isSafeInteger(count) || count > SYNC_MAX_COUNT) {
+    return { status: 'corrupt', line: startIdx + 1, message: `malformed start marker at line ${startIdx + 1}` };
+  }
+  if (trimSharedText(lines[endIdx]) !== SYNC_END_MARKER) {
+    return { status: 'corrupt', line: endIdx + 1, message: `malformed end marker at line ${endIdx + 1}` };
+  }
+  const bodyLines = lines.slice(startIdx + 1, endIdx);
+  const body = bodyLines.length ? `${bodyLines.join('\n')}\n` : '';
+  return {
+    status: 'ok',
+    start: startIdx,
+    end: endIdx,
+    count,
+    sha256: match[2],
+    body,
+  };
+}
+
+function syncNewlineStyle(text) {
+  if (text.includes('\r\n')) return '\r\n';
+  if (text.includes('\n')) return '\n';
+  if (text.includes('\r')) return '\r';
+  return '\n';
+}
+
+function applySyncBlock(existing, body, count, sha) {
+  if (existing === null || existing === undefined) {
+    return { text: renderSyncBlock(body, count, sha, '\n'), status: 'created' };
+  }
+  const newline = syncNewlineStyle(existing);
+  const parsed = parseSyncBlock(existing);
+  if (parsed.status === 'corrupt') throw new Error(parsed.message);
+  const blockText = renderSyncBlock(body, count, sha, newline);
+  if (parsed.status === 'ok') {
+    if (parsed.body === body && parsed.sha256 === sha && parsed.count === count) {
+      return { text: existing, status: 'unchanged' };
+    }
+    const lines = splitLinesKeepEnds(existing);
+    const newText = lines.slice(0, parsed.start).join('') + blockText + lines.slice(parsed.end + 1).join('');
+    return { text: newText, status: 'replaced' };
+  }
+  if (trimSharedText(existing)) {
+    let base = existing;
+    if (!base.endsWith('\n') && !base.endsWith('\r')) base += newline;
+    if (!base.endsWith(newline + newline)) base += newline;
+    return { text: base + blockText, status: 'appended' };
+  }
+  return { text: blockText, status: 'appended' };
+}
+
+function simpleSyncDiff(oldText, newText) {
+  const oldLines = splitLinesNoEnds(redactSyncText(oldText));
+  const newLines = splitLinesNoEnds(redactSyncText(newText));
+  let prefix = 0;
+  while (prefix < oldLines.length && prefix < newLines.length && oldLines[prefix] === newLines[prefix]) prefix += 1;
+  let suffix = 0;
+  while (
+    suffix < oldLines.length - prefix
+    && suffix < newLines.length - prefix
+    && oldLines[oldLines.length - 1 - suffix] === newLines[newLines.length - 1 - suffix]
+  ) suffix += 1;
+  const out = [];
+  for (const line of oldLines.slice(prefix, oldLines.length - suffix)) out.push(`-${line}`);
+  for (const line of newLines.slice(prefix, newLines.length - suffix)) out.push(`+${line}`);
+  return out.join('\n');
+}
+
+const ISO_TIMESTAMP_RE = /^([0-9]{4})-([0-9]{2})-([0-9]{2})[T ]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]+))?(Z|[+-][0-9]{2}:?[0-9]{2})?$/;
+
+function parseIsoTimestampMs(value) {
+  if (typeof value !== 'string') return null;
+  const text = trimSharedText(value);
+  const match = ISO_TIMESTAMP_RE.exec(text);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (hour > 23 || minute > 59 || second > 59) return null;
+  const fraction = match[7] || '';
+  const millis = fraction ? Number(`${fraction}000`.slice(0, 3)) : 0;
+  const zone = match[8];
+  let offsetMinutes = 0;
+  if (zone && zone !== 'Z') {
+    const sign = zone[0] === '+' ? 1 : -1;
+    const digits = zone.slice(1).replace(':', '');
+    const offsetHours = Number(digits.slice(0, 2));
+    const offsetMins = Number(digits.slice(2));
+    if (offsetHours > 23 || offsetMins > 59) return null;
+    offsetMinutes = sign * (offsetHours * 60 + offsetMins);
+  }
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  date.setUTCHours(hour, minute, second, millis);
+  if (
+    date.getUTCFullYear() !== year
+    || date.getUTCMonth() !== month - 1
+    || date.getUTCDate() !== day
+    || date.getUTCHours() !== hour
+    || date.getUTCMinutes() !== minute
+    || date.getUTCSeconds() !== second
+  ) return null;
+  const result = date.getTime() - offsetMinutes * 60000;
+  return Number.isSafeInteger(result) ? result : null;
+}
+
+function ruleSortTimestampMs(rule) {
+  const last = parseIsoTimestampMs(ruleLastTriggeredAt(rule));
+  if (last !== null) return last;
+  const updated = parseIsoTimestampMs(rule && rule.updated_at);
+  if (updated !== null) return updated;
+  return MIN_SYNC_TIMESTAMP_MS;
+}
+
+function selectSyncRules(store, accepted, options = {}) {
+  const projectOnly = Boolean(options.projectOnly);
+  const tags = (options.tags || []).map((t) => trimSharedText(t)).filter(Boolean);
+  const files = (options.files || []).map((f) => trimSharedText(f)).filter(Boolean);
+  const tagSet = new Set(tags.map((t) => casefoldText(t)));
+  const rules = (store && store.rules) || [];
+  const isHit = (rule) => {
+    if (tagSet.size) {
+      if (ruleTags(rule).some((tag) => tagSet.has(casefoldText(tag)))) return true;
+    }
+    if (files.length) {
+      for (const pattern of ruleFileGlobs(rule)) {
+        for (const filePath of files) if (globMatch(pattern, filePath)) return true;
+      }
+    }
+    return false;
+  };
+  const applicable = [];
+  for (const rule of rules) {
+    if (!rule || rule.status !== 'on') continue;
+    const scope = ruleScope(rule);
+    if (scope === 'global') {
+      if (projectOnly) continue;
+    } else if (!accepted.has(rule.project_id)) {
+      continue;
+    }
+    applicable.push(rule);
+  }
+  const superseded = new Set();
+  for (const rule of applicable) {
+    const sup = ruleSupersedes(rule);
+    if (sup) superseded.add(sup);
+  }
+  const candidates = applicable.filter((rule) => !superseded.has(rule.id));
+  const keyOf = (rule) => [
+    isHit(rule) ? 1 : 0,
+    seenCountOf(rule),
+    ruleSortTimestampMs(rule),
+    String(rule.id ?? ''),
+  ];
+  candidates.sort((a, b) => {
+    const ka = keyOf(a);
+    const kb = keyOf(b);
+    for (let i = 0; i < 4; i += 1) {
+      if (ka[i] < kb[i]) return 1;
+      if (ka[i] > kb[i]) return -1;
+    }
+    return 0;
+  });
+  return candidates.slice(0, MAX_SYNC_RULES);
+}
+
+function resolveSyncTargets(targets) {
+  if (!targets || !targets.length) return SYNC_TARGETS.map((name) => [name, false]);
+  const resolved = [];
+  const indexByName = new Map();
+  for (const raw of targets) {
+    for (const part of String(raw).split(',')) {
+      const name = trimSharedText(part).replace(/\\/g, '/');
+      if (!name) continue;
+      if (name === 'auto') {
+        for (const target of SYNC_TARGETS) {
+          if (!indexByName.has(target)) {
+            indexByName.set(target, resolved.length);
+            resolved.push([target, false]);
+          }
+        }
+        continue;
+      }
+      if (!SYNC_TARGETS.includes(name)) throw new Error(`Unsupported sync target: ${trimSharedText(part)}`);
+      if (indexByName.has(name)) {
+        resolved[indexByName.get(name)][1] = true;
+      } else {
+        indexByName.set(name, resolved.length);
+        resolved.push([name, true]);
+      }
+    }
+  }
+  if (!resolved.length) return SYNC_TARGETS.map((name) => [name, false]);
+  return resolved;
+}
+
+function removeSyncTmp(tmp) {
+  if (!tmp) return;
+  try { fs.chmodSync(tmp, 0o600); } catch { /* ignore */ }
+  try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+}
+
+function prepareSyncTarget(filePath, text, bom) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmp = path.join(
+    path.dirname(filePath),
+    `.${path.basename(filePath)}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`,
+  );
+  const payload = Buffer.concat([
+    bom ? Buffer.from([0xEF, 0xBB, 0xBF]) : Buffer.alloc(0),
+    Buffer.from(text, 'utf8'),
+  ]);
+  let mode = 0o644;
+  try {
+    mode = fs.statSync(filePath).mode & 0o777;
+  } catch { /* new target keeps default mode */ }
+  try {
+    writeFileDurableSync(tmp, payload, { flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    removeSyncTmp(tmp);
+    throw error;
+  }
+  return { tmp, filePath, mode };
+}
+
+function restoreSyncTarget(filePath, originalBytes) {
+  if (originalBytes === null || originalBytes === undefined) {
+    try { fs.chmodSync(filePath, 0o600); } catch { /* ignore */ }
+    try { fs.unlinkSync(filePath); } catch { /* ignore */ }
+    return;
+  }
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmp = path.join(
+    path.dirname(filePath),
+    `.${path.basename(filePath)}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`,
+  );
+  try {
+    writeFileDurableSync(tmp, originalBytes, { flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    removeSyncTmp(tmp);
+    throw error;
+  }
+  try {
+    fs.renameSync(tmp, filePath);
+  } catch (error) {
+    removeSyncTmp(tmp);
+    throw error;
+  }
+  fsyncDirectory(path.dirname(filePath));
+}
+
+function writeSyncTarget(filePath, text, bom) {
+  const prepared = prepareSyncTarget(filePath, text, bom);
+  try {
+    fs.renameSync(prepared.tmp, filePath);
+    try { fs.chmodSync(filePath, prepared.mode); } catch { /* ignore */ }
+  } catch (error) {
+    removeSyncTmp(prepared.tmp);
+    throw error;
+  }
+  fsyncDirectory(path.dirname(filePath));
+}
+
+function commitSyncItems(items) {
+  const prepared = [];
+  for (const [item] of items) {
+    try {
+      prepared.push({ ...prepareSyncTarget(item.path, item.newText, item.bom), item });
+    } catch (error) {
+      for (const entry of prepared) removeSyncTmp(entry.tmp);
+      throw new Error(`Sync target write failed for ${item.target}: ${(error && error.message) || error}`);
+    }
+  }
+  const committed = [];
+  try {
+    for (const entry of prepared) {
+      try {
+        fs.renameSync(entry.tmp, entry.filePath);
+        entry.tmp = null;
+        try { fs.chmodSync(entry.filePath, entry.mode); } catch { /* ignore */ }
+        fsyncDirectory(path.dirname(entry.filePath));
+      } catch (error) {
+        throw new Error(`Sync target write failed for ${entry.item.target}: ${(error && error.message) || error}`);
+      }
+      committed.push(entry);
+    }
+  } catch (error) {
+    for (const entry of prepared) {
+      if (entry.tmp) removeSyncTmp(entry.tmp);
+    }
+    let rollbackFailed = false;
+    for (const entry of committed.reverse()) {
+      try {
+        restoreSyncTarget(entry.filePath, entry.item.rawBytes);
+      } catch {
+        rollbackFailed = true;
+      }
+    }
+    if (rollbackFailed) {
+      throw new Error(`${error.message}; rollback was incomplete`);
+    }
+    throw error;
+  }
+}
+
+export async function syncProject(config, cwd, options = {}) {
+  const project = projectIdentity(cwd);
+  const root = project.root;
+  const store = readStore(resolveStoreLocation(config).file);
+  const accepted = new Set(acceptedProjectIds(project));
+  const rules = selectSyncRules(store, accepted, options);
+  const rendered = renderSyncBody(rules);
+  const sha = syncSha256(rendered.body);
+  const count = rules.length;
+  const resolved = resolveSyncTargets(options.targets);
+  const dryRun = Boolean(options.dryRun);
+  const planned = [];
+  for (const [name, explicit] of resolved) {
+    const filePath = path.join(root, name);
+    const exists = fs.existsSync(filePath);
+    if (!exists && !explicit) {
+      planned.push({ target: name, path: filePath, status: 'skipped' });
+      continue;
+    }
+    let existing = null;
+    let bom = false;
+    let rawBytes = null;
+    if (exists) {
+      try {
+        rawBytes = fs.readFileSync(filePath);
+      } catch (error) {
+        throw new Error(`Cannot read sync target ${name}: ${(error && error.message) || error}`);
+      }
+      bom = rawBytes.length >= 3 && rawBytes[0] === 0xEF && rawBytes[1] === 0xBB && rawBytes[2] === 0xBF;
+      try {
+        existing = new TextDecoder('utf-8', { fatal: true }).decode(rawBytes);
+      } catch {
+        throw new Error(`Cannot read sync target ${name}: invalid UTF-8`);
+      }
+      // TextDecoder consumes exactly one leading BOM when ignoreBOM is false;
+      // any second U+FEFF is real content and must be preserved.
+    }
+    let applied;
+    try {
+      applied = applySyncBlock(existing, rendered.body, count, sha);
+    } catch (error) {
+      throw new Error(`Corrupt managed block in ${name}: ${error.message}`);
+    }
+    planned.push({
+      target: name,
+      path: filePath,
+      existing,
+      rawBytes,
+      newText: applied.text,
+      status: applied.status,
+      bom,
+    });
+  }
+  const results = [];
+  const writeItems = [];
+  for (const item of planned) {
+    const entry = { target: item.target, path: item.path, status: item.status };
+    if (item.existing === undefined) {
+      results.push(entry);
+      continue;
+    }
+    if (dryRun) {
+      if (item.status === 'unchanged') {
+        entry.status = 'unchanged';
+      } else if (item.existing === null) {
+        entry.status = 'would-create';
+        entry.diff = simpleSyncDiff('', item.newText);
+      } else {
+        entry.status = 'would-write';
+        entry.diff = simpleSyncDiff(item.existing, item.newText);
+      }
+      results.push(entry);
+      continue;
+    }
+    if (item.status !== 'unchanged') {
+      entry.status = item.existing === null ? 'created' : 'written';
+      writeItems.push([item, entry]);
+    }
+    results.push(entry);
+  }
+  if (!dryRun && writeItems.length) commitSyncItems(writeItems);
+  return {
+    ok: true,
+    project: { id: project.id, name: project.name, path: root },
+    dry_run: dryRun,
+    project_only: Boolean(options.projectOnly),
+    count,
+    sha256: sha,
+    rules: rules.map((rule) => toWellFormedText(String(rule.id ?? ''))),
+    warnings: rendered.warnings.map((warning) => ({
+      rule_id: toWellFormedText(warning.rule_id),
+      field: toWellFormedText(warning.field),
+      kind: toWellFormedText(warning.kind),
+      placeholder: toWellFormedText(warning.placeholder),
+    })),
+    targets: results,
+  };
 }
 
 function logEvent(config, event, detail) {
@@ -2741,15 +4476,148 @@ function messageText(message) {
   return parts.join('\n');
 }
 
-function userTextOf(messages) {
+function lastUserMessage(messages) {
   const list = Array.isArray(messages) ? messages : [];
   for (let i = list.length - 1; i >= 0; i -= 1) {
     const message = list[i];
     if (!message || message.role !== 'user') continue;
     if (message.source && message.source.kind !== 'user') continue;
-    return messageText(message);
+    return { index: i, id: message.id, text: messageText(message) };
+  }
+  return null;
+}
+
+function userTextOf(messages) {
+  const message = lastUserMessage(messages);
+  return message ? message.text : '';
+}
+
+function firstStringField(source, keys) {
+  if (!source || typeof source !== 'object') return '';
+  for (const key of keys) {
+    const value = source[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
   }
   return '';
+}
+
+function extractSessionId(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const session = payload.agent && payload.agent.session ? payload.agent.session : null;
+  const header = session && session.header ? session.header : null;
+  const candidates = [
+    session && (session.id || session.sessionId),
+    header && (header.id || header.sessionId),
+    payload.session_id,
+    payload.sessionId,
+    payload.conversation_id,
+    payload.conversationId,
+    payload.session,
+  ];
+  for (const value of candidates) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+function extractRetrievalContext(payload, messages) {
+  const files = [];
+  const tags = [];
+  let command = '';
+  let toolName = '';
+  const addString = (target, value) => {
+    if (typeof value === 'string' && value.trim()) {
+      const text = value.trim();
+      if (!target.includes(text)) target.push(text);
+    } else if (Array.isArray(value)) {
+      for (const item of value) addString(target, item);
+    }
+  };
+  if (payload && typeof payload === 'object') {
+    for (const key of [
+      'files', 'file_paths', 'changed_files', 'open_files', 'filePaths',
+      'changedFiles', 'openFiles', 'git_diff_files', 'paths',
+    ]) addString(files, payload[key]);
+    for (const key of [
+      'file', 'file_path', 'filePath', 'target_file', 'targetFile',
+      'open_file', 'openFile', 'current_file', 'currentFile',
+    ]) {
+      addString(files, payload[key]);
+    }
+    for (const key of ['tags', 'labels', 'task_types', 'taskTypes']) addString(tags, payload[key]);
+    command = firstStringField(payload, [
+      'command', 'shell_command', 'shellCommand', 'cmd', 'command_line',
+    ]);
+    const diffText = payload.git_diff || payload.gitDiff || payload.diff;
+    if (typeof diffText === 'string' && diffText) {
+      for (const line of diffText.split(/\r?\n|\r/)) {
+        let match = /^\+\+\+\s+(?:b\/)?(.+?)\s*$/.exec(line);
+        if (match && match[1] !== '/dev/null') addString(files, match[1].trim());
+        match = /^diff --git a\/\S+ b\/(\S+)\s*$/.exec(line);
+        if (match) addString(files, match[1].trim());
+      }
+    }
+    toolName = firstStringField(payload, ['tool', 'tool_name', 'toolName']);
+  }
+  const toolCandidates = [];
+  if (payload && typeof payload === 'object') {
+    for (const key of ['tool_call', 'toolCall', 'tool_calls', 'toolCalls']) {
+      const value = payload[key];
+      if (value && typeof value === 'object' && !Array.isArray(value)) toolCandidates.push(value);
+      else if (Array.isArray(value)) {
+        for (const item of value) if (item && typeof item === 'object') toolCandidates.push(item);
+      }
+    }
+    if (payload.tool && typeof payload.tool === 'object') toolCandidates.push(payload.tool);
+  }
+  const scanTool = (call) => {
+    if (!call || typeof call !== 'object') return;
+    const name = call.name || call.tool || call.tool_name;
+    if (typeof name === 'string' && name.trim() && !toolName) toolName = name.trim();
+    let args = call;
+    for (const key of ['args', 'arguments', 'input', 'params', 'arguments_json']) {
+      if (call[key] && typeof call[key] === 'object' && !Array.isArray(call[key])) {
+        args = call[key];
+        break;
+      }
+      if (typeof call[key] === 'string' && call[key].trim()) {
+        try {
+          const parsed = JSON.parse(call[key]);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            args = parsed;
+            break;
+          }
+        } catch { /* not JSON */ }
+      }
+    }
+    if (!args || typeof args !== 'object') return;
+    for (const key of [
+      'path', 'file', 'file_path', 'filePath', 'target_file', 'targetFile',
+      'filename', 'paths', 'files',
+    ]) addString(files, args[key]);
+    for (const key of ['command', 'shell_command', 'cmd', 'command_line']) {
+      const value = args[key];
+      if (typeof value === 'string' && value.trim() && !command) command = value.trim();
+    }
+    for (const key of ['tags', 'labels']) addString(tags, args[key]);
+  };
+  for (const call of toolCandidates) scanTool(call);
+  for (const message of Array.isArray(messages) ? messages : []) {
+    if (!message || typeof message !== 'object') continue;
+    if (Array.isArray(message.tool_calls)) {
+      for (const call of message.tool_calls) scanTool(call);
+    }
+    if (Array.isArray(message.content)) {
+      for (const block of message.content) {
+        if (!block || typeof block !== 'object') continue;
+        const type = block.type;
+        if (type === 'tool_use' || type === 'tool_call' || type === 'toolCall') {
+          scanTool(block.tool_use || block.toolCall || block);
+        }
+      }
+    }
+  }
+  return { files, command, tags, tool: toolName };
 }
 
 export function apply(ctx, config = {}) {
@@ -2762,7 +4630,13 @@ export function apply(ctx, config = {}) {
       try {
         const cwd = context && context.session && context.session.header
           ? context.session.header.cwd : undefined;
-        const text = buildContext(config, cwd);
+        const sectionSession = context && context.session ? context.session : null;
+        const sectionSessionId = sectionSession
+          ? (sectionSession.id || sectionSession.sessionId || null)
+          : null;
+        const detail = buildContextDetailed(config, cwd, sectionSessionId);
+        if (detail.ids.length) logInjectionFingerprint(config, detail.ids);
+        const text = detail.text;
         logEvent(config, 'section', { cwd: cwd ?? null, chars: text.length });
         return text;
       } catch (error) {
@@ -2784,55 +4658,120 @@ export function apply(ctx, config = {}) {
     const decision = await next();
     try {
       if (!decision || decision.kind === 'reject') return decision;
-      const prompt = userTextOf(payload.messages);
-      if (!prompt || !REWORK_SIGNAL_RE.test(normalizeText(prompt))) return decision;
+      const userMessage = lastUserMessage(payload.messages);
+      const prompt = userMessage ? userMessage.text : '';
       const session = payload.agent && payload.agent.session;
       const header = session && session.header;
+      const cwd = header ? header.cwd : undefined;
+      const sessionId = extractSessionId(payload);
+      const retrievalContext = extractRetrievalContext(payload, payload.messages);
+      if (
+        !prompt
+        && !retrievalContext.files.length
+        && !retrievalContext.command
+        && !retrievalContext.tags.length
+        && !retrievalContext.tool
+      ) return decision;
       const sessionKey = String(
         (session && (session.id || session.sessionId))
         || (header && (header.id || header.sessionId))
         || (header && header.cwd)
         || '',
       );
-      const promptHash = crypto.createHash('sha256').update(prompt, 'utf8').digest('hex');
-      const seenKey = `${sessionKey}\u0000${promptHash}`;
+      const contextSignature = JSON.stringify({
+        files: retrievalContext.files,
+        command: retrievalContext.command,
+        tags: retrievalContext.tags,
+        tool: retrievalContext.tool,
+      });
+      const promptHash = crypto.createHash('sha256')
+        .update(`${prompt}\u0000${contextSignature}`, 'utf8').digest('hex');
+      // Dedupe by the last real user message identity (id when the host
+      // provides one, otherwise its index in this messages array) instead of
+      // prompt text alone, so a new user message repeating the same wording is
+      // still processed and counted.
+      const hasMessageId = Boolean(
+        userMessage
+        && userMessage.id !== undefined
+        && userMessage.id !== null
+        && String(userMessage.id) !== '',
+      );
+      const messageIdentity = hasMessageId
+        ? `id:${String(userMessage.id)}`
+        : `idx:${userMessage ? userMessage.index : -1}`;
+      const seenKey = `${sessionKey}\u0000${messageIdentity}\u0000${promptHash}`;
       if (seenPreSteps.has(seenKey)) return decision;
       seenPreSteps.add(seenKey);
       if (seenPreSteps.size > 200) {
         const oldest = seenPreSteps.values().next().value;
         seenPreSteps.delete(oldest);
       }
-      const cwd = header ? header.cwd : undefined;
+      const muteId = parseMuteCommand(prompt);
+      if (muteId) {
+        try {
+          await muteRuleOnce(config, muteId, cwd, sessionId);
+          logEvent(config, 'mute', { rule_id: muteId, session: sessionId });
+        } catch (error) {
+          logEvent(config, 'mute-error', { error: String(error && error.message || error) });
+        }
+        return decision;
+      }
+      const hasRework = Boolean(prompt && REWORK_SIGNAL_RE.test(normalizeText(prompt)));
       const project = projectIdentity(cwd);
       const acceptedProjectIdsForProject = acceptedProjectIds(project);
       let candidate = null;
       let candidateCapped = false;
-      const candidateText = extractCandidate(prompt);
+      const candidateText = hasRework ? extractCandidate(prompt) : '';
       if (candidateText) {
         const outcome = await suggestCandidate(config, candidateText, cwd);
         if (outcome.action === 'created' || outcome.action === 'updated') candidate = outcome.rule;
         else if (outcome.action === 'capped') candidateCapped = true;
         logEvent(config, 'candidate', { action: outcome.action, id: outcome.rule?.id ?? null, project: project.name });
       }
-      const relevant = relevantRules(config, project.id, prompt, acceptedProjectIdsForProject);
-      if (!candidate && !relevant.length && !candidateCapped) return decision;
-      const lines = [
-        `Pressure Repair rework prompt detected for project "${project.name}". The current user instruction always overrides stored rules.`,
-      ];
+      const relevant = relevantRules(config, project.id, prompt, acceptedProjectIdsForProject, {
+        files: retrievalContext.files,
+        command: retrievalContext.command,
+        tags: retrievalContext.tags,
+        tool: retrievalContext.tool,
+        session_id: sessionId,
+        root: project.root,
+      });
       if (relevant.length) {
-        lines.push('Relevant approved project rules:');
-        for (const rule of relevant) lines.push(`- ${formatRule(rule)}`);
-        lines.push('If a stored rule conflicts with the current user instruction, you MUST explicitly disclose the conflict and ask whether to disable the old rule.');
+        await recordRuleTriggers(config, relevant.map((rule) => rule.id));
       }
-      if (candidate) {
-        lines.push('Candidate rule for user approval (status: suggested; NOT active):');
-        lines.push(`- ${formatRule(candidate)} [id: ${candidate.id}]`);
-        lines.push('Do not treat this candidate as active or interrupt the current repair for it. After completing the repair, ask once whether the user wants to approve or dismiss it; if the wording needs changes, ask for the corrected wording before saving it.');
-      }
-      if (candidateCapped) {
-        lines.push(`Candidate rule queue is full (${MAX_SUGGESTED_RULES}/${MAX_SUGGESTED_RULES}). Tell the user to approve or dismiss existing candidates before saving new ones.`);
+      const fallbackGuidance = hasRework && !candidate && !relevant.length && !candidateCapped
+        && !candidateText
+        && !isQuestionOnlyPrompt(prompt)
+        && !isPureOneOffPrompt(prompt);
+      if (!candidate && !relevant.length && !candidateCapped && !fallbackGuidance) return decision;
+      let lines;
+      if (fallbackGuidance) {
+        lines = [CAPTURE_GUIDANCE];
+      } else {
+        lines = [
+          hasRework
+            ? `Pressure Repair rework prompt detected for project "${project.name}". The current user instruction always overrides stored rules.`
+            : `Pressure Repair retrieved rules for project "${project.name}". The current user instruction always overrides stored rules.`,
+          INJECTION_HEADER_ZH,
+        ];
+        if (relevant.length) {
+          lines.push('Relevant approved project rules:');
+          for (const rule of relevant) lines.push(`- ${formatRule(rule)}`);
+          lines.push('If a stored rule conflicts with the current user instruction, you MUST explicitly disclose the conflict and ask whether to disable the old rule.');
+        }
+        if (candidate) {
+          lines.push('Candidate rule for user approval (status: suggested; NOT active):');
+          lines.push(`- ${formatRule(candidate)} [id: ${candidate.id}]`);
+          lines.push('Do not treat this candidate as active or interrupt the current repair for it. After completing the repair, ask once whether the user wants to approve or dismiss it; if the wording needs changes or needs a when condition, use `repair_rules.py approve <id> --when ... --then ...` or dismiss it.');
+        }
+        if (candidateCapped) {
+          lines.push(`Candidate rule queue is full (${MAX_SUGGESTED_RULES}/${MAX_SUGGESTED_RULES}). Tell the user to approve or dismiss existing candidates before saving new ones.`);
+        }
       }
       const text = lines.join('\n');
+      const injectedIds = relevant.map((rule) => rule.id);
+      const fingerprint = injectedIds.length
+        ? logInjectionFingerprint(config, injectedIds) : injectionFingerprint([]);
       const message = Object.freeze({
         id: crypto.randomUUID(),
         role: 'user',
@@ -2843,7 +4782,12 @@ export function apply(ctx, config = {}) {
           sections: Object.freeze([Object.freeze({ name: 'pressure-repair', text })]),
         }),
       });
-      logEvent(config, 'pre-step-inject', { chars: text.length, candidate: candidate?.id ?? null, relevant: relevant.length });
+      logEvent(config, 'pre-step-inject', {
+        chars: text.length,
+        candidate: candidate?.id ?? null,
+        relevant: relevant.length,
+        fingerprint: injectedIds.length ? fingerprint : null,
+      });
       return { ...decision, messages: [...decision.messages, message] };
     } catch (error) {
       logEvent(config, 'pre-step-error', { error: String(error && error.message || error) });

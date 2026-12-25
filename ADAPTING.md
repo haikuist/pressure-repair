@@ -23,19 +23,35 @@ An adapter must provide three things, and must not change core behavior:
 1. **Skill loading.** The host loads `skills/pressure-repair/SKILL.md`
    (plus a short host appendix: where the plugin root is, and the exact
    `repair_rules.py` commands for approve/dismiss/list on this host).
-2. **Session-start injection.** At session start (or system-prompt
-   assembly), inject at most **5** active (`on`) rules for the current
-   project, with the priority wording from `repair_rules.py`
-   `build_context`: stored rules are prior user-approved defaults, the
-   current user instruction always overrides them, and a conflict must be
-   disclosed with an offer to disable the old rule.
+2. **Hybrid injection (2 resident + up to 3 dynamic).** At session start
+   (or system-prompt assembly), inject at most **2** resident active (`on`)
+   project-scoped (`scope=project`) rules, preferring `always` then the
+   highest `reinforce_count`; global rules are never resident. On each task
+   turn and file/tool context change, retrieve at most **3** dynamic active
+   rules (project or global) using only local deterministic signals: file
+   paths/globs, prompt/command keywords, and explicit or inferred task-type
+   tags. Hard-filter to approved applicable rules that are not muted,
+   superseded, blocked, or cooling down, and require at least one path,
+   keyword, or tag hit; zero-hit slots stay empty and are never padded.
+   Rank by path/tool exact hit, then keyword hit count, then history
+   (`reinforce_count`, last-triggered time, `hits`). Skip pure
+   exploratory/chat/read-only questions and explicit one-off overrides.
+   Every injected header starts with the priority wording from `build_context`
+   (`stored rules are prior user-approved defaults; the current user
+   instruction always overrides them`) plus the fixed line
+   `若与用户当前显式指令冲突，以当前指令为准。`; conflicts must be disclosed
+   with an offer to disable the old rule. Each injection appends one minimal
+   fingerprint line `[pr: injected N rules: id1, id2]` to `injection.log`
+   beside the rule store. `mute <rule-id> once` blocks a rule for the current
+   session without deleting it.
 3. **Rework listening.** On each user prompt, detect rework signals and
    rule cues. A clear cue becomes a candidate rule with status
    `suggested`. Candidates are **never auto-active**. After finishing the
    repair, the agent asks **once** whether to approve or dismiss the
    candidate; it must not interrupt the repair to ask, and must not ask
    again in later turns. During a rework prompt, surface at most **3**
-   relevant active rules. At most **5** `suggested` candidates per project.
+   relevant active rules (same dynamic budget). At most **5** `suggested`
+   candidates per project.
 
 **Dual-implementation parity:** `adapters/dsh/index.js` is an independent
 JavaScript rewrite of `repair_rules.py`. Any change to regex, path, or
@@ -85,14 +101,29 @@ Non-negotiables:
       "when": "<trigger situation, may be empty, max 240 chars>",
       "then": "<required action, max 500 chars>",
       "status": "on | off | suggested | dismissed",
+      "scope": "project | global",
       "created_at": "<UTC ISO timestamp>",
       "updated_at": "<UTC ISO timestamp>",
-      "origin": "user | hook",
-      "seen_count": 1
+      "source": "user | hook-candidate",
+      "origin": "user | hook-candidate",
+      "seen_count": 1,
+      "always": false,
+      "reinforce_count": 1,
+      "hits": 0,
+      "tags": ["optional", "tags"],
+      "file_globs": ["docs/**/*.md"],
+      "supersedes": "rule-<12 hex chars> | null",
+      "last_triggered_at": "<UTC ISO timestamp> | null"
     }
   ]
 }
 ```
+
+`scope` defaults to `project` for legacy rules. `source` is the canonical
+evidence marker (`user` for explicit adds, `hook-candidate` for hook-suggested
+candidates) and `origin` mirrors it; legacy `origin: "hook"` maps to
+`hook-candidate` on read. Legacy rules without these fields read as
+`seen_count: 1`, `source: "user"` without rewriting the store. Optional metadata (`tags`, `file_globs`, `supersedes`, `last_triggered_at`) is additive; legacy rules read as empty lists/null.
 
 Statuses: `on` = approved and active; `off` = approved but disabled;
 `suggested` = candidate awaiting review, inactive; `dismissed` =
@@ -106,11 +137,16 @@ Rule management commands (run from the project root, or pass
 ```text
 repair_rules.py list [--all]
 repair_rules.py add --when "<situation>" --then "<action>"   # explicit approval only
+repair_rules.py add ... --scope project|global --tag TAG --file-glob GLOB --supersedes ID --always
 repair_rules.py approve <rule-id>
 repair_rules.py dismiss <rule-id>
 repair_rules.py disable <rule-id> / enable <rule-id>
 repair_rules.py delete <rule-id> --yes                       # after user confirmation
 repair_rules.py context                                      # preview session-start context
+repair_rules.py retrieve --prompt "<task>" [--file PATH] [--command CMD] [--tag TAG] [--session ID] [--dry-run]
+repair_rules.py mute <rule-id> once --session ID             # one-click session mute
+repair_rules.py mute <rule-id>                              # explicit global mute
+repair_rules.py unmute <rule-id> [--session ID]
 ```
 
 ## Adaptation procedure

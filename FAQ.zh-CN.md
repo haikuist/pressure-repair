@@ -2,7 +2,7 @@
 
 [English](FAQ.md) · [中文](FAQ.zh-CN.md)
 
-本文描述 v0.8.3 行为，包括 B 阶段候选 hook 和 WorkBuddy、DSH、Antigravity 适配包（见 `adapters/` 与 `ADAPTING.zh-CN.md`）。示例说明预期行为，不是固定脚本，也不保证模型逐字照说。
+本文描述 v0.8.4 行为，包括 B 阶段候选 hook 和 WorkBuddy、DSH、Antigravity 适配包（见 `adapters/` 与 `ADAPTING.zh-CN.md`）。示例说明预期行为，不是固定脚本，也不保证模型逐字照说。
 
 ## 常见问题
 
@@ -21,7 +21,7 @@
 
 ### 2. 规则库里存了什么？
 
-包括规则文本、项目 ID 和名称、状态、来源、出现次数及时间戳。B 阶段的规则文本可以包含批准前保存、但不生效的 `suggested` 候选。
+包括规则文本、项目 ID 和名称、状态、作用域（`project` 或 `global`）、来源标记（`source`：`user` 或 `hook-candidate`，并保留旧 `origin` 别名）、触发次数（`seen_count`）、可选元数据（`tags`、`file_globs`、`supersedes`、`last_triggered_at`）及时间戳。B 阶段的规则文本可以包含批准前保存、但不生效的 `suggested` 候选。
 
 不包括原始对话转录。助手不按内容类型过滤规则文本。它不会更新模型权重、训练模型或自主学习。
 
@@ -125,8 +125,9 @@ python "$RULES" disable rule-... --project "/path/to/project"
 
 B 阶段：
 
-- 会话开始时，最多加载当前项目 5 条有效 `on` 规则。
-- 返工提示中，最多注入 3 条相关的 `on` 规则。
+- 会话开始时，最多加载 2 条常驻的项目级（`scope=project`）`on` 规则，优先 `always`，其次 `reinforce_count` 最高；`global` 规则只参与动态检索。
+- 每轮任务或文件/工具上下文变化时，最多动态检索 3 条 `on` 规则（项目级或 `global`），信号仅限路径/通配符、关键词与标签；零命中槽位保持为空。
+- 每次注入头部固定包含 `若与用户当前显式指令冲突，以当前指令为准。`，并在 `injection.log` 写入一行 `[pr: injected N rules: ...]` 指纹；`mute <规则 ID> once` 可在本次会话屏蔽规则而不删除历史。
 - 每个项目最多同时保存 5 条 `suggested` 候选。
 
 超过会话开始加载上限的旧有效规则仍保留在库中；生成的上下文会报告有多少条未加载。
@@ -168,7 +169,7 @@ python "$RULES" list
 python "$RULES" approve rule-...
 ```
 
-第二条命令使用 `list` 返回的真实候选 ID。后续会话可把它作为 `on` 规则加载，但受会话开始最多 5 条的限制。
+第二条命令使用 `list` 返回的真实候选 ID。后续会话可把它作为 `on` 规则加载，采用会话开始最多 2 条常驻、每轮任务最多 3 条动态检索的混合预算。
 
 ### 示例 2：新指令与旧编程规则冲突
 

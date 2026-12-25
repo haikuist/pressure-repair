@@ -1,6 +1,6 @@
 # Pressure Repair — WorkBuddy adapter
 
-Adapter package **1.0.0** wrapping Pressure Repair **0.8.3**
+Adapter package **1.0.0** wrapping Pressure Repair **0.8.4**
 (https://github.com/haikuist/pressure-repair) for WorkBuddy 5.13.2.
 
 ## What it does
@@ -10,11 +10,11 @@ Adapter package **1.0.0** wrapping Pressure Repair **0.8.3**
   `~/.pressure-repair/rules.json`, no network, Python 3 standard library).
 - `hooks/hooks.json` — Claude-Code-style hooks, verified against WorkBuddy
   5.13.2 on 2026-12-19:
-  - `SessionStart` injects up to 5 user-approved rules via
+  - `SessionStart` injects up to 2 resident project rules via
     `hookSpecificOutput.additionalContext`.
-  - `UserPromptSubmit` detects rework signals, extracts a candidate rule
-    (status `suggested`, never auto-active), and injects up to 3 relevant
-    approved rules.
+  - `UserPromptSubmit` handles rework and ordinary task contexts, extracts
+    candidate rules on rework (status `suggested`, never auto-active), and
+    injects up to 3 dynamically retrieved approved rules.
 - `hooks/pr_hook.py` — thin wrapper. WorkBuddy ad-hoc sessions run in
   timestamped folders (`D:\workbuddy\YYYY-MM-DD-HH-MM-SS`) and SessionStart
   stdin has no `cwd`, so the wrapper resolves a stable project directory
@@ -49,7 +49,7 @@ but not yet verified on a real macOS/Linux WorkBuddy host.
    recognized. `hooks/hooks.json` uses a shell loop that probes `python`
    then `python3` with `-c "import sys"` before running the bundled hook,
    so no machine-specific interpreter or plugin path needs editing.
-   Python 3 must be on `PATH`.
+   Python 3.12 or 3.13 must be on `PATH` (3.14 is not yet supported or tested).
 
 ## Updating
 

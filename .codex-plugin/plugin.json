@@ -1,6 +1,6 @@
 {
   "name": "pressure-repair",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "description": "Recover from failed feedback with bounded repairs, hook-suggested project rules, and user-approved cross-session rule memory.",
   "author": {
     "name": "haikuist",
@@ -21,7 +21,7 @@
   "interface": {
     "displayName": "Pressure Repair",
     "shortDescription": "Recover from rework with approved rules",
-    "longDescription": "Turn rejection and repeated rework into bounded, evidence-based repairs while preserving working parts. The prompt hook watches rework feedback and suggests candidate project rules for approval while surfacing relevant approved rules; up to five active rules load in new sessions. Current user instructions always take priority.",
+    "longDescription": "Turn rejection and repeated rework into bounded, evidence-based repairs while preserving working parts. The prompt hook watches rework feedback and suggests candidate project rules for approval while surfacing relevant approved rules; a hybrid budget of two resident project rules plus up to three dynamically retrieved rules per task turn. Current user instructions always take priority.",
     "developerName": "haikuist",
     "category": "Developer Tools",
     "capabilities": [

@@ -2,7 +2,7 @@
 
 [中文](FAQ.zh-CN.md) · [English](FAQ.md)
 
-This document describes the v0.8.3 behavior, including Stage B candidate hooks and the WorkBuddy, DSH, and Antigravity adapters (see `adapters/` and `ADAPTING.md`). Examples illustrate expected behavior; they are not fixed scripts or guaranteed model wording.
+This document describes the v0.8.4 behavior, including Stage B candidate hooks and the WorkBuddy, DSH, and Antigravity adapters (see `adapters/` and `ADAPTING.md`). Examples illustrate expected behavior; they are not fixed scripts or guaranteed model wording.
 
 ## FAQ
 
@@ -21,7 +21,7 @@ Rules are project-scoped. The project identity is derived from the nearest Git r
 
 ### 2. What data does the rule store contain?
 
-It contains rule text, project ID and name, status, origin, seen count, and timestamps. On Stage B, rule text can include an inactive `suggested` candidate before approval.
+It contains rule text, project ID and name, status, scope (`project` or `global`), source (`user` or `hook-candidate`, mirrored in the legacy `origin` alias), seen count (trigger evidence), optional metadata (`tags`, `file_globs`, `supersedes`, `last_triggered_at`), and timestamps. On Stage B, rule text can include an inactive `suggested` candidate before approval.
 
 It does not contain raw conversation transcripts. The helper does not filter rule text by content type. It does not update model weights, train a model, or learn autonomously.
 
@@ -125,8 +125,9 @@ python "$RULES" disable rule-... --project "/path/to/project"
 
 On Stage B:
 
-- At most five active `on` rules load for the current project at session start.
-- At most three relevant `on` rules surface during a rework prompt.
+- At most two resident project-scoped (`scope=project`) `on` rules load at session start, preferring `always` then the highest `reinforce_count`; global rules are dynamic-only.
+- Per task turn or file/tool context change, at most three dynamic `on` rules (project or global) are retrieved using path/glob, keyword, and tag signals. Zero-hit slots stay empty.
+- Every injected header includes `若与用户当前显式指令冲突，以当前指令为准。`; each injection writes one minimal `[pr: injected N rules: ...]` line to `injection.log`. `mute <rule-id> once` blocks a rule for the current session without deleting it.
 - At most five `suggested` candidates are stored per project at once.
 
 Older active rules beyond the session-start limit remain saved; the helper reports how many were not loaded in the generated context.
@@ -169,7 +170,7 @@ python "$RULES" list
 python "$RULES" approve rule-...
 ```
 
-The second command uses the actual candidate ID from `list`. A later session can then load the rule as `on`, subject to the five-rule session-start limit.
+The second command uses the actual candidate ID from `list`. A later session can then load the rule as `on`, subject to the hybrid budget of two resident rules at session start plus up to three dynamically retrieved rules per task turn.
 
 ### Example 2: A new instruction conflicts with an old coding rule
 

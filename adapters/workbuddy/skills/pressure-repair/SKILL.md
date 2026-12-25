@@ -159,21 +159,67 @@ as a substitute for evidence and repair.
 ## Approved rework rules
 
 Approved rules are prior user preferences for repeated project rework. A rule
-is a short, project-scoped if-then statement the user explicitly approved.
-Store the rule text, scope, status, seen count, and timestamps only; do not copy
-raw conversation transcripts into a rule.
+is a short if-then statement the user explicitly approved, with scope `project`
+(default) or `global`; legacy rules without a `scope` field default to
+`project`. `project` rules apply only in their project; `global` rules apply
+across projects, with `project_id` recording the originating project. Store the
+rule text, scope, status, source, seen count, and timestamps only; do not copy
+raw conversation transcripts into a rule. Every rule also carries evidence
+metadata: `seen_count` (repeated trigger evidence count) and `source` (`user`
+for explicit `add`, `hook-candidate` for hook-suggested candidates; unknown or
+legacy values fall back to a valid `origin`, then `user`, and legacy
+`origin: hook` maps to `hook-candidate`). Legacy rules without these fields
+default to `seen_count: 1` and `source: user`. A `suggested` candidate
+increments on repeated matches; an active rule increments when it is surfaced
+as a relevant rule on a rework prompt (triggering refreshes `updated_at` and
+`last_triggered_at`). Optional metadata: `tags`, `file_globs`, `supersedes`
+(another rule id this rule replaces), and `last_triggered_at`; legacy rules
+without them default to empty lists and null.
+Retrieval metadata: `always` (boolean red-line resident marker, default
+`false`), `reinforce_count` (integer >= 0, defaults to `seen_count` when
+absent), and `hits` (integer >= 0, default `0`, incremented on actual
+injections). Legacy rules read these defaults without rewriting the store.
 
 Manage rules with `scripts/repair_rules.py`, resolved relative to this skill
-directory and run from the current project root with Python 3:
+directory and run from the current project root with Python 3.12-3.13 (minimum 3.12; Python 3.14 is not yet supported or tested):
 
 - Before adding, state the proposed one-line rule and get explicit approval,
   unless the user already supplied the exact rule and asked to save it.
-- Use `add --when "..." --then "..."`, `list`, `approve <id>`, `dismiss <id>`,
-  `disable <id>`, `enable <id>`, and `delete <id> --yes`. Confirm the actual
-  script result; ask before deleting a rule when the target is ambiguous, and
-  pass `--yes` only after explicit user confirmation.
-- Run `status` for a project and rule-store summary, and `doctor` for
-  installation diagnostics (`doctor` exits non-zero when a check fails).
+- Use `add --when "..." --then "..." [--scope project|global] [--tag TAG]
+  [--file-glob GLOB] [--supersedes ID] [--always]`, `list`,
+  `approve <id> [--scope project|global] [--when "..."] [--then "..."]
+  [--always]`,
+  `dismiss <id>`, `disable <id>`, `enable <id>`, and `delete <id> --yes`.
+  `--global` is shorthand for `--scope global` on `add` and `approve`;
+  approving a candidate with `--scope global` promotes it to global,
+  `approve --when/--then` fills or corrects a candidate before it becomes
+  active, and `add --scope` on an existing matching rule updates its scope.
+  Confirm the actual script result; ask before deleting a rule when the target
+  is ambiguous, and pass `--yes` only after explicit user confirmation.
+- Run `status` for a project and rule-store summary (including `scopes`
+  counts), and `doctor` for installation diagnostics (`doctor` exits non-zero
+  when a check fails).
+- Use `sync` to project approved rules into a managed block in the project's
+  `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or `.pressure-repair/RULES.md`.
+  `--target NAME` creates a missing target; the default `auto` only updates
+  files that already exist. At most five rules are projected, ordered with
+  `--tag`/`--file` context hits first, then `seen_count`, `last_triggered_at`,
+  and id. It is idempotent (a matching sha256 writes nothing), aborting on
+  corrupt markers with the line number instead of guessing, preserves newline
+  style (LF, CRLF, or CR-only) and the original leading BOM count, redacts
+  complete private-key blocks, Slack `xox`/`xapp` tokens, and home paths
+  including case-insensitive Windows paths and `/root` with warnings instead
+  of blocking (never echoing raw secrets), and `--dry-run` prints a redacted
+  planned diff without writing or migrating the store. Global rules are
+  projected unless `--project-only` is given; `supersedes` is resolved only
+  among applicable rules, and multi-target writes roll back on failure.
+- Use `retrieve [--project PATH] [--prompt TEXT] [--file PATH]...
+  [--command SHELL] [--tag TAG]... [--session ID] [--no-record] [--dry-run]`
+  (alias `inject`) to preview the hybrid injection decision (up to two
+  resident + up to three dynamic rules) and its fingerprint without editing
+  rules. `mute <rule-id> once --session ID` blocks a rule for the current
+  session without deleting it; `unmute <rule-id>` clears that session mute.
+  `once` requires `--session`; omit `once` only for an explicit global mute.
 - Never reactivate a disabled, dismissed, or deleted rule unless the user
   explicitly asks.
 
@@ -181,19 +227,35 @@ The plugin `UserPromptSubmit` hook listens for rework signals. It may save a
 `suggested` candidate rule, inject that candidate, and surface relevant approved
 rules. A suggested rule is not active. Do not interrupt the current repair to
 ask about it; after finishing the repair, ask once whether the user wants to
-approve or dismiss it. If the wording needs changes, ask for the corrected
-wording and save it with `add` only after confirmation. Do not auto-approve
-candidates. If the hook reports that the candidate queue is full (5/5), tell
-the user to run `list` and `approve` or `dismiss` older candidates before
-saving new ones.
+approve or dismiss it. If the wording needs changes or needs a `when`, ask for
+the corrected wording and use `approve <id> --when ... --then ...` (or dismiss
+it) only after confirmation; do not leave a stale candidate pending. Do not
+auto-approve candidates. If the hook reports that the candidate queue is full
+(5/5), tell the user to run `list` and `approve` or `dismiss` older candidates
+before saving new ones.
 
-The `SessionStart` hook loads at most five active rules for the current project,
-and the `UserPromptSubmit` hook additionally surfaces relevant active rules
-during rework prompts. Treat stored rules as defaults, never as higher priority
-than the current user instruction. If a stored rule conflicts with the current
-instruction, you must follow the current instruction, explicitly disclose the
-conflict, and ask whether to disable the old rule. Otherwise do not announce the
-hooks or dump stored rules unless asked.
+Injection is hybrid with a hard budget of five rules: at most two **resident**
+slots at session start and at most three **dynamic** retrieval slots per task
+turn or tool/file context change. Resident slots only use active project-scoped
+rules (`scope=project`), preferring rules marked `always`, then the highest
+`reinforce_count`; global rules are never resident. Dynamic retrieval uses
+deterministic local signals only (file paths/globs, prompt and command
+keywords, explicit or inferred task-type tags) and hard-filters to approved
+`on` rules applicable to the project that are not muted, superseded, blocked,
+or cooling down. A dynamic rule must hit at least one path, keyword, or tag
+signal; zero-hit slots stay empty and are never padded. Ranking is path/tool
+exact hit first, then keyword hit count, then history (`reinforce_count`,
+last-triggered time, `hits`). Pure exploratory/chat/read-only questions and
+explicit current-instruction overrides (for example `这次临时跳过测试` or
+`this time use Jest instead of Vitest`) skip dynamic injection. Every injected
+prompt header includes the fixed line `若与用户当前显式指令冲突，以当前指令为准。`.
+Each injection writes one minimal fingerprint line
+`[pr: injected N rules: id1, id2]` to `injection.log` beside the rule store.
+Treat stored rules as defaults, never as higher priority than the current user
+instruction. If a stored rule conflicts with the current instruction, you must
+follow the current instruction, explicitly disclose the conflict, and ask
+whether to disable the old rule. Otherwise do not announce the hooks or dump
+stored rules unless asked.
 
 ## Stop at a real capability boundary
 
@@ -276,8 +338,8 @@ production and verification.
 
 In WorkBuddy this skill ships as a local plugin with two hooks:
 
-- **SessionStart** injects up to 5 user-approved rules for the current
-  project. WorkBuddy ad-hoc sessions run in timestamped folders
+- **SessionStart** injects up to 2 resident project rules; each task turn can
+  retrieve up to 3 more dynamic approved rules for the current project. WorkBuddy ad-hoc sessions run in timestamped folders
   (`D:\workbuddy\YYYY-MM-DD-HH-MM-SS`); those map to the parent folder as
   the project scope, so approved rules survive across sessions. A real
   project folder opened in WorkBuddy keeps its own scope.

@@ -1,6 +1,6 @@
 # Tested environments
 
-Last updated: 2026-12-21
+Last updated: 2026-12-24
 
 This is a lightweight compatibility checklist, not an audit-level validation
 record or a cross-model benchmark. It summarizes which host checks were run,
@@ -16,13 +16,18 @@ what passed, and what remains untested.
 
 ## Local regression tests
 
-The 55 standard-library tests under `tests/` are a quick smoke check for the
+The 159 standard-library tests under `tests/` are a quick smoke check for the
 local rule helper, `status`/`doctor` diagnostics, schema-version safety,
 legacy-store migration (including shared lock and exclusive create), hook
 fail-open behavior and command probing, DSH JS/Python parity (including
 locked read-modify-write and the out-of-safe-range integer migration limit),
 cross-language contract fixtures (paths, numeric literals, Unicode case-folding,
-rework signals, lock reclaim, async wait, debug logs), WorkBuddy and
+rework signals, lock reclaim, async wait, debug logs), managed-block `sync`
+projection (idempotence, corruption, redaction, target selection, optional
+metadata, review hardenings for redaction/dry-run/BOM/CR/atomic rollback),
+hybrid retrieval injection (2 resident + up to 3 dynamic buckets, hard
+filters, zero-hit no padding, session mute, injection fingerprints),
+WorkBuddy and
 Antigravity path/slug handling, and release validation:
 
 ```powershell
@@ -30,8 +35,11 @@ python -m unittest discover -s tests -v
 python scripts/validate_release.py
 ```
 
-CI runs the same checks on Windows, macOS, and Linux (`.github/workflows/ci.yml`).
+CI runs the same checks on Windows, macOS, and Linux with Python 3.12 and 3.13 (`.github/workflows/ci.yml`); Python 3.14 is not yet supported or tested.
 
+## Codex Windows direct-hook smoke (2026-12-25)
+
+A real Codex CLI 0.180.0-alpha.5 run used an isolated `CODEX_HOME` and the current working-tree plugin. `SessionStart` and `UserPromptSubmit` both completed through direct `python -X utf8 "$env:PLUGIN_ROOT/..."` commands. The rollout contains the two resident rule bodies and three dynamic rule bodies. `injection.log` records the matching 2+3 fingerprints. A prompt-level `mute <rule-id> once` wrote only the actual session id in `session-mutes.json`, with no wildcard `*`; a fresh session still retrieved the API rule. Evidence is outside the repository under `D:\orca\pressure-repair\p0-codex-v3`.
 ## E7 single-sample A/B rerun (0.5.2 Release)
 
 The English E7 capability-boundary scenario was rerun for the 0.5.2 Release on a

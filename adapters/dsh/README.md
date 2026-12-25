@@ -1,9 +1,10 @@
 # dsh-pressure-repair
 
-DeepSeek Harness adapter for Pressure Repair 0.8.3.
+DeepSeek Harness adapter for Pressure Repair 0.8.4.
 
-- System-prompt section injects up to 5 user-approved rules for the
-  session project (git root of the session working directory).
+- System-prompt section injects up to 2 resident project rules at session
+  start; each task turn can retrieve up to 3 more dynamic rules (hard budget
+  2+3, and zero-hit dynamic slots stay empty).
 - `agent/pre-step` listener watches rework prompts; a clear rule cue
   becomes a `suggested` candidate (not active). After the repair the
   agent asks once whether to approve or dismiss it.

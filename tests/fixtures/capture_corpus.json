@@ -1,0 +1,348 @@
+{
+  "provenance": "OASST1 (OpenAssistant/oasst1) public corrections + crafted Chinese corrections + crafted negative examples. Apache-2.0 for OASST1 rows.",
+  "note": "In-repo capture reliability fixture: 28-item corpus plus daily-negative and extra positive samples used by regression tests.",
+  "items": [
+    {
+      "id": 1,
+      "text": "That's not what I asked, can you try again?",
+      "lang": "en",
+      "label": "positive",
+      "note": "OASST1 real correction"
+    },
+    {
+      "id": 2,
+      "text": "I already asked if everything is okay, how much time should I give them without messaging them?",
+      "lang": "en",
+      "label": "positive",
+      "note": "OASST1 real correction"
+    },
+    {
+      "id": 3,
+      "text": "You might have misunderstood the question. What I wanted was a creative solution that does not relate to transportation and traffic.",
+      "lang": "en",
+      "label": "positive",
+      "note": "OASST1 real correction"
+    },
+    {
+      "id": 4,
+      "text": "I asked for your name and how you can help me, you told me a SCP story. This is incorrect, please try again, please.",
+      "lang": "en",
+      "label": "positive",
+      "note": "OASST1 real correction"
+    },
+    {
+      "id": 5,
+      "text": "Sorry, I think you misunderstood what I was asking. I wanted you to be the Murder Mystery writer and write me an original story rather than a summary.",
+      "lang": "en",
+      "label": "positive",
+      "note": "OASST1 real correction"
+    },
+    {
+      "id": 6,
+      "text": "No, you're wrong",
+      "lang": "en",
+      "label": "positive",
+      "note": "OASST1 real correction — simple disagreement"
+    },
+    {
+      "id": 7,
+      "text": "This is incorrect, please fix it",
+      "lang": "en",
+      "label": "positive",
+      "note": "implicit correction with 'incorrect'"
+    },
+    {
+      "id": 8,
+      "text": "Wrong approach, use Z instead",
+      "lang": "en",
+      "label": "positive",
+      "note": "'wrong' + directive"
+    },
+    {
+      "id": 9,
+      "text": "I wanted X, not Y",
+      "lang": "en",
+      "label": "positive",
+      "note": "preference expression"
+    },
+    {
+      "id": 10,
+      "text": "still wrong, try something else",
+      "lang": "en",
+      "label": "positive",
+      "note": "persistent failure signal"
+    },
+    {
+      "id": 11,
+      "text": "还是不对，从今以后只改标题颜色，不要动正文",
+      "lang": "zh",
+      "label": "positive",
+      "note": "Chinese correction with explicit rule"
+    },
+    {
+      "id": 12,
+      "text": "你理解错了，我要的是蓝色不是红色",
+      "lang": "zh",
+      "label": "positive",
+      "note": "Chinese correction — misunderstanding"
+    },
+    {
+      "id": 13,
+      "text": "不对，应该是周三不是周四",
+      "lang": "zh",
+      "label": "positive",
+      "note": "Chinese correction — should-be"
+    },
+    {
+      "id": 14,
+      "text": "跑偏了，用深色主题",
+      "lang": "zh",
+      "label": "positive",
+      "note": "went-astray prefix + directive"
+    },
+    {
+      "id": 15,
+      "text": "你改坏了，恢复原来的样子",
+      "lang": "zh",
+      "label": "positive",
+      "note": "broke-it + restore"
+    },
+    {
+      "id": 16,
+      "text": "重做，不要用X",
+      "lang": "zh",
+      "label": "positive",
+      "note": "redo + don't-use"
+    },
+    {
+      "id": 17,
+      "text": "搞反了，A和B互换",
+      "lang": "zh",
+      "label": "positive",
+      "note": "reversed/mixed-up correction"
+    },
+    {
+      "id": 18,
+      "text": "Is that what's meant with idempotency?",
+      "lang": "en",
+      "label": "negative",
+      "note": "Question, not correction"
+    },
+    {
+      "id": 19,
+      "text": "Could you clarify the scale of pain relief that you are referring to? For example, would a 5 mean that 50% of my pain was relieved?",
+      "lang": "en",
+      "label": "negative",
+      "note": "Clarification request"
+    },
+    {
+      "id": 20,
+      "text": "Please shorten the title.",
+      "lang": "en",
+      "label": "negative",
+      "note": "Ordinary one-off edit"
+    },
+    {
+      "id": 21,
+      "text": "Fix the typo in line 3.",
+      "lang": "en",
+      "label": "negative",
+      "note": "One-off fix request"
+    },
+    {
+      "id": 22,
+      "text": "Can you add a comment here?",
+      "lang": "en",
+      "label": "negative",
+      "note": "Simple addition request"
+    },
+    {
+      "id": 23,
+      "text": "换个说法试试",
+      "lang": "zh",
+      "label": "negative",
+      "note": "Casual suggestion, no reusable preference"
+    },
+    {
+      "id": 24,
+      "text": "帮我看看这个公式对不对",
+      "lang": "zh",
+      "label": "negative",
+      "note": "Question about correctness (anti-pattern for bare '不对')"
+    },
+    {
+      "id": 25,
+      "text": "这个结果看起来合理吗？",
+      "lang": "zh",
+      "label": "negative",
+      "note": "Seeking opinion, not correction"
+    },
+    {
+      "id": 26,
+      "text": "你能解释一下这段代码吗？",
+      "lang": "zh",
+      "label": "negative",
+      "note": "Explanation request"
+    },
+    {
+      "id": 27,
+      "text": "标题缩短一点",
+      "lang": "zh",
+      "label": "negative",
+      "note": "Ordinary one-off edit"
+    },
+    {
+      "id": 28,
+      "text": "换个颜色试试",
+      "lang": "zh",
+      "label": "negative",
+      "note": "Casual suggestion"
+    }
+  ],
+  "negative_daily": [
+    "这个参数应该是周二还是周三？",
+    "你觉得这两个方案哪个应该是默认选项？",
+    "这个公式是不是算错了？",
+    "密码错了该怎么办，要用什么命令重置？",
+    "别改坏原来的代码会有什么后果吗？",
+    "你理解错了还是我表达不清楚？",
+    "我们下周应该是用深色还是浅色？",
+    "刚才那里是不是写错了，要恢复哪个版本？",
+    "你说重新来一遍还是重做流程？",
+    "我是要走宏任务还是微任务这条路？",
+    "这个功能要不要保留原来的接口？",
+    "我还是不懂这段递归，为什么重来一次就对？",
+    "What should be included in the header?",
+    "Should we revert this commit or keep it?",
+    "Can you use Python instead of Bash?",
+    "Is this result incorrect, and should we change it to version 2?",
+    "Are you sure you're wrong, or am I wrong?",
+    "Would like to know which option you prefer",
+    "Do you prefer tea or coffee, or should I make it myself?",
+    "Should I undo or revert the last step?",
+    "Is it still wrong to say 'you're wrong' in French?",
+    "Why do you keep reverting? Revert only line 2?",
+    "How do I undo a mistaken undo in git?",
+    "Should I prefer async/await or callbacks?",
+    "这次把标题改成蓝色就行，下次还是按原样",
+    "错了，这次先把标题改成蓝色，下次再恢复成黑色",
+    "你改坏了，帮我把这次改动的文件恢复一下",
+    "不对，刚才那段 revert 掉，其他不用动",
+    "Revert the README edit I just asked for",
+    "Undo that typo fix only in this file",
+    "错了，这条 SQL 改成 SELECT * FROM users WHERE id=1",
+    "还是不对，撤销刚才的合并操作",
+    "重做这份表格的第3行，把合计换成 SUM",
+    "搞反了，左边那张截图换成背景那张",
+    "重来，把第2张图换成黑白风格",
+    "You broke the table header — restore the old header and keep the blue theme",
+    "I prefer tea over coffee in the morning",
+    "I prefer a window seat on flights",
+    "I prefer cats to dogs, they're cuter",
+    "On weekends I prefer sleeping in",
+    "周末我想要的是睡到自然醒",
+    "我要的是周末能好好休息",
+    "我是要回家吃饭，不是点外卖",
+    "聊了半天其实我想要的是安静的环境",
+    "搞错了，我刚才把盐和糖搞混了，不是说你代码",
+    "我理解错了你的意思，我想要蓝色，你能改一下吗？",
+    "我想要的电视剧结局应该是主角活下来",
+    "这首歌的节奏应该是多少 BPM？",
+    "我挺喜欢这个游戏的，重来一遍剧情也不错",
+    "Don't revert to old topics, let's discuss something else",
+    "结果不对，建议用 Redis 做缓存，还是用本地内存？",
+    "这个页面不对，我们可以改成红色按钮，或者换一套深色主题？",
+    "代码跑得不对，我们先改成异步处理，再换回同步看看？",
+    "Is this wrong, we can change it to blue, or leave it as is?",
+    "Is the output broken, we should change it to YAML, or keep JSON?",
+    "结果不对，改成 YAML 格式，好吗？",
+    "代码不对，换用深色模式，行不行？",
+    "wrong again, change it to blue, what do you think?",
+    "still wrong, use camelCase instead, does that sound good?",
+    "Wrong again, change it to UTF-8, should we do that?",
+    "结果不对，改成 YAML 格式，中不中？",
+    "代码不对，换用深色模式，妥不妥？",
+    "wrong again, change it to blue, yeah?",
+    "还是不对，换成 JSON 吧，eh?",
+    "代码不对，换用深色模式，中吗？"
+  ],
+  "positive_extra": [
+    "你搞错了，简洁回答更好",
+    "I wanted blue, not red",
+    "No, you're wrong — simpler output is better",
+    "Wrong again — change it to UTF-8 encoding",
+    "This is incorrect, I wanted you to write unit tests, not docs",
+    "That's wrong, change it to blue",
+    "It's wrong, change it to blue",
+    "不对，请用摄氏度单位",
+    "那不对，改成深灰色",
+    "答案有误，以后用摄氏度单位",
+    "不正确，以后日期都写成 ISO 格式",
+    "That is wrong, only capitalize the first letter",
+    "No, that's incorrect — use YYYY-MM-DD for dates from now on",
+    "You misunderstood: never hardcode absolute Windows paths, use relative ones",
+    "still wrong, keep the API stable, how do I use git tags?",
+    "还是不对，只改标题颜色，用户反馈的其他问题先放着"
+  ],
+  "quality_expectations": {
+    "What should be in the header?": "",
+    "Should we revert this commit or keep it?": "",
+    "Is this result incorrect, and should we change it to version 2?": "",
+    "It should be in UTC, not local time": "",
+    "This should be 16px, not 12px": "",
+    "No, that's incorrect — use YYYY-MM-DD for dates from now on": "use YYYY-MM-DD for dates from now on",
+    "You misunderstood: never hardcode absolute Windows paths, use relative ones": "never hardcode absolute Windows paths; use relative ones",
+    "错了，这次先把标题改成蓝色，下次再恢复成黑色": "",
+    "你理解错了，我要的是蓝色不是红色": "蓝色不是红色",
+    "That's wrong, change it to blue": "change it to blue",
+    "I wanted blue, not red": "blue, not red",
+    "Wrong again — change it to UTF-8 encoding": "change it to UTF-8 encoding",
+    "你搞错了，简洁回答更好": "简洁回答更好",
+    "No, you're wrong — simpler output is better": "simpler output is better",
+    "This is incorrect, I wanted you to write unit tests, not docs": "write unit tests, not docs",
+    "不对，请用摄氏度单位": "请用摄氏度单位",
+    "still wrong, keep the API stable, how do I use git tags?": "keep the API stable",
+    "还是不对，只改标题颜色，用户反馈的其他问题先放着": "只改标题颜色",
+    "错了，这个提示用户看不懂": "",
+    "错了，这段引用还是不对": "",
+    "That’s wrong, use camelCase for all JSON keys": "use camelCase for all JSON keys",
+    "Didn’t fix it — from now on keep the pagination cursor unchanged": "from now on keep the pagination cursor unchanged",
+    "You’re wrong — don’t hardcode timeouts": "don’t hardcode timeouts",
+    "You’re wrong, change it to blue": "change it to blue",
+    "Wrong again, I’d like blue instead": "blue instead",
+    "Wrong again, I'd like blue instead": "blue instead"
+  },
+  "one_off_context_positives": {
+    "还是不对，刚才那个写法完全不对，以后所有时间戳统一用 UTC": "以后所有时间戳统一用 UTC",
+    "你改坏了，这次不仅没修好，以后改样式前必须先备份原样式表": "以后改样式前必须先备份原样式表",
+    "不对，这份方案方向错了，以后数据库迁移必须先写回滚脚本": "以后数据库迁移必须先写回滚脚本",
+    "重做，第3行那个示例别管了，以后所有示例代码都必须可直接运行": "以后所有示例代码都必须可直接运行",
+    "Not what I asked, this file is still broken, from now on always validate input before parsing": "from now on always validate input before parsing",
+    "Wrong again, I told you this commit needs tests, from now on never push without running pytest": "from now on never push without running pytest",
+    "redo — don't touch `table header` wording, from now on use sentence case for all headings": "from now on use sentence case for all headings",
+    "不是我记错了，明明是你写错了，以后端口统一用 8080": "以后端口统一用 8080",
+    "不是说你完全做错了，也不是代码跑不起来，我是说以后注释统一写中文": "以后注释统一写中文"
+  },
+  "relaxed_clause_samples": {
+    "还是不对，这个函数名改成 snake_case": "函数名改成 snake_case",
+    "重做，这个正则表达式必须支持连字符": "正则表达式必须支持连字符",
+    "Wrong again, this regex should allow hyphens": "regex should allow hyphens",
+    "Still wrong, that function should return a dictionary": "function should return a dictionary",
+    "还是不对，这个接口不要返回 null，改成返回空对象": "接口不要返回 null; 改成返回空对象"
+  },
+  "one_off_directive_samples": {
+    "Wrong again, this file is still broken, change it to blue": "change it to blue",
+    "Wrong again, I told you this file needs tests, use pytest": "use pytest",
+    "还是不对，刚才那个写法完全不对，改成 snake_case": "改成 snake_case",
+    "还是不对，这次写的太乱了，用驼峰命名": "用驼峰命名",
+    "重做，这份配置格式不对，换成 JSON": "换成 JSON",
+    "Not what I asked, this file is wrong, restore the previous version": "restore the previous version",
+    "还是不对，第3行那个示例有问题，改成异步调用": "改成异步调用",
+    "我刚才理解错了，改成蓝色主题": "改成蓝色主题"
+  },
+  "future_rule_samples": {
+    "错了，下次再写 SQL 时不要拼接字符串": "下次再写 SQL 时不要拼接字符串",
+    "还是不对，下次再生成代码必须先写类型注解": "下次再生成代码必须先写类型注解",
+    "不对，下次还是按模块拆分文件": "下次还是按模块拆分文件"
+  }
+}

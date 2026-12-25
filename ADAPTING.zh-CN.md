@@ -19,15 +19,26 @@ Pressure Repair 分两层：
 
 1. **Skill 加载。** 宿主加载 `skills/pressure-repair/SKILL.md`，外加一小段
    宿主附录：插件根目录在哪、本宿主 approve/dismiss/list 的确切命令。
-2. **会话开始注入。** 会话开始（或系统提示组装）时，注入当前项目最多
-   **5** 条生效（`on`）规则，优先级措辞与 `repair_rules.py` 的
-   `build_context` 一致：已保存规则是用户先前批准的默认，当前用户指令
-   永远优先；冲突必须披露，并询问是否禁用旧规则。
+2. **混合注入（2 常驻 + 最多 3 动态）。** 会话开始（或系统提示组装）时，
+   最多注入 **2** 条常驻的当前项目级（`scope=project`）生效（`on`）规则，
+   优先 `always`，其次 `reinforce_count` 最高；`global` 规则不常驻。每轮
+   任务及文件/工具上下文变化时，最多动态检索 **3** 条生效规则（项目级或
+   `global`），只用本地确定性信号：文件路径/通配符、提示词/命令关键词、
+   显式或推断的任务类型标签。硬过滤只保留已批准、适用、未静音、未被取代、
+   未屏蔽、未冷却的规则，且至少命中路径、关键词或标签之一；零命中槽位保持
+   为空，绝不凑数。排序为路径/工具精确命中、关键词命中数、历史印证
+   （`reinforce_count`、最近触发时间、`hits`）。纯探索/闲聊/只读问答和显式
+   一次性覆盖会跳过动态检索。注入头部包含 `build_context` 的优先级措辞
+   （已保存规则是用户先前批准的默认，当前用户指令永远优先）及固定句子
+   `若与用户当前显式指令冲突，以当前指令为准。`；冲突必须披露并询问是否
+   禁用旧规则。每次注入在规则库旁的 `injection.log` 追加一行极简指纹
+   `[pr: injected N rules: id1, id2]`。`mute <规则 ID> once` 可在当前会话
+   屏蔽规则而不删除。
 3. **返工监听。** 每条用户提示检测返工信号和规则线索。明确线索生成状态为
    `suggested` 的候选规则。候选**永不自动生效**。修复完成后 agent 只问
    **一次**是否批准或忽略候选；不得为询问打断修复，后续轮次也不再追问。
-   返工提示时最多注入 **3** 条相关生效规则。每项目最多 **5** 条
-   `suggested` 候选。
+   返工提示时最多注入 **3** 条相关生效规则（同一动态预算）。每项目最多
+   **5** 条 `suggested` 候选。
 
 **双端一致性：** `adapters/dsh/index.js` 是 `repair_rules.py` 的独立
 JavaScript 重写。修改 `repair_rules.py` 中任何正则、路径或规范化逻辑时，
@@ -70,14 +81,28 @@ JavaScript 重写。修改 `repair_rules.py` 中任何正则、路径或规范�
       "when": "<触发情形，可空，最多 240 字>",
       "then": "<要求动作，最多 500 字>",
       "status": "on | off | suggested | dismissed",
+      "scope": "project | global",
       "created_at": "<UTC ISO 时间戳>",
       "updated_at": "<UTC ISO 时间戳>",
-      "origin": "user | hook",
-      "seen_count": 1
+      "source": "user | hook-candidate",
+      "origin": "user | hook-candidate",
+      "seen_count": 1,
+      "always": false,
+      "reinforce_count": 1,
+      "hits": 0,
+      "tags": ["可选标签"],
+      "file_globs": ["docs/**/*.md"],
+      "supersedes": "rule-<12 位十六进制> | null",
+      "last_triggered_at": "<UTC ISO 时间戳> | null"
     }
   ]
 }
 ```
+
+`scope` 对旧规则默认 `project`。`source` 是规范的证据来源标记（显式 `add`
+为 `user`，hook 候选为 `hook-candidate`），`origin` 与之同步；旧
+`origin: "hook"` 读取时映射为 `hook-candidate`。缺少这些字段的旧规则读取为
+`seen_count: 1`、`source: "user"`，且不会重写规则库。可选元数据（`tags`、`file_globs`、`supersedes`、`last_triggered_at`）为增量字段；旧规则读取为空列表/null。
 
 状态：`on` = 已批准且生效；`off` = 已批准但禁用；`suggested` = 待审候选，
 不生效；`dismissed` = 已拒绝候选，不生效。禁用、忽略、删除的规则永不
@@ -88,11 +113,16 @@ JavaScript 重写。修改 `repair_rules.py` 中任何正则、路径或规范�
 ```text
 repair_rules.py list [--all]
 repair_rules.py add --when "<情形>" --then "<动作>"   # 仅限明确批准
+repair_rules.py add ... --scope project|global --tag TAG --file-glob GLOB --supersedes ID --always
 repair_rules.py approve <rule-id>
 repair_rules.py dismiss <rule-id>
 repair_rules.py disable <rule-id> / enable <rule-id>
 repair_rules.py delete <rule-id> --yes                # 用户确认后
 repair_rules.py context                               # 预览会话开始注入内容
+repair_rules.py retrieve --prompt "<任务>" [--file PATH] [--command CMD] [--tag TAG] [--session ID] [--dry-run]
+repair_rules.py mute <规则 ID> once --session ID      # 一键会话静音
+repair_rules.py mute <规则 ID>                          # 显式全局静音
+repair_rules.py unmute <规则 ID> [--session ID]
 ```
 
 ## 适配步骤

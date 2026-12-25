@@ -5,7 +5,7 @@
 [![CI](https://github.com/haikuist/pressure-repair/actions/workflows/ci.yml/badge.svg)](https://github.com/haikuist/pressure-repair/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/haikuist/pressure-repair?display_name=tag)](https://github.com/haikuist/pressure-repair/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Python 3](https://img.shields.io/badge/python-3-blue.svg)](skills/pressure-repair/scripts/repair_rules.py)
+[![Python 3.12-3.13](https://img.shields.io/badge/python-3.12--3.13-blue.svg)](skills/pressure-repair/scripts/repair_rules.py)
 [![Status: experimental](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/haikuist/pressure-repair)
 
 [![pressure-repair](https://github-readme-stats.vercel.app/api/pin/?username=haikuist&repo=pressure-repair&theme=dark&hide_border=true)](https://github.com/haikuist/pressure-repair)
@@ -15,24 +15,24 @@ Pressure Repair is a harness around the model, not another model in the loop: a 
 
 When an agent is rejected, it should not rewrite everything or keep defending the same output. It should find the real problem first, fix only what needs fixing, and keep what was already right.
 
-Here, "harness" means the guardrails around the model: no extra model call to decide what to remember, no embedding search, and no background rewriting of your setup. A deterministic local helper stores short, project-scoped rule text and loads it back under fixed limits.
+Here, "harness" means the guardrails around the model: no extra model call to decide what to remember, no embedding search, and no background rewriting of your setup. A deterministic local helper stores short rule text with `project` (default) or `global` scope and loads it back under fixed limits.
 
 ### The approval gate is the design
 
 - **Nothing activates on its own.** A detected rework candidate is saved as `suggested` and stays inactive until you explicitly approve it. Dismissed, disabled, and deleted rules never come back by themselves.
-- **Bounded context.** A new session loads at most five approved rules; a rework prompt injects at most three relevant ones. Approved text does not grow into an unbounded memory dump.
+- **Bounded context.** The hybrid budget is five rules: at most two resident project rules at session start plus at most three dynamically retrieved rules per task turn. Zero-hit dynamic slots stay empty. Approved text does not grow into an unbounded memory dump.
 - **Your current instruction wins.** If a stored rule conflicts with what you just asked, the agent must disclose the conflict and ask whether to disable the old rule.
 - **Deterministic, auditable, no extra model calls.** The helper uses only Python's standard library and local files. No LLM call is spent writing, merging, or retrieving rules, and every rule has a status and origin you can inspect with `list`, then disable or delete.
 
 That is the line between this and its neighbours. Memory layers that absorb observations automatically can drift without anyone signing off on the change. Harness frameworks that edit configuration on their own change the ground rules while you are mid-task. Pressure Repair keeps memory deliberately plain: human-approved text, stored locally, loaded under a cap, with no implicit drift.
 
-> **Version note:** the latest Release is **v0.8.3**. It fixes hook stdin encoding on Chinese Windows (UTF-8 payloads were misdecoded under GBK, silently breaking rework detection), concurrent-write and lock-wait robustness, JS/Python candidate parity, and macOS case-insensitive project identity with legacy rule compatibility; 88 regression tests. Core skill behavior is unchanged from v0.5.2.
+> **Version note:** the latest Release is **v0.8.4**. It adds scoped rule evidence and metadata, managed-block sync, reliable correction capture, and hybrid retrieval injection (2 resident + up to 3 dynamic rules) with deterministic ranking, session mute, and injection fingerprints. It requires Python 3.12-3.13 and includes 159 regression tests.
 
 ### Why rule memory exists
 
 The repair protocol itself is stateless. Versions 0.3-0.5 added only the pieces needed to address concrete failures:
 
-- **0.3 — approved rule memory:** repeated rework preferences were forgotten between sessions, so users had to restate them. Rules are now stored locally per project and become active only after explicit approval.
+- **0.3 — approved rule memory:** repeated rework preferences were forgotten between sessions, so users had to restate them. Rules are now stored locally with `project` or `global` scope and become active only after explicit approval.
 - **0.4 — safe candidates:** automatically saving every rework cue could turn a misread or one-off complaint into a permanent rule. Candidates stay `suggested`, never activate on their own, and the agent asks once after the repair.
 - **0.5 — host adapters:** one host was not enough. Thin adapters and `ADAPTING.md` bring the same behavior to more hosts without splitting the local rule store.
 
@@ -58,7 +58,7 @@ Pressure Repair is designed to make models:
 
 It does not make every model equally capable, remove the need for domain tools, or replace an agent's existing permissions and approval rules. It is not a film, image, writing, coding, or research production workflow.
 
-Pressure Repair is primarily an in-session feedback-repair protocol. Its optional rule layer stores project-scoped rule text locally. Only explicitly approved rules become active. Stage B can store a candidate as `suggested` before approval, but that candidate is not active. The helper does not capture raw conversation transcripts, update model weights, or learn on its own.
+Pressure Repair is primarily an in-session feedback-repair protocol. Its optional rule layer stores rule text locally with `project` (default) or `global` scope. Only explicitly approved rules become active. Stage B can store a candidate as `suggested` before approval, but that candidate is not active. The helper does not capture raw conversation transcripts, update model weights, or learn on its own.
 
 ## One package
 
@@ -92,15 +92,15 @@ install both.
 
 #### Plugin: recommended, includes hooks
 
-For the current v0.8.3 Release:
+For the current v0.8.4 Release:
 
 ```bash
-codex plugin marketplace add haikuist/pressure-repair --ref v0.8.3
+codex plugin marketplace add haikuist/pressure-repair --ref v0.8.4
 codex plugin add pressure-repair@pressure-repair
 codex plugin list
 ```
 
-For unreleased `main`, replace `--ref v0.8.3` with `--ref main`. Start a new
+For unreleased `main`, replace `--ref v0.8.4` with `--ref main`. Start a new
 Codex session after installation so the bundled skill and hooks load. The
 marketplace uses `.agents/plugins/marketplace.json`, the plugin manifest is
 `.codex-plugin/plugin.json`, and the hook configuration is
@@ -145,12 +145,12 @@ claude plugin list
 
 Start a new session after installation to run the `SessionStart` hook. The plugin uses `.claude-plugin/plugin.json` and `hooks/hooks.json`.
 
-#### v0.8.3 Release archive: one-session plugin load
+#### v0.8.4 Release archive: one-session plugin load
 
-To test the exact v0.8.3 Release asset without a persistent installation:
+To test the exact v0.8.4 Release asset without a persistent installation:
 
 ```bash
-claude --plugin-url "https://github.com/haikuist/pressure-repair/releases/download/v0.8.3/pressure-repair-0.8.3.zip"
+claude --plugin-url "https://github.com/haikuist/pressure-repair/releases/download/v0.8.4/pressure-repair-0.8.4.zip"
 ```
 
 `--plugin-url` loads the archive for that session only. It does not install the
@@ -255,7 +255,7 @@ PowerShell setup:
 $RULES = "C:\absolute\path\to\skills\pressure-repair\scripts\repair_rules.py"
 ```
 
-The table uses Bash syntax. In PowerShell, use `python $RULES` instead of `python "$RULES"`. Use your installed Python 3 command (`python` or `python3`).
+The table uses Bash syntax. In PowerShell, use `python $RULES` instead of `python "$RULES"`. Use your installed Python 3.12 or 3.13 command (`python` or `python3`); Python 3.14 is not yet supported or tested.
 
 | Action | Command |
 | --- | --- |
@@ -263,23 +263,46 @@ The table uses Bash syntax. In PowerShell, use `python $RULES` instead of `pytho
 | Run installation diagnostics | `python "$RULES" doctor` |
 | List rules for the current project | `python "$RULES" list` |
 | List rules for every project | `python "$RULES" list --all` |
-| Save an explicitly approved rule | `python "$RULES" add --when "rework affects a report section" --then "preserve verified evidence and revise only the defective section"` |
-| Approve a suggested candidate by ID | `python "$RULES" approve rule-...` |
+| Save an explicitly approved rule | `python "$RULES" add --when "rework affects a report section" --then "preserve verified evidence and revise only the defective section" [--scope project\|global] [--always]` |
+| Approve a suggested candidate by ID | `python "$RULES" approve rule-... [--scope project\|global] [--when TEXT] [--then TEXT] [--always]` |
 | Dismiss a suggested candidate by ID | `python "$RULES" dismiss rule-...` |
 | Disable an approved rule by ID | `python "$RULES" disable rule-...` |
 | Re-enable an approved rule by ID | `python "$RULES" enable rule-...` |
 | Delete a rule after explicit user confirmation | `python "$RULES" delete rule-... --yes` |
 | Preview the current project's session-start context | `python "$RULES" context` |
+| Preview hybrid injection (2 resident + up to 3 dynamic) for a task context | `python "$RULES" retrieve [--prompt TEXT] [--file PATH] [--command SHELL] [--tag TAG] [--dry-run]` |
+| Mute a rule for the current session without deleting it | `python "$RULES" mute rule-... once --session ID` |
+| Clear a session mute | `python "$RULES" unmute rule-... [--session ID]` |
+| Project approved rules into a managed block in `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or `.pressure-repair/RULES.md` | `python "$RULES" sync [--target NAME] [--tag TAG] [--file PATH] [--project-only] [--dry-run]` |
 
-Add `--project "/path/to/project"` when you need to identify a project explicitly. Rule-changing commands reject a rule owned by another project; run them from that project or pass its path.
+Add `--project "/path/to/project"` when you need to identify a project explicitly. Approving a rule or narrowing an existing rule to `project` scope rejects a rule owned by another project; run from that project or pass its path. `--global` is shorthand for `--scope global`. Global rules apply across projects and keep `project_id` as their originating project.
 
 `status` and `doctor` were introduced in the 0.6 development line and are
 included from the v0.7.0 Release onward.
 
+`sync` projects the approved rules that apply to the current project (project-local
+plus `global`; `--project-only` excludes global) into a managed block in an
+existing `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or `.pressure-repair/RULES.md`.
+It keeps at most five rules, ordered by `seen_count` then `last_triggered_at`;
+rules whose `tags`/`file_globs` match `--tag`/`--file` context hints take the
+priority slots. The block is delimited by `<!-- pressure-repair:start count=N
+sha256=... -->` and `<!-- pressure-repair:end -->`; an unchanged `sha256` writes
+nothing, a corrupt marker aborts with its line number, and a missing target is
+created only when named with `--target`. Credentials and privacy data (tokens,
+keys, emails, home paths, IPv4 addresses) are redacted with warnings instead of
+blocking the write, `--dry-run` prints the planned diff without writing, and a
+rule referenced by another rule's `supersedes` field is not projected. Projection
+redacts complete private-key blocks (not just headers), Slack `xox`/`xapp` tokens,
+and home paths including case-insensitive Windows paths and `/root`; `--dry-run`
+redacts existing block secrets in its diff and performs no writes or store
+migration. CR-only newline styles and exact leading BOM count are preserved, and
+multi-target writes are prepared first with rollback on mid-batch failure.
+
 Important command behavior:
 
-- Get explicit approval before `add`; `add` creates an active `on` rule.
-- Use `approve` or `dismiss` for candidates. `disable` and `enable` apply to approved rules, not to `suggested` or `dismissed` candidates.
+- Get explicit approval before `add`; `add` creates an active `on` rule. `--scope project|global` sets its scope (default `project`), and `add --scope` on an existing matching rule updates that rule's scope (subject to owner-project checks for `project`). Optional metadata flags on `add`: repeatable `--tag`, repeatable `--file-glob`, and `--supersedes <rule-id>`.
+- `add --always` marks a project-scoped red-line rule for one of the two resident slots. `retrieve` (alias `inject`) prints the hybrid resident/dynamic decision, ranking matches, and fingerprint without editing rules; `mute <rule-id> once --session ID` writes a session mute and leaves the rule and its history intact. `once` requires an explicit session id; `mute <rule-id>` without `once` is an explicit global mute. Each real injection appends one minimal line such as `[pr: injected 2 rules: rule-..., rule-...]` to `injection.log` beside the rule store.
+- Use `approve` or `dismiss` for candidates. `approve --scope global` (or `--global`) promotes a candidate to global scope; `approve <id> --when ... --then ...` fills or corrects a candidate before it becomes active. `disable` and `enable` apply to approved rules, not to `suggested` or `dismissed` candidates. `add` never deletes or dismisses other suggested candidates.
 - `delete` requires `--yes`; pass it only after the user has confirmed deletion.
 - Disabled, dismissed, and deleted rules are not reactivated automatically.
 
@@ -312,7 +335,7 @@ Do not trigger it for ordinary local edits such as "make the title shorter."
 
 ## Approved and candidate rework rules
 
-A rule is a short, project-scoped if-then statement stored locally by `skills/pressure-repair/scripts/repair_rules.py`.
+A rule is a short if-then statement with scope `project` (default) or `global`, stored locally by `skills/pressure-repair/scripts/repair_rules.py`. `project` rules apply only in their project; `global` rules apply across projects, with `project_id` recording the originating project. Legacy rules without a `scope` field default to `project`.
 
 | Status | Meaning | Active? |
 | --- | --- | --- |
@@ -323,12 +346,16 @@ A rule is a short, project-scoped if-then statement stored locally by `skills/pr
 
 Stage B behavior:
 
-- The `UserPromptSubmit` hook watches supported rework signals and rule cues. Not every rework prompt produces a candidate.
+- The `UserPromptSubmit` hook watches supported rework signals and rule cues (mirrored in Python and DSH); questions, one-off edits, self-corrections, and casual chat are filtered out at clause level (option-question and confirmation-tail question chunks, including rare/dialect tails such as `中不中`/`妥不妥` and short English tags such as `yeah`, are filtered as a whole; one-off background keeps a concrete directive clause such as `change it to ...` or `改成 ...`). When no active rule exists, SessionStart injects capture guidance, and a strong rework signal without an extractable candidate still surfaces that guidance unless the whole prompt is question-only or pure one-off. Not every rework prompt produces a candidate.
 - A detected candidate is saved as `suggested`; it is never active until approved.
 - After finishing the repair, the agent should ask once whether to approve or dismiss the candidate. It should not interrupt the repair to ask.
 - A project can hold at most five `suggested` candidates at a time.
-- A new session loads at most five `on` rules for the current project.
-- During a rework prompt, the hook surfaces at most three relevant `on` rules in addition to any candidate.
+- Session start fills at most two resident slots from project-scoped (`scope=project`) `on` rules, preferring `always` then the highest `reinforce_count`; global rules are never resident.
+- Per task turn or file/tool context change, at most three dynamic rules are retrieved from approved `on` rules (project or global) using only local signals: file path/glob matches, prompt/command keywords, and explicit or inferred task-type tags. Hard filters drop inactive, unapproved, muted, superseded, blocked, cold, out-of-scope, and zero-hit rules. Ranking is path/tool exact hit, then keyword hit count, then history (`reinforce_count`, last-triggered time, `hits`). Zero-hit dynamic slots stay empty and are never padded.
+- Pure exploratory/chat/read-only questions and explicit one-off overrides skip dynamic retrieval. Every injected header carries the fixed line `若与用户当前显式指令冲突，以当前指令为准。`.
+- Optional rule metadata: `tags`, `file_globs`, `supersedes` (the id of a rule this one replaces), and `last_triggered_at`; legacy rules without them default to empty lists and null.
+- Rules carry evidence metadata: `seen_count` counts repeated trigger evidence (repeated matching candidates increment it; active rules increment when surfaced as relevant rules, refreshing `updated_at`) and `source` marks `user` for explicit adds or `hook-candidate` for hook-suggested candidates. Legacy rules without these fields default to `seen_count: 1` and `source: user`; valid legacy `origin` values are honored (`origin: hook` maps to `hook-candidate`), while unknown or invalid source values fall back to a valid `origin`, then `user`. Retrieval metadata adds `always` (default `false`), `reinforce_count` (falls back to `seen_count`), and `hits` (default `0`).
+- One-click correction: `mute <rule-id> once --session ID` (CLI or a prompt line) blocks that rule for the current session without deleting it, and `unmute` clears the session mute. CLI `once` without `--session` is rejected instead of becoming global. Each injection writes one minimal fingerprint line to `injection.log`, so a surprising rule can be traced and muted quickly. The current user instruction always stays highest priority.
 
 The current user instruction always overrides stored rules. If a stored rule conflicts with it, the agent must disclose the conflict and ask whether to disable the old rule. Pressure Repair does not claim to resolve every possible conflict between multiple stored rules automatically; use `list`, then disable or delete the unwanted rule.
 
@@ -345,9 +372,9 @@ home store does not exist, the helper copies the legacy store once to the home
 store. An existing home store is never overwritten; `doctor` reports detected
 legacy stores.
 
-The store contains rule text, project identity, status, origin, seen count, and timestamps. On Stage B this includes inactive candidate text. It does not contain raw conversation transcripts. The helper does not filter rule text by content type.
+The store contains rule text, project identity, scope (`project` or `global`), status, source (`user` or `hook-candidate`, mirrored in `origin`), evidence/retrieval metadata (`seen_count`, `always`, `reinforce_count`, `hits`), optional metadata (`tags`, `file_globs`, `supersedes`, `last_triggered_at`), and timestamps. `seen_count` is coerced identically in Python and JS (ASCII decimal strings, integer truncation, safe-integer bound; invalid/out-of-range values fall back to 1). `project_id` is the originating project for global rules. On Stage B this includes inactive candidate text. It does not contain raw conversation transcripts. Session mutes are stored separately in `session-mutes.json` beside the store, and injection fingerprints in `injection.log`. The helper does not filter rule text by content type.
 
-The helper uses only the Python 3 standard library and local files. No database, network call, model training, or third-party package is required.
+The helper requires Python 3.12-3.13 (minimum 3.12; Python 3.14 is not yet supported or tested) and uses only the Python standard library and local files. No database, network call, model training, or third-party package is required.
 
 ## Validation status
 

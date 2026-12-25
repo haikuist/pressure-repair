@@ -1,29 +1,29 @@
 {
-  "hooks": {
-    "SessionStart": [
-      {
-        "matcher": "startup|resume|clear|compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh -c 'if python -c \"import sys\" >/dev/null 2>&1; then exec python -X utf8 \"$PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-session-start; fi; if python3 -c \"import sys\" >/dev/null 2>&1; then exec python3 -X utf8 \"$PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-session-start; fi; exit 1'",
-            "commandWindows": "powershell -NoProfile -Command \"$py=$null; if (Get-Command python -ErrorAction SilentlyContinue) { & python -c 'import sys' *> $null; if ($LASTEXITCODE -eq 0) { $py='python' } }; if (-not $py -and (Get-Command python3 -ErrorAction SilentlyContinue)) { & python3 -c 'import sys' *> $null; if ($LASTEXITCODE -eq 0) { $py='python3' } }; if ($py) { & $py -X utf8 ($env:PLUGIN_ROOT + '/skills/pressure-repair/scripts/repair_rules.py') hook-session-start } else { exit 1 }\"",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh -c 'if python -c \"import sys\" >/dev/null 2>&1; then exec python -X utf8 \"$PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-user-prompt; fi; if python3 -c \"import sys\" >/dev/null 2>&1; then exec python3 -X utf8 \"$PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-user-prompt; fi; exit 1'",
-            "commandWindows": "powershell -NoProfile -Command \"$py=$null; if (Get-Command python -ErrorAction SilentlyContinue) { & python -c 'import sys' *> $null; if ($LASTEXITCODE -eq 0) { $py='python' } }; if (-not $py -and (Get-Command python3 -ErrorAction SilentlyContinue)) { & python3 -c 'import sys' *> $null; if ($LASTEXITCODE -eq 0) { $py='python3' } }; if ($py) { & $py -X utf8 ($env:PLUGIN_ROOT + '/skills/pressure-repair/scripts/repair_rules.py') hook-user-prompt } else { exit 1 }\"",
-            "timeout": 10
-          }
-        ]
-      }
-    ]
-  }
+    "hooks":  {
+                  "SessionStart":  [
+                                       {
+                                           "matcher":  "startup|resume|clear|compact",
+                                           "hooks":  [
+                                                         {
+                                                             "type":  "command",
+                                                             "command":  "sh -c \u0027if python -c \"import sys\" \u003e/dev/null 2\u003e\u00261; then exec python -X utf8 \"$PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-session-start; fi; if python3 -c \"import sys\" \u003e/dev/null 2\u003e\u00261; then exec python3 -X utf8 \"$PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-session-start; fi; exit 1\u0027",
+                                                             "commandWindows":  "python -X utf8 \"$env:PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-session-start",
+                                                             "timeout":  10
+                                                         }
+                                                     ]
+                                       }
+                                   ],
+                  "UserPromptSubmit":  [
+                                           {
+                                               "hooks":  [
+                                                             {
+                                                                 "type":  "command",
+                                                                 "command":  "sh -c \u0027if python -c \"import sys\" \u003e/dev/null 2\u003e\u00261; then exec python -X utf8 \"$PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-user-prompt; fi; if python3 -c \"import sys\" \u003e/dev/null 2\u003e\u00261; then exec python3 -X utf8 \"$PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-user-prompt; fi; exit 1\u0027",
+                                                                 "commandWindows":  "python -X utf8 \"$env:PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py\" hook-user-prompt",
+                                                                 "timeout":  10
+                                                             }
+                                                         ]
+                                           }
+                                       ]
+              }
 }

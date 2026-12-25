@@ -198,7 +198,20 @@ def main(argv: list[str]) -> int:
     try:
         rr = _load_repair_rules()
         if event == "SessionStart":
-            _, loaded, active, context = rr.build_context(project)
+            session_id = payload.get("conversationId")
+            session_id = session_id if isinstance(session_id, str) and session_id else None
+            _, loaded, active, context = rr.build_context(
+                project, session_id=session_id
+            )
+            if loaded:
+                rr.log_injection_fingerprint(
+                    [
+                        rule["id"]
+                        for rule in rr.select_resident_rules(
+                            project, session_id=session_id
+                        )
+                    ]
+                )
             extra = {"loaded": loaded, "active": active}
             output = _inject(context)
         elif event == "PreInvocation":
@@ -208,7 +221,16 @@ def main(argv: list[str]) -> int:
             extra = {"invocationNum": payload.get("invocationNum")}
             if prompt.strip() and _seen_once(conversation, prompt, rr):
                 extra["processed"] = True
-                context = rr.prompt_hook_context(prompt, project)
+                ctx = rr._payload_context(payload)
+                context = rr.prompt_hook_context(
+                    prompt,
+                    project,
+                    files=ctx["files"],
+                    command=ctx["command"],
+                    tags=ctx["tags"],
+                    tool=ctx["tool"],
+                    session_id=conversation or ctx["session_id"],
+                )
                 if context:
                     output = _inject(context)
             else:

@@ -4,7 +4,7 @@
 
 [![最新 Release](https://img.shields.io/github/v/release/haikuist/pressure-repair?display_name=tag)](https://github.com/haikuist/pressure-repair/releases/latest)
 [![许可证：MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Python 3](https://img.shields.io/badge/python-3-blue.svg)](skills/pressure-repair/scripts/repair_rules.py)
+[![Python 3.12-3.13](https://img.shields.io/badge/python-3.12--3.13-blue.svg)](skills/pressure-repair/scripts/repair_rules.py)
 [![状态：实验版](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/haikuist/pressure-repair)
 
 [![pressure-repair](https://github-readme-stats.vercel.app/api/pin/?username=haikuist&repo=pressure-repair&theme=dark&hide_border=true)](https://github.com/haikuist/pressure-repair)
@@ -14,24 +14,24 @@ Pressure Repair 是套在模型外面的 harness，不是往链路里再塞一�
 
 Agent 被否定后，不该全盘重写，也不该继续硬撑。它应该先查清真正的问题，只修该修的部分，把已经做对的留下来。
 
-这里的 harness 指模型外围的护栏：没有额外的模型调用来决定该记什么，没有向量检索，也不会在后台偷偷改你的配置。一个确定性的本地助手保存按项目隔离的短规则文本，并按固定上限加载回来。
+这里的 harness 指模型外围的护栏：没有额外的模型调用来决定该记什么，没有向量检索，也不会在后台偷偷改你的配置。一个确定性的本地助手保存带 `project`（默认）或 `global` 作用域的短规则文本，并按固定上限加载回来。
 
 ### 审批门就是设计本身
 
 - **不会自己生效。**检测到的返工候选只保存为 `suggested`，在你明确批准前始终不生效。被忽略、禁用或删除的规则不会自己复活。
-- **注入有上限。**新会话最多加载 5 条已批准规则，返工提示最多注入 3 条相关规则。已批准的文本不会膨胀成没有边界的记忆堆。
+- **注入有上限。**混合预算为 5 条：会话开始最多 2 条常驻项目规则，每轮任务最多 3 条动态检索规则；零命中的动态槽位保持为空。已批准的文本不会膨胀成没有边界的记忆堆。
 - **当前指令永远优先。**如果已保存的规则和你刚说的事冲突，Agent 必须披露冲突，并询问是否停用旧规则。
 - **确定性、可审计、不调额外模型。**助手只用 Python 标准库和本地文件；写入、合并、检索规则都不调用 LLM。每条规则都有状态和来源，可以用 `list` 查看，再禁用或删除。
 
 这就是它和邻近工具的分界线。自动吸收观察的记忆层可能在人没点头的情况下悄悄漂移；自动改配置的 harness 框架会在任务做到一半时把脚下的规则换掉。Pressure Repair 故意把记忆做得很“素”：人批准过的文本、存在本地、按上限加载，没有隐式漂移。
 
-> **版本说明：**最新 Release 是 **v0.8.3**，修复中文 Windows 上 hook stdin 编码（UTF-8 载荷在 GBK 下被误解码、返工信号静默失效）、并发写与锁等待健壮性、JS/Python 候选规则一致性，以及 macOS 大小写不敏感文件系统的项目标识与旧规则兼容；75 个回归测试。核心 Skill 行为与 v0.5.2 一致。
+> **版本说明：**最新 Release 是 **v0.8.4**，包含规则作用域与证据元数据、受管区块同步、纠正捕获可靠性修复，以及混合检索注入（2 常驻 + 最多 3 动态）的确定性排序、会话静音和指纹日志；要求 Python 3.12–3.13，包含 159 个回归测试。
 
 ### 为什么需要规则记忆
 
 修复协议本身是无状态的。0.3–0.5 只补了针对具体失败的最小能力：
 
-- **0.3——批准的规则记忆：**用户反复强调的返工要求原本会在会话之间丢失，只能每次重说。现在规则按项目保存在本地，且只有用户明确批准后才生效。
+- **0.3——批准的规则记忆：**用户反复强调的返工要求原本会在会话之间丢失，只能每次重说。现在规则按 `project` 或 `global` 作用域保存在本地，且只有用户明确批准后才生效。
 - **0.4——安全的候选规则：**如果自动把每次返工线索都存成永久规则，误读或一次性抱怨会变成长期约束。候选只保持 `suggested` 状态，不会自动生效，修复结束后最多询问一次是否批准。
 - **0.5——多宿主适配：**只有一个宿主不够用。轻量适配包和 `ADAPTING.zh-CN.md` 把同样的行为带到更多宿主，同时保持同一个本地规则库。
 
@@ -57,7 +57,7 @@ Pressure Repair 旨在让模型：
 
 它不会让所有模型拥有相同能力，也不能替代领域工具、权限或宿主环境已有的审批规则。它不是影视、图片、写作、编程或研究的生产工作流。
 
-Pressure Repair 主要是一个会话内的反馈修复协议。可选规则层把按项目隔离的规则文本保存在本机。只有用户明确批准的规则才会生效。B 阶段可以先把候选文本以 `suggested` 状态保存，但候选不会生效。助手不会抓取原始对话转录、更新模型权重或自行学习。
+Pressure Repair 主要是一个会话内的反馈修复协议。可选规则层把带 `project`（默认）或 `global` 作用域的规则文本保存在本机。只有用户明确批准的规则才会生效。B 阶段可以先把候选文本以 `suggested` 状态保存，但候选不会生效。助手不会抓取原始对话转录、更新模型权重或自行学习。
 
 ## 一个安装包
 
@@ -90,15 +90,15 @@ Pressure Repair 只发布一个安装包：
 
 #### 插件：推荐，包含 hook
 
-安装当前 v0.8.3 Release：
+安装当前 v0.8.4 Release：
 
 ```bash
-codex plugin marketplace add haikuist/pressure-repair --ref v0.8.3
+codex plugin marketplace add haikuist/pressure-repair --ref v0.8.4
 codex plugin add pressure-repair@pressure-repair
 codex plugin list
 ```
 
-测试未发布的 `main` 时，把 `--ref v0.8.3` 换成 `--ref main`。安装后启动新的
+测试未发布的 `main` 时，把 `--ref v0.8.4` 换成 `--ref main`。安装后启动新的
 Codex 会话，让随包 Skill 和 hook 加载。市场使用
 `.agents/plugins/marketplace.json`，插件清单是 `.codex-plugin/plugin.json`，
 hook 配置是 `hooks/codex-hooks.json`。
@@ -141,12 +141,12 @@ claude plugin list
 
 安装后启动新会话，让 `SessionStart` hook 执行。插件使用 `.claude-plugin/plugin.json` 和 `hooks/hooks.json`。
 
-#### v0.8.3 Release 压缩包：单会话插件加载
+#### v0.8.4 Release 压缩包：单会话插件加载
 
-只测试 v0.8.3 Release 资产、不做持久安装时：
+只测试 v0.8.4 Release 资产、不做持久安装时：
 
 ```bash
-claude --plugin-url "https://github.com/haikuist/pressure-repair/releases/download/v0.8.3/pressure-repair-0.8.3.zip"
+claude --plugin-url "https://github.com/haikuist/pressure-repair/releases/download/v0.8.4/pressure-repair-0.8.4.zip"
 ```
 
 `--plugin-url` 只为该会话加载压缩包，不会为未来会话安装插件。
@@ -237,7 +237,7 @@ PowerShell 设置：
 $RULES = "C:\absolute\path\to\skills\pressure-repair\scripts\repair_rules.py"
 ```
 
-表格使用 Bash 语法。PowerShell 中把 `python "$RULES"` 改为 `python $RULES`。使用本机已有的 Python 3 命令（`python` 或 `python3`）。
+表格使用 Bash 语法。PowerShell 中把 `python "$RULES"` 改为 `python $RULES`。使用本机已有的 Python 3.12 或 3.13 命令（`python` 或 `python3`）；Python 3.14 尚未支持或验证。
 
 | 操作 | 命令 |
 | --- | --- |
@@ -245,22 +245,29 @@ $RULES = "C:\absolute\path\to\skills\pressure-repair\scripts\repair_rules.py"
 | 运行安装诊断 | `python "$RULES" doctor` |
 | 查看当前项目规则 | `python "$RULES" list` |
 | 查看所有项目规则 | `python "$RULES" list --all` |
-| 保存一条已明确批准的规则 | `python "$RULES" add --when "返工涉及报告章节" --then "保留已核实证据，只修改有缺陷的章节"` |
-| 按 ID 批准候选规则 | `python "$RULES" approve rule-...` |
+| 保存一条已明确批准的规则 | `python "$RULES" add --when "返工涉及报告章节" --then "保留已核实证据，只修改有缺陷的章节" [--scope project\|global] [--always]` |
+| 按 ID 批准候选规则 | `python "$RULES" approve rule-... [--scope project\|global] [--when TEXT] [--then TEXT] [--always]` |
 | 按 ID 忽略候选规则 | `python "$RULES" dismiss rule-...` |
 | 按 ID 禁用已批准规则 | `python "$RULES" disable rule-...` |
 | 按 ID 重新启用已批准规则 | `python "$RULES" enable rule-...` |
 | 用户明确确认后删除规则 | `python "$RULES" delete rule-... --yes` |
 | 预览当前项目的会话开始上下文 | `python "$RULES" context` |
+| 预览当前任务的混合注入（2 常驻 + 最多 3 动态） | `python "$RULES" retrieve [--prompt TEXT] [--file PATH] [--command SHELL] [--tag TAG] [--dry-run]` |
+| 本次会话静音一条规则（不删除历史） | `python "$RULES" mute rule-... once --session ID` |
+| 清除会话静音 | `python "$RULES" unmute rule-... [--session ID]` |
+| 把已批准规则投影到 `CLAUDE.md`、`AGENTS.md`、`.cursorrules` 或 `.pressure-repair/RULES.md` 的受管区块 | `python "$RULES" sync [--target NAME] [--tag TAG] [--file PATH] [--project-only] [--dry-run]` |
 
-需要明确指定项目时添加 `--project "/path/to/project"`。修改规则时，如果规则属于另一个项目，命令会拒绝操作；请从所属项目运行，或传入该项目路径。
+需要明确指定项目时添加 `--project "/path/to/project"`。批准规则或把已有规则收窄为 `project` scope 时，如果规则属于另一个项目，命令会拒绝操作；请从所属项目运行，或传入该项目路径。`--global` 是 `--scope global` 的简写。`global` 规则跨项目生效，`project_id` 仍是其来源项目。
 
 `status` 和 `doctor` 在 0.6 开发阶段引入，自 v0.7.0 Release 起包含。
 
+`sync` 把适用于当前项目的已批准规则（项目级加 `global`；`--project-only` 排除 global）投影到已存在的 `CLAUDE.md`、`AGENTS.md`、`.cursorrules` 或 `.pressure-repair/RULES.md` 的受管区块中。最多 5 条，按 `seen_count`、`last_triggered_at` 排序；`tags`/`file_globs` 命中 `--tag`/`--file` 上下文的规则优先占槽位。区块由 `<!-- pressure-repair:start count=N sha256=... -->` 与 `<!-- pressure-repair:end -->` 界定：`sha256` 一致时不写入，标记损坏时中止并打印行号，缺失的目标文件只有显式 `--target` 才会创建。凭证与隐私数据（token、密钥、邮箱、家目录路径、IPv4）会脱敏并给出警告而不阻断写入；`--dry-run` 只输出计划的 diff 不落盘；被另一条规则的 `supersedes` 指向的旧规则不投影。投影会脱敏完整私钥区块（不只是头标签）、Slack `xox`/`xapp` token，以及包含大小写不敏感 Windows 路径与 `/root` 的家目录路径；`--dry-run` 的 diff 会脱敏旧区块中的密钥，且不写文件、不迁移规则库。纯 CR 换行风格与开头 BOM 数量会原样保留；多目标写入先全部准备，中途失败会回滚。
+
 命令行为要点：
 
-- `add` 前必须获得明确批准；它创建的是生效中的 `on` 规则。
-- 候选使用 `approve` 或 `dismiss`。`disable` 和 `enable` 只用于已批准规则，不用于 `suggested` 或 `dismissed` 候选。
+- `add` 前必须获得明确批准；它创建的是生效中的 `on` 规则。`--scope project|global` 设置作用域（默认 `project`）；对已存在且匹配的规则执行 `add --scope` 会更新其作用域（改为 `project` 时受来源项目校验约束）。`add` 可选元数据参数：可重复 `--tag`、可重复 `--file-glob`、`--supersedes <规则 ID>`。
+- `add --always` 把项目级红线规则标记为常驻槽位候选。`retrieve`（别名 `inject`）输出常驻/动态混合决策、命中原因与指纹，不修改规则；`mute <规则 ID> once --session ID` 只写会话静音，不删除规则与历史；`once` 必须提供会话 ID，不带 `once` 的 `mute <规则 ID>` 才是显式全局静音。每次真实注入在规则库旁的 `injection.log` 追加一行极简指纹，例如 `[pr: injected 2 rules: rule-..., rule-...]`。
+- 候选使用 `approve` 或 `dismiss`。`approve --scope global`（或 `--global`）可把候选提升为 `global` 作用域；`approve <id> --when ... --then ...` 可在生效前补全或修正候选。`disable` 和 `enable` 只用于已批准规则，不用于 `suggested` 或 `dismissed` 候选。`add` 不会删除或忽略其它 suggested 候选。
 - `delete` 必须带 `--yes`；只有用户明确确认删除后才能传入。
 - 被禁用、忽略或删除的规则不会自动复活。
 
@@ -292,7 +299,7 @@ pressure-repair 判断最小修复范围，然后返回写作工作流执行并�
 
 ## 已批准规则与候选返工规则
 
-一条规则是一句按项目隔离的简短 if-then 规则，由 `skills/pressure-repair/scripts/repair_rules.py` 保存在本地。
+一条规则是一句带 `project`（默认）或 `global` 作用域的简短 if-then 规则，由 `skills/pressure-repair/scripts/repair_rules.py` 保存在本地。`project` 规则只在所属项目生效，`global` 规则跨项目生效，`project_id` 记录来源项目；缺少 `scope` 的旧规则按 `project` 兼容。
 
 | 状态 | 含义 | 是否生效 |
 | --- | --- | --- |
@@ -303,12 +310,16 @@ pressure-repair 判断最小修复范围，然后返回写作工作流执行并�
 
 B 阶段行为：
 
-- `UserPromptSubmit` hook 监听已支持的返工信号和规则线索，不是每条返工提示都会生成候选。
+- `UserPromptSubmit` hook 监听已支持的返工信号和规则线索（Python 与 DSH 镜像一致）；疑问句、一次性编辑、自我纠错与日常闲聊按子句过滤（选项疑问句与带确认/征求意见尾巴的疑问句整块过滤，含 `中不中`/`妥不妥` 等方言尾巴与 `yeah` 等英文短尾巴；一次性背景仍保留 `改成 ...`/`change it to ...` 等具体指令子句）。零活跃规则时 SessionStart 注入捕获引导；强返工信号未能提取候选时仍会给出捕获提示，除非整句是纯疑问或纯一次性编辑。不是每条返工提示都会生成候选。
 - 检测到的候选保存为 `suggested`，批准前绝不生效。
 - 完成修复后，Agent 应询问一次是否批准或忽略候选，不应打断当前修复来询问。
 - 每个项目最多同时保存 5 条 `suggested` 候选。
-- 新会话最多加载当前项目 5 条 `on` 规则。
-- 返工提示中，hook 除候选外最多注入 3 条相关的 `on` 规则。
+- 会话开始最多填充 2 条常驻槽位，仅限 `scope=project` 的 `on` 规则，优先 `always`，其次 `reinforce_count` 最高；`global` 规则永不常驻。
+- 每轮任务或文件/工具上下文变化时最多动态检索 3 条已批准 `on` 规则（项目级或 `global`），只用本地确定性信号：文件路径/通配符、提示词/命令关键词、显式或推断的任务类型标签。硬过滤排除未生效、未批准、静音、被取代、屏蔽、冷却、越界和零命中规则。排序优先级为路径/工具精确命中、关键词命中数、历史印证（`reinforce_count`、最近触发时间、`hits`）。零命中的动态槽位保持为空，绝不凑数。
+- 纯探索/闲聊/只读问答和显式一次性覆盖（如“这次临时跳过测试”“这次用 Jest 不用 Vitest”）会跳过动态检索。每次注入头部固定包含 `若与用户当前显式指令冲突，以当前指令为准。`。
+- 可选规则元数据：`tags`、`file_globs`、`supersedes`（本条规则取代的规则 ID）与 `last_triggered_at`；缺少这些字段的旧规则按空列表与 null 兜底。
+- 规则带有证据元数据：`seen_count` 记录重复触发次数（重复命中候选时递增；已生效规则作为相关规则被注入时递增，并刷新 `updated_at`），`source` 标记来源（显式 `add` 为 `user`，hook 候选为 `hook-candidate`）。缺少这些字段的旧规则默认 `seen_count: 1`、`source: user`；合法旧 `origin` 值会沿用（`origin: hook` 映射为 `hook-candidate`），未知或非法 `source` 先回退到合法 `origin`，否则回退 `user`。检索元数据增加 `always`（默认 `false`）、`reinforce_count`（缺省回退 `seen_count`）和 `hits`（默认 `0`）。
+- 一键纠正：`mute <规则 ID> once --session ID`（CLI 或提示词一行）仅在当前会话屏蔽该规则，不删除历史；`unmute` 可解除。CLI 的 `once` 未提供 `--session` 时会拒绝执行，不会退化为全局静音。每次注入在 `injection.log` 写入一行极简指纹，便于快速追溯并静音。当前用户指令始终最高优先。
 
 当前用户指令始终优先于已保存规则。如果已保存规则与当前指令冲突，Agent 必须披露冲突并询问是否停用旧规则。Pressure Repair 不声称能自动解决多条已保存规则之间的所有冲突；请用 `list` 查看，再禁用或删除不需要的规则。
 
@@ -321,9 +332,9 @@ B 阶段行为：
 
 如果旧宿主沙盒库存在于 `$CLAUDE_PLUGIN_DATA/rules.json`、`$PLUGIN_DATA/rules.json` 或 `$CODEX_HOME/pressure-repair/rules.json`，且 home 库还不存在，助手会把旧库一次性复制到 home 库。已存在的 home 库绝不会被覆盖；`doctor` 会报告检测到的旧库。
 
-存储内容包括规则文本、项目标识、状态、来源、出现次数和时间戳。B 阶段还包括不生效的候选文本；不包括原始对话转录。助手不按内容类型过滤规则文本。
+存储内容包括规则文本、项目标识、作用域（`project` 或 `global`）、状态、来源标记（`source`：`user` 或 `hook-candidate`，并同步保留 `origin` 别名）、证据/检索元数据（`seen_count`、`always`、`reinforce_count`、`hits`）、可选元数据（`tags`、`file_globs`、`supersedes`、`last_triggered_at`）和时间戳。`seen_count` 在 Python 与 JS 采用同一强制转换规则（ASCII 十进制字符串、整数截断、安全整数上界，非法或越界回退为 1）。对全局规则而言，`project_id` 是来源项目。B 阶段还包括不生效的候选文本；不包括原始对话转录。会话静音单独保存在规则库旁的 `session-mutes.json`，注入指纹保存在 `injection.log`。助手不按内容类型过滤规则文本。
 
-助手只使用 Python 3 标准库和本地文件，不需要数据库、网络调用、模型训练或第三方包。
+助手要求 Python 3.12-3.13（最低 3.12；Python 3.14 尚未支持或验证），只使用 Python 标准库和本地文件。不需要数据库、网络调用、模型训练或第三方包。
 
 ## 验证状态
 

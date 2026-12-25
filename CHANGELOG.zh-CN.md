@@ -8,6 +8,27 @@
 - **0.4——安全的候选规则：**如果自动把每次返工线索都存成永久规则，误读或一次性抱怨会变成长期约束。候选只保持 `suggested` 状态，不会自动生效，修复结束后最多询问一次。
 - **0.5——多宿主适配：**只有一个宿主不够用。轻量适配包和 `ADAPTING.zh-CN.md` 把同样的行为带到更多宿主，同时保持同一个本地规则库。
 
+## [0.8.4] — 2026-12-25
+
+### 新增
+- 规则证据标记（0.8.4）：规则公开 `seen_count`（重复触发证据计数）与 `source`（显式 `add` 为 `user`，hook 候选为 `hook-candidate`），并保留同步的旧 `origin` 别名。缺少字段的旧规则读取时按 `seen_count: 1`、`source: user`（有 `origin` 时沿用）兼容，不因读取而重写规则库。
+- 重复命中同一返工提示时，已生效规则在注入路径上作为相关规则命中即递增 `seen_count`（同步刷新 `updated_at`），`suggested` 候选同样递增；已忽略规则保持抑制且不阻断其他生效规则计数。注入排序在固定 5/3 上限内优先更高的 `seen_count` 再看更新时间（相关规则先按相似度再按 `seen_count`），Python 与 DSH JS 双端一致。
+- 证据标记加固：DSH pre-step 去重改用最后一条真实用户消息的身份/ID（空字符串 ID 回退消息下标），新消息重复同一提示仍会被处理；`source` 使用共享空白集合与完整 Unicode casefold 归一化为 `user | hook-candidate`（旧 `origin: hook` 映射为 `hook-candidate`，非法值回退合法 `origin` 再回退 `user`）；`seen_count` 强制转换与读取在 Python/JS 完全一致（ASCII 十进制字符串、截断、安全整数上界），单个非规范 `seen_count` 字面量不再让 JS 整库不可读，且每次写库都会把所有规则的 `seen_count` 规范化为安全整数且 >= 1（绝不写出 `Infinity`、`NaN` 或 `null`）；未加载提示改为中性 `active rule(s)`，ADAPTING/FAQ 格式文档与公开字段对齐。
+- 可选规则元数据：`tags`、`file_globs`、`supersedes`、`last_triggered_at`；缺少字段的旧规则读取为空列表/null 且不重写规则库，触发时刷新 `last_triggered_at`。
+- 受管区块投影（`sync`，Python/DSH JS 双端对等）：把最多 5 条适用于当前项目的已批准规则（项目级加 global，`--project-only` 排除 global）投影到 `CLAUDE.md`、`AGENTS.md`、`.cursorrules` 或 `.pressure-repair/RULES.md`；排序依次为 `--tag`/`--file` 命中、`seen_count`、`last_triggered_at`，被 `supersedes` 指向以及 off/suggested/dismissed 规则不投影。`count`/`sha256` 标记幂等，已有区块原地替换并保留换行风格与 BOM，无区块则追加，缺失目标仅显式指定才创建，损坏标记报行号中止；`--dry-run` 只输出计划 diff 不落盘；凭证与隐私数据脱敏并给出警告，不阻断、不回显原始密钥。
+- sync 审查加固（16 项）：脱敏完整私钥区块、Slack `xapp-` token、小写 Windows 与 `/root` 家目录路径；`--dry-run` 的 diff 脱敏旧区块密钥且严格零写入/不迁移旧规则库；标记解析使用 ASCII 有界计数并拒绝内部 `U+FEFF`；渲染字段先折叠换行、替换孤立代理项再算哈希（往返幂等）；`supersedes` 只作用于适用规则；`add` 在所有命中已有规则分支应用显式元数据；JS glob `?` 按 Unicode 码点匹配；按数值 epoch 毫秒排序并回退规则 id；只消费一层开头 BOM 并保留纯 CR 换行风格；多目标先准备/fsync后替换，失败回滚、报失败目标并清理临时文件（含只读临时文件）；`seen_count` 共用 trim 语义；为全部 16 项补 Python/JS 对等回归测试（152 个测试）。
+- sync 复审修项：`addRule` 将 `null` extras 字段（`tags`、`fileGlobs`/`file_globs`、`supersedes`）视为未指定并保留已有元数据，与 Python `None` 一致；`home-path` 脱敏在两端使用逐字符相同的显式 ASCII 空白类（`\x1c`/`\uFEFF` 不再因 `\s` 差异分裂）；sync 返回的 `rules` 与 `warnings` 字符串在两端统一将孤立代理项归一为 `U+FFFD`，Python CLI 序列化不再崩溃且双端返回值一致。新增 3 个双端对拍测试（152 个测试）。
+- 捕获二次复审修项：确认/征求意见尾巴疑问句（`好吗`/`行不行`/`what do you think`/`does that sound good`/`should we do that` 等）会整块过滤该分句的所有逗号片段（选项标记不再把 `还是不对` 误判为选项），此类疑问句不会生成候选或占满 5 槽队列；一次性/自我纠错背景不再丢弃具体指令子句（`change it to ...`、`改成 ...`、`use ...`、`restore ...`），针对具体对象的 `把...` 编辑仍保持过滤；`下次再`/`下次还是` 不再笼统视为一次性标记，`下次再写 SQL 时不要拼接字符串` 等未来规则可正常捕获，而成对出现的 `这次...下次再...` 临时编辑仍按一次性处理；`I’d like`/`I'd like` 前缀剥离恢复可达；多子句候选用规范化 `; ` / `, ` 拼接，提取值与 NFKC 落库 `then` 完全一致。新增 5 个双端回归测试（152 个测试）。
+- 确认尾巴白名单扩展：中不中/妥不妥/中吗/eh/yeah/huh/yep/innit/isn't it/don't you think/does that work 等方言与英文短确认尾巴在双端都会整块过滤该疑问句的所有逗号片段，此类疑问句不会误写 suggested 或占用 5 槽候选队列。新增 1 个双端回归测试与 5 条日常反例 fixture（152 个测试）。
+- 补充 Python/JS 对等回归测试，覆盖证据字段默认值、来源写入、生效规则注入计数、DSH 消息身份去重、已忽略规则不阻断、store 数值格式与写回往返、原型污染安全、Unicode 来源归一化、注入排序与 `sync` 受管区块投影（152 个测试）。
+- 检索注入层（Python/DSH JS 对等）：混合硬预算为 2 常驻 + 最多 3 动态。常驻槽位在会话开始仅加载生效的项目级规则（优先 `always`，其次 `reinforce_count` 最高；`global` 只参与动态检索）。动态检索在每轮任务及文件/工具上下文变化时运行，只用本地确定性信号（文件路径/通配符、提示词/命令关键词、显式或推断的任务类型标签），并做硬过滤（已批准 `on`、作用域适用、未静音/被取代/屏蔽/冷却、至少一项命中）与分层桶排序（路径/工具精确命中、关键词命中数、历史 `reinforce_count`/最近触发/`hits`）。零命中的动态槽位保持为空绝不凑数；纯探索/闲聊/只读问答与显式当前指令覆盖跳过动态注入；每次注入头部固定包含当前指令优先的中文声明。新增 `--always`、规则元数据 `always`/`reinforce_count`/`hits`、`retrieve`/`inject`、一键 `mute <规则 ID> once`（写入 `session-mutes.json`，不删除规则，支持提示词命令）、`unmute`，以及 `injection.log` 中的极简指纹 `[pr: injected N rules: ...]`。DSH pre-step 现在在普通任务轮次与工具上下文变化时也会检索，并按上下文去重；补充 Python/JS 对等测试（159 个测试）。
+
+### 改动
+- **捕获可靠性**：`_REWORK_SIGNAL_RE` 扩展有边界的纠正信号（如 `incorrect`、`fix (?:it )?this`、`wrong approach`、`you're wrong`、`that is wrong`、`I wanted`、`change it to`、`不对(?=[，,])`、`你理解错了`、`搞反了`），弱偏好表达只保留在线索侧；直引号与弯引号 `['’]` 在信号/线索/前缀正则中统一匹配。`_RULE_CUE_RE`、前缀剥离与子句级疑问句/一次性/自我纠错过滤解耦并与 DSH 同步：选项疑问句整块过滤所有逗号子句，背景一次性/自我纠错短语不再丢弃独立的长期规则子句，具体的「这个 <名词>」指令仍可提取。疑问句、一次性编辑、自我纠错与日常闲聊 0 条误写 `suggested`（65 条日常反例，含 5 条选项疑问句与 10 条确认尾巴疑问句，Python 与 DSH 均如此）。仓库内 28 条固定语料上信号层召回 16/17（94.1%，HEAD 基线 7/17 = 41.2%），误报 0/11；候选提取 11/17，误报 0/11；DSH 同步相同正则、零规则 `CAPTURE_GUIDANCE` 注入与有信号无候选时的兜底引导（纯疑问或纯一次性提示除外）。候选 `then` 会剥离投诉前缀并归一第一人称表达；`approve <id> --when ... --then ...`（Python 与 DSH `approveRule`）可补全或修正候选的 `when`/`then`；`add` 会把显式 `when`/`then` 应用到匹配的 `suggested` 候选，且不会删除或忽略其它 suggested 候选。新增 13 个双端回归测试（152 个测试）。
+
+- 确认尾巴误吞修复：选项疑问句过滤不再丢弃含可复用规则线索的子句，`以后...，懂吗？`、`keep..., correct?` 等明确纠正可正常提取；普通提议/确认问句仍保持静默，不会挤满 5 槽候选队列。新增 1 个双端回归测试（159 个测试）。
+
+- Windows Codex P0 修复：hook 改为直接执行 `python -X utf8 "$env:PLUGIN_ROOT/..."`，移除被外层展开的嵌套 PowerShell，SessionStart 与 UserPromptSubmit 可实际注入 2 常驻 + 最多 3 动态。`mute <规则 ID> once` 现在必须提供 `--session`；不带 `once` 才是显式全局静音，避免模型重复调用 CLI 把单会话静音写成通配全局静音（159 个测试）。
 ## [0.8.3] — 2026-12-23
 
 规则作用域分层：已批准规则现在可分项目级（默认）与全局级。
@@ -17,6 +38,7 @@
 - `add`/`approve` 支持 `--scope` 与 `--global`；批准时可提升为全局规则，全局规则在现有加载/相关上限内跨项目注入。
 - 跨项目安全：在当前项目批准其他项目的全局规则会被拒绝，不再静默缩窄；`add --global` 命中已有规则会应用作用域变更并返回 `updated`。
 - Python/JS 作用域行为完全对齐，差分测试验证（88 个测试）。
+- Python 最低版本为 3.12，当前支持并测试的区间为 Python 3.12-3.13；CI 仅覆盖 3.12 与 3.13（移除 3.10）；Python 3.14 提前标注为尚未支持或验证。
 
 ## [0.8.2] — 2026-12-23
 
@@ -245,7 +267,9 @@ B 阶段候选 hook，随 v0.4.0 发布。
 - 中文覆盖是完整的四模型 0.2.0 探索性基线，不是 0.2.1 测试。
 - 单样本结果不能证明稳定性、通用性或独立跨模型验证。
 
-[Unreleased]: https://github.com/haikuist/pressure-repair/compare/v0.8.2...main
+[Unreleased]: https://github.com/haikuist/pressure-repair/compare/v0.8.4...main
+[0.8.4]: https://github.com/haikuist/pressure-repair/compare/v0.8.3...v0.8.4
+[0.8.3]: https://github.com/haikuist/pressure-repair/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/haikuist/pressure-repair/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/haikuist/pressure-repair/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/haikuist/pressure-repair/compare/v0.7.0...v0.8.0
