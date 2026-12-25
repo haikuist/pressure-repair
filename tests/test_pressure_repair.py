@@ -240,8 +240,9 @@ for (const op of request.ops) {
         const originalRealpath = fs.realpathSync;
         const alias = op.args[2];
         const real = op.args[3];
+        const resolvedReal = originalRealpath(real);
         fs.realpathSync = (candidate) => String(candidate).startsWith(alias)
-          ? String(candidate).replace(alias, real) : originalRealpath(candidate);
+          ? String(candidate).replace(alias, resolvedReal) : originalRealpath(candidate);
         try {
           result = mod.normalizeContextPath(op.args[0], op.args[1]);
         } finally {
@@ -9954,13 +9955,14 @@ process.stdout.write(JSON.stringify({
         # symlink/short-path alias cannot make an in-project tests/** rule miss.
         alias_root = Path(self._temp.name) / "path-alias"
         real_root = Path(self._temp.name) / "path-real"
+        real_root.mkdir(parents=True, exist_ok=True)
         alias_file = str(alias_root / "tests" / "test_a.py")
         original_resolve = Path.resolve
 
         def resolve_alias(value):
             text = str(value)
             if text.startswith(str(alias_root)):
-                return real_root / text[len(str(alias_root)):].lstrip("/\\")
+                return original_resolve(real_root) / text[len(str(alias_root)):].lstrip("/\\")
             return original_resolve(value)
 
         with mock.patch.object(Path, "resolve", new=resolve_alias):
