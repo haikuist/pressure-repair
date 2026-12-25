@@ -1,6 +1,6 @@
 # Tested environments
 
-Last updated: 2026-12-24
+Last updated: 2026-12-26
 
 This is a lightweight compatibility checklist, not an audit-level validation
 record or a cross-model benchmark. It summarizes which host checks were run,
@@ -16,7 +16,7 @@ what passed, and what remains untested.
 
 ## Local regression tests
 
-The 159 standard-library tests under `tests/` are a quick smoke check for the
+The 167 standard-library tests under `tests/` are a quick smoke check for the
 local rule helper, `status`/`doctor` diagnostics, schema-version safety,
 legacy-store migration (including shared lock and exclusive create), hook
 fail-open behavior and command probing, DSH JS/Python parity (including
@@ -27,6 +27,8 @@ projection (idempotence, corruption, redaction, target selection, optional
 metadata, review hardenings for redaction/dry-run/BOM/CR/atomic rollback),
 hybrid retrieval injection (2 resident + up to 3 dynamic buckets, hard
 filters, zero-hit no padding, session mute, injection fingerprints),
+prompt `mute`/`unmute` feedback when only globally muted, shared-whitespace
+mute command parsing parity (excluding `U+FEFF`), and `add` scope hints,
 WorkBuddy and
 Antigravity path/slug handling, and release validation:
 

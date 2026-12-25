@@ -66,7 +66,11 @@ const INJECTION_LOG_NAME = 'injection.log';
 const SESSION_MUTES_NAME = 'session-mutes.json';
 const MAX_MUTED_SESSIONS = 200;
 const LATIN_TOKEN_RE = /[a-z0-9]+/g;
-const MUTE_COMMAND_RE = /^\s*(mute|unmute)\s+([A-Za-z0-9_.:-]+)(?:\s+(once))?\s*$/i;
+const SHARED_WHITESPACE_CHARS = '\\t\\n\\v\\f\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
+const MUTE_COMMAND_RE = new RegExp(
+  `^[${SHARED_WHITESPACE_CHARS}]*(mute|unmute)[${SHARED_WHITESPACE_CHARS}]+([A-Za-z0-9_.:-]+)(?:[${SHARED_WHITESPACE_CHARS}]+(once))?[${SHARED_WHITESPACE_CHARS}]*$`,
+  'i',
+);
 const EXPLICIT_OVERRIDE_RE = /这次(?:临时|先不|不用|跳过|忽略|就别)|临时跳过|这次用.+?(?:不用|别用)|跳过(?:测试|检查|校验)|不用(?:跑|执行|运行)(?:测试|检查)?|(?<![A-Za-z0-9_])(?:this time|for this one)\s+(?:skip|ignore|use\b|don['’]t\b)|ignore\s+(?:the\s+)?(?:stored\s+)?rules?|temporarily\s+skip/i;
 const CHAT_PROMPT_RE = /^\s*(?:hi|hello|hey|thanks|thank\s+you|ok(?:ay)?|cool|sure|你好|您好|谢谢|好的|嗯+|哈哈+|嗨)[\s!,.，。!?？~～]*$/i;
 const READ_ONLY_EXPLAIN_RE = /^\s*(?:please\s+)?(?:explain|describe|tell\s+me\s+about|what\s+(?:is|are|does)|why\b|how\s+(?:does|do)\b)|^\s*(?:请)?(?:解释一下|解释|介绍一下|说明一下|什么是|为什么|如何理解)/i;
@@ -3591,7 +3595,7 @@ export async function addRule(config, whenRaw, thenRaw, cwd, scope = null, extra
           let scopeNote = '';
           if (requestedScope !== null && requestedScope !== currentScope) {
             ensureProjectScopeChangeAllowed(existing, requestedScope, accepted);
-            scopeNote = ` Scope was left unchanged (${currentScope}); ${action} ${existing.id} first to change scope to ${requestedScope}.`;
+            scopeNote = ` Scope unchanged (${currentScope}); run '${action} ${existing.id}' first (keeps scope), then re-run add with --scope ${requestedScope} to change it.`;
           }
           const extrasChanged = setExtras(existing);
           if (extrasChanged) existing.updated_at = utcNow();
@@ -4841,10 +4845,14 @@ export function apply(ctx, config = {}) {
               cwd,
               muteCmd.once ? rawSession : null,
             );
-            if (result.action === 'unchanged') {
-              muteText = `Pressure Repair: ${muteCmd.ruleId} was not muted.`;
-            } else if (result.still_muted_globally) {
-              muteText = `Pressure Repair: unmuted ${muteCmd.ruleId} for session "${result.session}", but it is still muted globally. Run \`unmute ${muteCmd.ruleId}\` to clear the global mute.`;
+            if (result.still_muted_globally) {
+              if (result.action === 'unchanged') {
+                muteText = `Pressure Repair: ${muteCmd.ruleId} is still muted globally (not session-muted in this session). Run \`unmute ${muteCmd.ruleId}\` without 'once' to clear the global mute.`;
+              } else {
+                muteText = `Pressure Repair: unmuted ${muteCmd.ruleId} for session "${result.session}", but it is still muted globally. Run \`unmute ${muteCmd.ruleId}\` to clear the global mute.`;
+              }
+            } else if (result.action === 'unchanged') {
+              muteText = `Pressure Repair: ${muteCmd.ruleId} is not currently muted.`;
             } else if (muteCmd.once) {
               muteText = `Pressure Repair: unmuted ${muteCmd.ruleId} for session "${result.session}".`;
             } else {

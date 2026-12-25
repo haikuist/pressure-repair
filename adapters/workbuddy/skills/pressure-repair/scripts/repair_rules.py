@@ -116,8 +116,15 @@ _NAME_RE = re.compile(
     r"[\w.-]+(?:/[\w.-]+)+|[\w-]+\.[a-zA-Z]+|(?<![A-Za-z0-9_])[A-Z][A-Z0-9_]{1,}(?![A-Za-z0-9_])"
 )
 _LATIN_TOKEN_RE = re.compile(r"[a-z0-9]+")
+_SOURCE_TRIM_CHARS = (
+    "\t\n\v\f\r \x1c\x1d\x1e\x1f\x85\xa0\u1680"
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000"
+)
+_MUTE_WS_CLASS = "[" + re.escape(_SOURCE_TRIM_CHARS) + "]"
 _MUTE_COMMAND_RE = re.compile(
-    r"^\s*(mute|unmute)\s+([A-Za-z0-9_.:-]+)(?:\s+(once))?\s*$", re.IGNORECASE
+    rf"^{_MUTE_WS_CLASS}*(mute|unmute){_MUTE_WS_CLASS}+([A-Za-z0-9_.:-]+)(?:{_MUTE_WS_CLASS}+(once))?{_MUTE_WS_CLASS}*$",
+    re.IGNORECASE,
 )
 _EXPLICIT_OVERRIDE_RE = re.compile(
     r"这次(?:临时|先不|不用|跳过|忽略|就别)|临时跳过|"
@@ -333,11 +340,6 @@ def _utc_now() -> str:
     )
 
 
-_SOURCE_TRIM_CHARS = (
-    "\t\n\v\f\r \x1c\x1d\x1e\x1f\x85\xa0\u1680"
-    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
-    "\u2028\u2029\u202f\u205f\u3000"
-)
 _SOURCE_TRIM_RE = re.compile(
     "^[" + re.escape(_SOURCE_TRIM_CHARS) + "]+|[" + re.escape(_SOURCE_TRIM_CHARS) + "]+$"
 )
@@ -1305,8 +1307,8 @@ def add_rule(
                             existing, requested_scope, allowed_project_ids
                         )
                         scope_note = (
-                            f" Scope was left unchanged ({current_scope}); "
-                            f"{action} {existing['id']} first to change scope to {requested_scope}."
+                            f" Scope unchanged ({current_scope}); run '{action} {existing['id']}' "
+                            f"first (keeps scope), then re-run add with --scope {requested_scope} to change it."
                         )
                     extras_changed = apply_extras(existing)
                     if extras_changed:
@@ -3462,13 +3464,19 @@ def prompt_hook_context(
             result = unmute_rule(
                 mute_id, cwd, session_id=(raw_session if once else None)
             )
-            if result["action"] == "unchanged":
-                return f"Pressure Repair: {mute_id} was not muted."
             if result.get("still_muted_globally"):
+                if result["action"] == "unchanged":
+                    return (
+                        f"Pressure Repair: {mute_id} is still muted globally "
+                        f"(not session-muted in this session). Run `unmute {mute_id}` "
+                        "without 'once' to clear the global mute."
+                    )
                 return (
                     f'Pressure Repair: unmuted {mute_id} for session "{result["session"]}", '
                     f"but it is still muted globally. Run `unmute {mute_id}` to clear the global mute."
                 )
+            if result["action"] == "unchanged":
+                return f"Pressure Repair: {mute_id} is not currently muted."
             if once:
                 return f'Pressure Repair: unmuted {mute_id} for session "{result["session"]}".'
             return f"Pressure Repair: unmuted {mute_id} across all sessions."

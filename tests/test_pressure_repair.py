@@ -12166,7 +12166,8 @@ process.stdout.write(JSON.stringify({
             owner_res = RR.add_rule("", "keep off global scope safe", str(self.project_a), scope="project")
             self.assertEqual(owner_res["action"], "unchanged")
             self.assertEqual(owner_res["rule"]["scope"], "global")
-            self.assertIn("scope was left unchanged", owner_res["hint"].lower())
+            self.assertIn("scope unchanged", owner_res["hint"].lower())
+            self.assertIn("keeps scope", owner_res["hint"].lower())
 
         js_ops = self.run_dsh_ops([
             {"name": "addRule", "args": [{"rulesFile": str(self.store_path)}, "", "keep off global scope safe", str(self.project_b), "project"]},
@@ -12177,7 +12178,162 @@ process.stdout.write(JSON.stringify({
         self.assertTrue(js_ops[1]["ok"], js_ops[1])
         self.assertEqual(js_ops[1]["result"]["action"], "unchanged")
         self.assertEqual(js_ops[1]["result"]["rule"]["scope"], "global")
-        self.assertIn("scope was left unchanged", js_ops[1]["result"]["hint"].lower())
+        self.assertIn("scope unchanged", js_ops[1]["result"]["hint"].lower())
+        self.assertIn("keeps scope", js_ops[1]["result"]["hint"].lower())
+
+    def test_review63b7fbd_unmute_once_when_only_globally_muted_parity(self) -> None:
+        project = RR.project_identity(str(self.project_a.resolve()))
+        rule = self.make_rule(
+            project["id"], project["name"], "rule-global-only-mute",
+            "keep global mute warning clear", scope="global",
+        )
+        self.write_rule_store(self.store_path, [rule])
+        prompts = [
+            f"unmute {rule['id']} once",      # never muted -> is not currently muted
+            f"mute {rule['id']}",             # global mute (*)
+            f"unmute {rule['id']} once",      # unchanged + still muted globally
+            f"unmute {rule['id']} once",      # unchanged + still muted globally (repeat)
+            f"mute {rule['id']} once",        # session mute S2 on top of global *
+            f"unmute {rule['id']} once",      # removed S2, still muted globally
+            f"unmute {rule['id']}",           # clears global * across all sessions
+        ]
+        mutes_file = self.store_path.parent / "session-mutes.json"
+        with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}):
+            py_texts = []
+            for idx, prompt in enumerate(prompts):
+                py_texts.append(
+                    RR.prompt_hook_context(prompt, str(self.project_a), session_id="S2")
+                )
+                if idx == 3:
+                    mutes_now = json.loads(mutes_file.read_text(encoding="utf-8"))["mutes"]
+                    self.assertEqual(mutes_now, {"*": [rule["id"]]})
+                if idx == 5:
+                    mutes_now = json.loads(mutes_file.read_text(encoding="utf-8"))["mutes"]
+                    self.assertEqual(mutes_now, {"*": [rule["id"]]})
+        after_mutes = json.loads(mutes_file.read_text(encoding="utf-8"))["mutes"]
+        self.assertNotIn(rule["id"], after_mutes.get("*", []))
+        self.assertFalse(RR._muted_rule_ids("S2"))
+
+        expected = [
+            f"Pressure Repair: {rule['id']} is not currently muted.",
+            f"Pressure Repair: muted {rule['id']} globally (all sessions).",
+            (
+                f"Pressure Repair: {rule['id']} is still muted globally "
+                f"(not session-muted in this session). Run `unmute {rule['id']}` "
+                "without 'once' to clear the global mute."
+            ),
+            (
+                f"Pressure Repair: {rule['id']} is still muted globally "
+                f"(not session-muted in this session). Run `unmute {rule['id']}` "
+                "without 'once' to clear the global mute."
+            ),
+            f'Pressure Repair: muted {rule["id"]} for session "S2".',
+            (
+                f'Pressure Repair: unmuted {rule["id"]} for session "S2", '
+                f"but it is still muted globally. Run `unmute {rule['id']}` to clear the global mute."
+            ),
+            f"Pressure Repair: unmuted {rule['id']} across all sessions.",
+        ]
+        self.assertEqual(py_texts, expected)
+
+        js_store = Path(self._temp.name) / "review63-unmute-js" / "rules.json"
+        self.write_rule_store(js_store, [rule])
+        js_cfg = {"rulesFile": str(js_store)}
+        payloads = [
+            {
+                "agent": {"session": {"id": "S2", "header": {"cwd": str(self.project_a)}}},
+                "messages": [{"role": "user", "id": f"u{idx + 1}", "content": prompt}],
+            }
+            for idx, prompt in enumerate(prompts)
+        ]
+        js_ops = self.run_dsh_ops([
+            {"name": "preStepSequence", "args": [payloads, js_cfg]},
+        ])
+        self.assertTrue(js_ops[0]["ok"], js_ops[0])
+        self.assertEqual([entry["text"] for entry in js_ops[0]["result"]], py_texts)
+        self.assertEqual([entry["messages"] for entry in js_ops[0]["result"]], [1] * len(prompts))
+        js_mutes = json.loads(
+            (js_store.parent / "session-mutes.json").read_text(encoding="utf-8")
+        )["mutes"]
+        self.assertNotIn(rule["id"], js_mutes.get("*", []))
+
+    def test_review63b7fbd_mute_command_feff_prefix_parity(self) -> None:
+        project = RR.project_identity(str(self.project_a.resolve()))
+        rule = self.make_rule(
+            project["id"], project["name"], "rule-feff-mute",
+            "do not mute on BOM prefix", scope="global",
+        )
+        self.write_rule_store(self.store_path, [rule])
+        mutes_file = self.store_path.parent / "session-mutes.json"
+        bom_prompts = [
+            f"\ufeffmute {rule['id']}",
+            f" \ufeffmute {rule['id']}",
+            f"\ufeffunmute {rule['id']}",
+            f"\ufeffmute {rule['id']} once",
+            f"\ufeff unmute {rule['id']}",
+        ]
+        for prompt in bom_prompts:
+            self.assertIsNone(RR._parse_mute_command(prompt), repr(prompt))
+        self.assertEqual(RR._parse_mute_command(f" \tMUTE\u3000{rule['id']}\n"), ("mute", rule["id"], False))
+        self.assertEqual(
+            RR._parse_mute_command(f"\u00a0unmute {rule['id']} once\u00a0"),
+            ("unmute", rule["id"], True),
+        )
+
+        mute_feedback_prefixes = (
+            "Pressure Repair: muted ",
+            "Pressure Repair: unmuted ",
+            "Pressure Repair: could not mute ",
+            "Pressure Repair: could not unmute ",
+            "Pressure Repair: cannot unmute ",
+        )
+        with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}):
+            for prompt in bom_prompts:
+                text = RR.prompt_hook_context(prompt, str(self.project_a), session_id="S1")
+                self.assertFalse(text.startswith(mute_feedback_prefixes), (prompt, text))
+                self.assertFalse(mutes_file.exists(), repr(prompt))
+            # Positive controls: shared non-ASCII whitespace still matches; plain commands still mute/unmute.
+            self.assertEqual(
+                RR.prompt_hook_context(f"\u3000mute\t{rule['id']}\u00a0", str(self.project_a), session_id="S1"),
+                f"Pressure Repair: muted {rule['id']} globally (all sessions).",
+            )
+            self.assertIn(rule["id"], RR._muted_rule_ids("S1"))
+            self.assertEqual(
+                RR.prompt_hook_context(f"unmute {rule['id']}", str(self.project_a), session_id="S1"),
+                f"Pressure Repair: unmuted {rule['id']} across all sessions.",
+            )
+            self.assertFalse(RR._muted_rule_ids("S1"))
+
+        js_store = Path(self._temp.name) / "review63-feff-js" / "rules.json"
+        self.write_rule_store(js_store, [rule])
+        js_mutes = js_store.parent / "session-mutes.json"
+        js_prompts = bom_prompts + [
+            f"\u3000mute\t{rule['id']}\u00a0",
+            f"unmute {rule['id']}",
+        ]
+        payloads = [
+            {
+                "agent": {"session": {"id": "S1", "header": {"cwd": str(self.project_a)}}},
+                "messages": [{"role": "user", "id": f"b{idx + 1}", "content": prompt}],
+            }
+            for idx, prompt in enumerate(js_prompts)
+        ]
+        js_ops = self.run_dsh_ops([
+            {"name": "preStepSequence", "args": [payloads, {"rulesFile": str(js_store)}]},
+        ])
+        self.assertTrue(js_ops[0]["ok"], js_ops[0])
+        results = js_ops[0]["result"]
+        for idx, entry in enumerate(results[: len(bom_prompts)]):
+            self.assertFalse(entry["text"].startswith(mute_feedback_prefixes), (js_prompts[idx], entry))
+        self.assertEqual(
+            results[len(bom_prompts)]["text"],
+            f"Pressure Repair: muted {rule['id']} globally (all sessions).",
+        )
+        self.assertEqual(
+            results[-1]["text"],
+            f"Pressure Repair: unmuted {rule['id']} across all sessions.",
+        )
+        self.assertFalse(js_mutes.exists() and any(json.loads(js_mutes.read_text(encoding="utf-8"))["mutes"].values()))
 
 
 if __name__ == "__main__":

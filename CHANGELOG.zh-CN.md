@@ -17,6 +17,7 @@
 - 将 Python >= 3.12 版本守卫下沉到核心读写/钩子函数（`_require_supported_python`）与 Antigravity `pr_hook.py`，阻止 Python 3.10 通过模块导入绕过检查；修正 CLI 报错文案为 `Python 3.12+ is required (minimum 3.12; 3.12-3.13 tested).`。
 - `select_sync_rules` / `selectSyncRules` 复用检索的 `_canonical_tags`、`_normalize_context_path`、basename 兜底及共享文件/标签命中辅助函数。
 - 零规则注入决策现在也在 `injection.log` 写入 `[pr: injected 0 rules]`；`hooks/codex-hooks.json` 恢复标准 2 空格 JSON 缩进并使用非嵌套 PowerShell 的 `python` → `python3` 探测；`add` 命中 `off`/`dismissed` 规则时校验跨项目作用域收窄并在 `hint` 中明确说明作用域未变更。
+- 修复 `63b7fbd` 复审剩余项：提示词 `unmute <id> once` 先检查 `still_muted_globally` 再判断 `unchanged`（彻底未静音改用 `is not currently muted`）；`_MUTE_COMMAND_RE` / `MUTE_COMMAND_RE` 改用共享显式 Unicode 空白类（不含 `U+FEFF`）；明确 `off`/`dismissed` 作用域未变更的 `hint` 措辞；同步 `docs/1.0-contract*`、`README*` 与 `docs/tested-environments.md`（167 个测试）中的常驻/动态排序键与仅返工提示递增 `seen_count` 说明。
 
 ## [0.8.4] — 2026-12-25
 

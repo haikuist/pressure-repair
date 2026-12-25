@@ -17,6 +17,7 @@ All notable changes to Pressure Repair are documented here. The format follows [
 - Moved the Python >= 3.12 guard into core store/hook helpers (`_require_supported_python`) and Antigravity `pr_hook.py` so module-import hooks cannot bypass the version check on Python 3.10; clarified the CLI error message (`Python 3.12+ is required (minimum 3.12; 3.12-3.13 tested).`).
 - Reused retrieval's `_canonical_tags`, `_normalize_context_path`, basename fallback, and shared file-glob/tag hit helpers in `select_sync_rules` / `selectSyncRules`.
 - `injection.log` now logs `[pr: injected 0 rules]` on zero-rule injection decisions; `hooks/codex-hooks.json` is cleanly formatted with a non-nested PowerShell `python` → `python3` probe; `add` on `off`/`dismissed` rules validates cross-project scope narrowing and discloses unchanged scope in `hint`.
+- Fixed follow-up review findings from `63b7fbd`: prompt `unmute <id> once` checks `still_muted_globally` before `unchanged` (and uses `is not currently muted` when unmuted); `_MUTE_COMMAND_RE` / `MUTE_COMMAND_RE` use the shared explicit Unicode whitespace class (excluding `U+FEFF`); clarified `off`/`dismissed` scope hint wording; aligned `docs/1.0-contract*`, `README*`, and `docs/tested-environments.md` (167 tests) with actual resident/dynamic ordering and rework-only `seen_count` increments.
 
 ## [0.8.4] — 2026-12-25
 

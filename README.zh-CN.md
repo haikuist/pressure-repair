@@ -318,7 +318,7 @@ B 阶段行为：
 - 每轮任务或文件/工具上下文变化时最多动态检索 3 条已批准 `on` 规则（项目级或 `global`），只用本地确定性信号：文件路径/通配符、提示词/命令关键词、显式或推断的任务类型标签。硬过滤排除未生效、未批准、静音、被取代、屏蔽、冷却、越界和零命中规则。排序优先级为路径/工具精确命中、关键词命中数、历史印证（`reinforce_count`、最近触发时间、`hits`）。零命中的动态槽位保持为空，绝不凑数。
 - 纯探索/闲聊/只读问答和显式一次性覆盖（如“这次临时跳过测试”“这次用 Jest 不用 Vitest”）会跳过动态检索。每次注入头部固定包含 `若与用户当前显式指令冲突，以当前指令为准。`。
 - 可选规则元数据：`tags`、`file_globs`、`supersedes`（本条规则取代的规则 ID）与 `last_triggered_at`；缺少这些字段的旧规则按空列表与 null 兜底。
-- 规则带有证据元数据：`seen_count` 记录重复触发次数（重复命中候选时递增；已生效规则作为相关规则被注入时递增，并刷新 `updated_at`），`source` 标记来源（显式 `add` 为 `user`，hook 候选为 `hook-candidate`）。缺少这些字段的旧规则默认 `seen_count: 1`、`source: user`；合法旧 `origin` 值会沿用（`origin: hook` 映射为 `hook-candidate`），未知或非法 `source` 先回退到合法 `origin`，否则回退 `user`。检索元数据增加 `always`（默认 `false`）、`reinforce_count`（缺省回退 `seen_count`）和 `hits`（默认 `0`）。
+- 规则带有证据元数据：`seen_count` 记录重复触发次数（重复命中候选时递增；已生效规则在返工提示中命中时递增，并刷新 `updated_at`），`source` 标记来源（显式 `add` 为 `user`，hook 候选为 `hook-candidate`）。缺少这些字段的旧规则默认 `seen_count: 1`、`source: user`；合法旧 `origin` 值会沿用（`origin: hook` 映射为 `hook-candidate`），未知或非法 `source` 先回退到合法 `origin`，否则回退 `user`。检索元数据增加 `always`（默认 `false`）、`reinforce_count`（缺省回退 `seen_count`）和 `hits`（默认 `0`）。
 - 一键纠正：`mute <规则 ID> once --session ID`（CLI 或提示词一行）仅在指定会话屏蔽该规则，不删除历史；`unmute <规则 ID>` 默认清除所有会话与全局静音（传 `--session ID` 仅清该会话）。CLI 的 `once` 未提供 `--session` 或不带 `once` 传 `--session` 均会拒绝执行；提示词的 `mute`/`unmute` 会返回一行确认或错误反馈。每次注入决策在 `injection.log` 写入一行极简指纹（含 `[pr: injected 0 rules]`），便于追溯。当前用户指令始终最高优先。
 
 当前用户指令始终优先于已保存规则。如果已保存规则与当前指令冲突，Agent 必须披露冲突并询问是否停用旧规则。Pressure Repair 不声称能自动解决多条已保存规则之间的所有冲突；请用 `list` 查看，再禁用或删除不需要的规则。
