@@ -266,7 +266,7 @@ $RULES = "C:\absolute\path\to\skills\pressure-repair\scripts\repair_rules.py"
 命令行为要点：
 
 - `add` 前必须获得明确批准；它创建的是生效中的 `on` 规则。`--scope project|global` 设置作用域（默认 `project`）；对已存在且匹配的规则执行 `add --scope` 会更新其作用域（改为 `project` 时受来源项目校验约束）。`add` 可选元数据参数：可重复 `--tag`、可重复 `--file-glob`、`--supersedes <规则 ID>`。
-- `add --always` 把项目级红线规则标记为常驻槽位候选。`retrieve`（别名 `inject`）输出常驻/动态混合决策、命中原因与指纹，不修改规则；`mute <规则 ID> once --session ID` 只写会话静音，不删除规则与历史；`once` 必须提供会话 ID，不带 `once` 的 `mute <规则 ID>` 才是显式全局静音。每次真实注入在规则库旁的 `injection.log` 追加一行极简指纹，例如 `[pr: injected 2 rules: rule-..., rule-...]`。
+- `add --always` 把项目级红线规则标记为常驻槽位候选。`retrieve`（别名 `inject`）输出常驻/动态混合决策、命中原因与指纹，不修改规则；`mute <规则 ID> once --session ID` 只写会话静音，不删除规则与历史；`once` 必须提供会话 ID，不带 `once` 传 `--session` 也会被拒绝，两者都省略才是显式全局静音。`unmute <规则 ID>` 默认清除所有会话与全局静音，传入 `--session ID` 仅清除该会话。每次注入决策在规则库旁的 `injection.log` 追加一行极简指纹，例如 `[pr: injected 2 rules: rule-..., rule-...]`（零条也记 `[pr: injected 0 rules]`）。
 - 候选使用 `approve` 或 `dismiss`。`approve --scope global`（或 `--global`）可把候选提升为 `global` 作用域；`approve <id> --when ... --then ...` 可在生效前补全或修正候选。`disable` 和 `enable` 只用于已批准规则，不用于 `suggested` 或 `dismissed` 候选。`add` 不会删除或忽略其它 suggested 候选。
 - `delete` 必须带 `--yes`；只有用户明确确认删除后才能传入。
 - 被禁用、忽略或删除的规则不会自动复活。
@@ -319,7 +319,7 @@ B 阶段行为：
 - 纯探索/闲聊/只读问答和显式一次性覆盖（如“这次临时跳过测试”“这次用 Jest 不用 Vitest”）会跳过动态检索。每次注入头部固定包含 `若与用户当前显式指令冲突，以当前指令为准。`。
 - 可选规则元数据：`tags`、`file_globs`、`supersedes`（本条规则取代的规则 ID）与 `last_triggered_at`；缺少这些字段的旧规则按空列表与 null 兜底。
 - 规则带有证据元数据：`seen_count` 记录重复触发次数（重复命中候选时递增；已生效规则作为相关规则被注入时递增，并刷新 `updated_at`），`source` 标记来源（显式 `add` 为 `user`，hook 候选为 `hook-candidate`）。缺少这些字段的旧规则默认 `seen_count: 1`、`source: user`；合法旧 `origin` 值会沿用（`origin: hook` 映射为 `hook-candidate`），未知或非法 `source` 先回退到合法 `origin`，否则回退 `user`。检索元数据增加 `always`（默认 `false`）、`reinforce_count`（缺省回退 `seen_count`）和 `hits`（默认 `0`）。
-- 一键纠正：`mute <规则 ID> once --session ID`（CLI 或提示词一行）仅在当前会话屏蔽该规则，不删除历史；`unmute` 可解除。CLI 的 `once` 未提供 `--session` 时会拒绝执行，不会退化为全局静音。每次注入在 `injection.log` 写入一行极简指纹，便于快速追溯并静音。当前用户指令始终最高优先。
+- 一键纠正：`mute <规则 ID> once --session ID`（CLI 或提示词一行）仅在指定会话屏蔽该规则，不删除历史；`unmute <规则 ID>` 默认清除所有会话与全局静音（传 `--session ID` 仅清该会话）。CLI 的 `once` 未提供 `--session` 或不带 `once` 传 `--session` 均会拒绝执行；提示词的 `mute`/`unmute` 会返回一行确认或错误反馈。每次注入决策在 `injection.log` 写入一行极简指纹（含 `[pr: injected 0 rules]`），便于追溯。当前用户指令始终最高优先。
 
 当前用户指令始终优先于已保存规则。如果已保存规则与当前指令冲突，Agent 必须披露冲突并询问是否停用旧规则。Pressure Repair 不声称能自动解决多条已保存规则之间的所有冲突；请用 `list` 查看，再禁用或删除不需要的规则。
 

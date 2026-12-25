@@ -196,6 +196,10 @@ def main(argv: list[str]) -> int:
     output = "{}"
     extra: dict = {}
     try:
+        if (int(sys.version_info.major), int(sys.version_info.minor)) < (3, 12):
+            raise RuntimeError(
+                "Python 3.12+ is required (minimum 3.12; 3.12-3.13 tested)."
+            )
         rr = _load_repair_rules()
         if event == "SessionStart":
             session_id = payload.get("conversationId")

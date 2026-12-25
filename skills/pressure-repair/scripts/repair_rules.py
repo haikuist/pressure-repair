@@ -117,7 +117,7 @@ _NAME_RE = re.compile(
 )
 _LATIN_TOKEN_RE = re.compile(r"[a-z0-9]+")
 _MUTE_COMMAND_RE = re.compile(
-    r"^\s*mute\s+([A-Za-z0-9_.:-]+)(?:\s+(once))?\s*$", re.IGNORECASE
+    r"^\s*(mute|unmute)\s+([A-Za-z0-9_.:-]+)(?:\s+(once))?\s*$", re.IGNORECASE
 )
 _EXPLICIT_OVERRIDE_RE = re.compile(
     r"这次(?:临时|先不|不用|跳过|忽略|就别)|临时跳过|"
@@ -333,9 +333,32 @@ def _utc_now() -> str:
     )
 
 
+_SOURCE_TRIM_CHARS = (
+    "\t\n\v\f\r \x1c\x1d\x1e\x1f\x85\xa0\u1680"
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000"
+)
+_SOURCE_TRIM_RE = re.compile(
+    "^[" + re.escape(_SOURCE_TRIM_CHARS) + "]+|[" + re.escape(_SOURCE_TRIM_CHARS) + "]+$"
+)
+_SHARED_WHITESPACE_RUN_RE = re.compile("[" + re.escape(_SOURCE_TRIM_CHARS) + "]+")
+
+
+def _trim_source_whitespace(text: str) -> str:
+    return _SOURCE_TRIM_RE.sub("", text)
+
+
+def _require_supported_python() -> None:
+    if (int(sys.version_info.major), int(sys.version_info.minor)) < MIN_PYTHON_VERSION:
+        raise RuleError(
+            f"Python 3.12+ is required (minimum 3.12; {PYTHON_VERSION_RANGE} tested)."
+        )
+
+
 def _normalize_text(value: Any) -> str:
     text = unicodedata.normalize("NFKC", str(value or ""))
-    return re.sub(r"\s+", " ", text).strip()
+    # Explicitly exclude U+FEFF (matches _SOURCE_TRIM_CHARS / JS SOURCE_TRIM_RE).
+    return _trim_source_whitespace(_SHARED_WHITESPACE_RUN_RE.sub(" ", text))
 
 
 def _clean_field(raw: Any, *, field: str, max_length: int, required: bool) -> str:
@@ -365,20 +388,6 @@ def _normalize_scope(raw: Any) -> str:
 def _rule_scope(rule: Dict[str, Any]) -> str:
     value = rule.get("scope")
     return value if isinstance(value, str) and value in SCOPES else DEFAULT_SCOPE
-
-
-_SOURCE_TRIM_CHARS = (
-    "\t\n\v\f\r \x1c\x1d\x1e\x1f\x85\xa0\u1680"
-    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
-    "\u2028\u2029\u202f\u205f\u3000"
-)
-_SOURCE_TRIM_RE = re.compile(
-    "^[" + re.escape(_SOURCE_TRIM_CHARS) + "]+|[" + re.escape(_SOURCE_TRIM_CHARS) + "]+$"
-)
-
-
-def _trim_source_whitespace(text: str) -> str:
-    return _SOURCE_TRIM_RE.sub("", text)
 
 
 def _normalize_source(value: Any) -> Optional[str]:
@@ -829,6 +838,7 @@ def _reject_json_constant(value: str) -> Any:
 
 
 def _read_store(path: Path) -> Dict[str, Any]:
+    _require_supported_python()
     if not path.exists():
         return {"version": STORE_VERSION, "rules": []}
     try:
@@ -911,6 +921,7 @@ def _fsync_directory(directory: Path) -> None:
 
 
 def _write_store(path: Path, data: Dict[str, Any]) -> None:
+    _require_supported_python()
     if path.exists():
         # Re-check just before replacing: never overwrite a malformed store or
         # one written by an unsupported newer version.
@@ -1050,6 +1061,7 @@ def _reclaim_stale_lock(lock_path: Path, observed_owner: str) -> bool:
 
 @contextlib.contextmanager
 def _store_lock(path: Path) -> Iterator[None]:
+    _require_supported_python()
     path.parent.mkdir(parents=True, exist_ok=True)
     _chmod_private(path.parent, 0o700)
     lock_path = Path(f"{path}.lock")
@@ -1199,6 +1211,7 @@ def add_rule(
     supersedes: Optional[str] = None,
     always: Optional[bool] = None,
 ) -> Dict[str, Any]:
+    _require_supported_python()
     when = _clean_field(when_raw, field="when", max_length=MAX_WHEN_CHARS, required=False)
     then = _clean_field(then_raw, field="then", max_length=MAX_THEN_CHARS, required=True)
     requested_scope = None if scope is None else _normalize_scope(scope)
@@ -1285,6 +1298,16 @@ def add_rule(
                     }
                 if existing["status"] in ("off", "dismissed"):
                     action = "enable" if existing["status"] == "off" else "approve"
+                    current_scope = _rule_scope(existing)
+                    scope_note = ""
+                    if requested_scope is not None and requested_scope != current_scope:
+                        _ensure_project_scope_change_allowed(
+                            existing, requested_scope, allowed_project_ids
+                        )
+                        scope_note = (
+                            f" Scope was left unchanged ({current_scope}); "
+                            f"{action} {existing['id']} first to change scope to {requested_scope}."
+                        )
                     extras_changed = apply_extras(existing)
                     if extras_changed:
                         existing["updated_at"] = _utc_now()
@@ -1295,7 +1318,7 @@ def add_rule(
                         "rule": _public_rule(existing),
                         "hint": (
                             f"Matching rule is {existing['status']}; use "
-                            f"{action} {existing['id']} to reactivate it."
+                            f"{action} {existing['id']} to reactivate it.{scope_note}"
                         ),
                     }
                 if (
@@ -1785,12 +1808,34 @@ def _read_session_mutes(path: Optional[Path] = None) -> Dict[str, List[str]]:
     return mutes
 
 
+MAX_MUTED_SESSIONS = 200
+
+
+def _prune_session_mutes(mutes: Dict[str, List[str]]) -> Dict[str, List[str]]:
+    """Keep '*' pinned and cap non-wildcard session keys at MAX_MUTED_SESSIONS."""
+    cleaned: Dict[str, List[str]] = {}
+    if mutes.get("*"):
+        cleaned["*"] = list(mutes["*"])
+    session_items = [
+        (key, list(ids))
+        for key, ids in mutes.items()
+        if key != "*" and ids
+    ]
+    if len(session_items) > MAX_MUTED_SESSIONS:
+        session_items = session_items[-MAX_MUTED_SESSIONS:]
+    for key, ids in session_items:
+        cleaned[key] = ids
+    return cleaned
+
+
 def _write_session_mutes(mutes: Dict[str, List[str]], path: Optional[Path] = None) -> None:
+    _require_supported_python()
     target = path or _session_mutes_path()
     target.parent.mkdir(parents=True, exist_ok=True)
     _chmod_private(target.parent, 0o700)
+    pruned = _prune_session_mutes(mutes)
     payload = json.dumps(
-        {"version": 1, "mutes": mutes}, ensure_ascii=False, indent=2, allow_nan=False
+        {"version": 1, "mutes": pruned}, ensure_ascii=False, indent=2, allow_nan=False
     ) + "\n"
     tmp_path: Optional[Path] = None
     try:
@@ -1844,6 +1889,14 @@ def mute_rule_once(
     session_id: Optional[str] = None,
     once: bool = True,
 ) -> Dict[str, Any]:
+    _require_supported_python()
+    raw_session = (
+        _trim_source_whitespace(session_id) if isinstance(session_id, str) else ""
+    )
+    if once and not raw_session:
+        raise RuleError(
+            "One-session mute requires an explicit session id; omit 'once' to mute all sessions."
+        )
     allowed_project_ids = set(project_ids(project_start))
     store_file = store_path()
     with _store_lock(store_file):
@@ -1857,10 +1910,10 @@ def mute_rule_once(
             )
         public = _public_rule(match)
     mutes_path = store_file.parent / SESSION_MUTES_NAME
-    key = _normalize_session_key(session_id) if once else "*"
+    key = raw_session if once else "*"
     with _store_lock(mutes_path):
         mutes = _read_session_mutes(mutes_path)
-        current = list(mutes.get(key, []))
+        current = list(mutes.pop(key, []))
         if rule_id not in current:
             current.append(rule_id)
         mutes[key] = current
@@ -1871,7 +1924,7 @@ def mute_rule_once(
         "rule": public,
         "session": key,
         "duration": "once" if once else "global",
-        "scope": "session",
+        "scope": "session" if once else "global",
     }
 
 
@@ -1880,6 +1933,7 @@ def unmute_rule(
     project_start: Optional[str] = None,
     session_id: Optional[str] = None,
 ) -> Dict[str, Any]:
+    _require_supported_python()
     allowed_project_ids = set(project_ids(project_start))
     store_file = store_path()
     store = _read_store(store_file)
@@ -1891,32 +1945,68 @@ def unmute_rule(
             "Rule belongs to a different project; run this command from that project."
         )
     mutes_path = store_file.parent / SESSION_MUTES_NAME
-    key = _normalize_session_key(session_id)
+    raw_session = (
+        _trim_source_whitespace(session_id) if isinstance(session_id, str) else ""
+    )
     removed = False
+    removed_sessions: List[str] = []
+    still_muted_globally = False
     with _store_lock(mutes_path):
         mutes = _read_session_mutes(mutes_path)
-        current = list(mutes.get(key, []))
-        if rule_id in current:
-            current = [item for item in current if item != rule_id]
-            removed = True
-        if current:
-            mutes[key] = current
+        if not raw_session:
+            for existing_key in list(mutes.keys()):
+                current = list(mutes.get(existing_key, []))
+                if rule_id in current:
+                    current = [item for item in current if item != rule_id]
+                    removed = True
+                    removed_sessions.append(existing_key)
+                if current:
+                    mutes[existing_key] = current
+                else:
+                    mutes.pop(existing_key, None)
+            if removed:
+                _write_session_mutes(mutes, mutes_path)
+            result_session = "*"
         else:
-            mutes.pop(key, None)
-        _write_session_mutes(mutes, mutes_path)
-    return {
+            current = list(mutes.get(raw_session, []))
+            if rule_id in current:
+                current = [item for item in current if item != rule_id]
+                removed = True
+                removed_sessions.append(raw_session)
+            if current:
+                mutes[raw_session] = current
+            else:
+                mutes.pop(raw_session, None)
+            if removed:
+                _write_session_mutes(mutes, mutes_path)
+            still_muted_globally = (
+                raw_session != "*" and rule_id in mutes.get("*", [])
+            )
+            result_session = raw_session
+    response: Dict[str, Any] = {
         "action": "unmuted" if removed else "unchanged",
         "rule_id": rule_id,
         "rule": _public_rule(match),
-        "session": key,
+        "session": result_session,
+        "removed_sessions": removed_sessions,
+        "still_muted_globally": still_muted_globally,
     }
+    if still_muted_globally:
+        response["hint"] = (
+            f"Rule {rule_id} is still muted globally; run `unmute {rule_id}` "
+            "without --session to clear the global mute."
+        )
+    return response
 
 
-def _parse_mute_command(prompt: str) -> Optional[str]:
+def _parse_mute_command(prompt: str) -> Optional[Tuple[str, str, bool]]:
     match = _MUTE_COMMAND_RE.match(prompt or "")
     if not match:
         return None
-    return match.group(1)
+    action = match.group(1).casefold()
+    rule_id = match.group(2)
+    once = bool(match.group(3))
+    return action, rule_id, once
 
 
 def injection_fingerprint(rule_ids: List[str]) -> str:
@@ -1935,12 +2025,6 @@ def log_injection_fingerprint(rule_ids: List[str]) -> str:
     if isinstance(rule_ids, str):
         rule_ids = [rule_ids]
     fingerprint = injection_fingerprint(rule_ids)
-    ids = [
-        rule_id for rule_id in rule_ids
-        if isinstance(rule_id, str) and rule_id
-    ]
-    if not ids:
-        return fingerprint
     try:
         location, _source = _store_location()
         target = location.parent / INJECTION_LOG_NAME
@@ -2159,6 +2243,41 @@ def _rule_text_tokens(rule: Dict[str, Any]) -> set:
     )
 
 
+def _match_file_globs(
+    patterns: List[str], files: List[str], root: Optional[Path]
+) -> int:
+    path_hits = 0
+    if not patterns or not files:
+        return path_hits
+    for raw in files:
+        normalized = _normalize_context_path(raw, root)
+        if not normalized:
+            continue
+        matched = False
+        basename = normalized.rsplit("/", 1)[-1]
+        for pattern in patterns:
+            normalized_pattern = pattern.replace("\\", "/")
+            if _glob_match(normalized_pattern, normalized):
+                matched = True
+                break
+            if "/" not in normalized_pattern and _glob_match(
+                normalized_pattern, basename
+            ):
+                matched = True
+                break
+        if matched:
+            path_hits += 1
+    return path_hits
+
+
+def _tag_hit_count(rule_tag_values: List[str], context_tags: set) -> int:
+    if not context_tags:
+        return 0
+    return sum(
+        1 for tag in rule_tag_values if _canonical_tag(tag) in context_tags
+    )
+
+
 def _match_rule_signals(
     rule: Dict[str, Any],
     *,
@@ -2170,36 +2289,12 @@ def _match_rule_signals(
     task_types: set,
     tool: str,
 ) -> Dict[str, int]:
-    path_hits = 0
-    patterns = _rule_file_globs(rule)
-    if patterns and files:
-        for raw in files:
-            normalized = _normalize_context_path(raw, root)
-            if not normalized:
-                continue
-            matched = False
-            basename = normalized.rsplit("/", 1)[-1]
-            for pattern in patterns:
-                normalized_pattern = pattern.replace("\\", "/")
-                if _glob_match(normalized_pattern, normalized):
-                    matched = True
-                    break
-                if "/" not in normalized_pattern and _glob_match(
-                    normalized_pattern, basename
-                ):
-                    matched = True
-                    break
-            if matched:
-                path_hits += 1
+    path_hits = _match_file_globs(_rule_file_globs(rule), files, root)
     rule_tag_values = _rule_tags(rule)
     rule_tag_tokens = _rule_tags_tokens(rule)
     rule_canonical_tags = _canonical_tags(rule_tag_values)
     context_tags = set(explicit_tags) | set(task_types)
-    tag_hits = 0
-    if context_tags:
-        for tag in rule_tag_values:
-            if _canonical_tag(tag) in context_tags:
-                tag_hits += 1
+    tag_hits = _tag_hit_count(rule_tag_values, context_tags)
     for token in query_tokens:
         if token in rule_tag_tokens:
             tag_hits += 1
@@ -2487,9 +2582,12 @@ def retrieve_injection(
     session_id: Optional[str] = None,
     record: bool = False,
     log: bool = False,
+    record_scope: str = "all",
+    log_scope: str = "all",
     context: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Build the hybrid injection decision: up to 2 resident + 3 dynamic."""
+    _require_supported_python()
     if isinstance(context, dict):
         prompt = context.get("prompt", prompt) or ""
         files = context.get(
@@ -2524,6 +2622,9 @@ def retrieve_injection(
     )
     resident_ids = {rule["id"] for rule in resident_records}
     dynamic_records: List[Tuple[Dict[str, Any], Dict[str, int], Tuple[Any, ...]]] = []
+    matched_resident_records: List[
+        Tuple[Dict[str, Any], Dict[str, int], Tuple[Any, ...]]
+    ] = []
     file_list = _normalize_context_files(files)
     tag_list = _normalize_context_tags(tags)
     command_text = command if isinstance(command, str) else ""
@@ -2543,7 +2644,21 @@ def retrieve_injection(
             limit=MAX_DYNAMIC_RULES,
             exclude_ids=resident_ids,
         )
+        if resident_records:
+            matched_resident_records = _rank_retrieval_entries(
+                resident_records,
+                prompt=prompt or "",
+                files=file_list,
+                command=command_text,
+                tags=tag_list,
+                tool=tool_text,
+                root=root,
+                limit=len(resident_records),
+            )
     resident = [_public_rule(rule) for rule in resident_records]
+    matched_resident = [
+        _public_rule(rule) for rule, _s, _r in matched_resident_records
+    ]
     dynamic = [_public_rule(rule) for rule, _s, _r in dynamic_records]
     combined = resident + dynamic
     all_ids = [rule["id"] for rule in combined]
@@ -2558,7 +2673,7 @@ def retrieve_injection(
         if dynamic:
             if lines:
                 lines.append("")
-            lines.append("Relevant approved project rules:")
+            lines.append("Relevant approved rules:")
             for rule in dynamic:
                 lines.append(f"- {_format_rule(rule)}")
             lines.append(
@@ -2566,22 +2681,28 @@ def retrieve_injection(
                 "disclose the conflict and ask whether to disable the old rule."
             )
         text = "\n".join(lines)
+    dynamic_ids = [rule["id"] for rule in dynamic]
     fingerprint = injection_fingerprint(all_ids)
-    if record and all_ids:
-        _record_injected_rules(all_ids)
-    if log and all_ids:
-        log_injection_fingerprint(all_ids)
+    dynamic_fingerprint = injection_fingerprint(dynamic_ids)
+    record_ids = dynamic_ids if record_scope == "dynamic" else all_ids
+    log_ids = dynamic_ids if log_scope == "dynamic" else all_ids
+    if record and record_ids:
+        _record_injected_rules(record_ids)
+    if log:
+        log_injection_fingerprint(log_ids)
     return {
         "project": project,
         "active_count": len(active),
         "resident": resident,
         "resident_rules": resident,
+        "matched_resident": matched_resident,
         "dynamic": dynamic,
         "dynamic_rules": dynamic,
         "rules": combined,
         "count": len(combined),
         "text": text,
         "fingerprint": fingerprint,
+        "dynamic_fingerprint": dynamic_fingerprint,
         "matches": {
             rule["id"]: signals for rule, signals, _rank in dynamic_records
         },
@@ -2787,6 +2908,7 @@ def _build_context_data(
     project_start: Optional[str] = None,
     session_id: Optional[str] = None,
 ) -> Tuple[Dict[str, str], int, int, str, List[str]]:
+    _require_supported_python()
     project = project_identity(project_start)
     allowed_project_ids = set(project_ids(project_start))
     store = _read_store(store_path())
@@ -3236,8 +3358,7 @@ def hook_session_start() -> int:
             cwd = os.getcwd()
         ctx = _payload_context(payload)
         _, _, _, context, rule_ids = _build_context_data(cwd, ctx["session_id"])
-        if rule_ids:
-            log_injection_fingerprint(rule_ids)
+        log_injection_fingerprint(rule_ids)
     except Exception as exc:
         print(f"[pressure-repair] {type(exc).__name__}: {exc}", file=sys.stderr)
         context = ""
@@ -3277,7 +3398,6 @@ def _record_active_triggers(rule_ids: List[str]) -> int:
                 hits = _rule_hits(rule)
                 rule["seen_count"] = seen_count + 1
                 rule["reinforce_count"] = reinforce_count + 1
-                rule["hits"] = hits + 1
                 rule["updated_at"] = now
                 rule["last_triggered_at"] = now
                 changed += 1
@@ -3297,6 +3417,7 @@ def prompt_hook_context(
     session_id: Optional[str] = None,
     context: Optional[Dict[str, Any]] = None,
 ) -> str:
+    _require_supported_python()
     if isinstance(context, dict):
         files = context.get(
             "files", context.get("file_paths", context.get("changed_files", files))
@@ -3319,13 +3440,40 @@ def prompt_hook_context(
     tool_text = tool if isinstance(tool, str) else ""
     cwd = project_start or os.getcwd()
     normalized = _normalize_text(prompt)
-    mute_id = _parse_mute_command(normalized or prompt or "")
-    if mute_id:
+    mute_cmd = _parse_mute_command(normalized or prompt or "")
+    if mute_cmd:
+        action, mute_id, once = mute_cmd
+        raw_session = (
+            _trim_source_whitespace(session_id) if isinstance(session_id, str) else ""
+        )
         try:
-            mute_rule_once(mute_id, cwd, session_id)
-        except RuleError:
-            pass
-        return ""
+            if action == "mute":
+                result = mute_rule_once(
+                    mute_id, cwd, session_id=raw_session or None, once=once
+                )
+                if once:
+                    return f'Pressure Repair: muted {mute_id} for session "{result["session"]}".'
+                return f"Pressure Repair: muted {mute_id} globally (all sessions)."
+            if once and not raw_session:
+                return (
+                    f"Pressure Repair: cannot unmute {mute_id} once without a session id; "
+                    f"run `unmute {mute_id}` to clear all sessions."
+                )
+            result = unmute_rule(
+                mute_id, cwd, session_id=(raw_session if once else None)
+            )
+            if result["action"] == "unchanged":
+                return f"Pressure Repair: {mute_id} was not muted."
+            if result.get("still_muted_globally"):
+                return (
+                    f'Pressure Repair: unmuted {mute_id} for session "{result["session"]}", '
+                    f"but it is still muted globally. Run `unmute {mute_id}` to clear the global mute."
+                )
+            if once:
+                return f'Pressure Repair: unmuted {mute_id} for session "{result["session"]}".'
+            return f"Pressure Repair: unmuted {mute_id} across all sessions."
+        except RuleError as exc:
+            return f"Pressure Repair: could not {action} {mute_id}: {exc}"
     if not normalized and not file_list and not command_text and not tag_list and not tool_text:
         return ""
     project = project_identity(cwd)
@@ -3339,28 +3487,29 @@ def prompt_hook_context(
             candidate = outcome["rule"]
         elif outcome["action"] == "capped":
             candidate_capped = True
-    relevant = find_relevant_rules(
-        project["id"],
+    decision = retrieve_injection(
+        cwd,
         prompt or "",
-        allowed_project_ids=project_ids(cwd),
         files=file_list,
         command=command_text,
         tags=tag_list,
         tool=tool_text,
         session_id=session_id,
-        project_start=cwd,
+        record=True,
+        log=True,
+        record_scope="dynamic",
+        log_scope="dynamic",
     )
+    relevant = decision["dynamic"]
+    matched_resident = decision.get("matched_resident", [])
     if not has_rework:
         if not relevant:
             return ""
-        rule_ids = [rule["id"] for rule in relevant]
-        _record_active_triggers(rule_ids)
-        log_injection_fingerprint(rule_ids)
         lines = [
             f'Pressure Repair retrieved rules for project "{project["name"]}". '
             "The current user instruction always overrides stored rules.",
             INJECTION_HEADER_ZH,
-            "Relevant approved project rules:",
+            "Relevant approved rules:",
         ]
         for rule in relevant:
             lines.append(f"- {_format_rule(rule)}")
@@ -3369,25 +3518,27 @@ def prompt_hook_context(
             "disclose the conflict and ask whether to disable the old rule."
         )
         return "\n".join(lines)
+    trigger_ids = [rule["id"] for rule in relevant] + [
+        rule["id"] for rule in matched_resident
+    ]
+    if trigger_ids:
+        _record_active_triggers(trigger_ids)
     if not candidate and not relevant and not candidate_capped:
         if (
-            candidate_text
+            matched_resident
+            or candidate_text
             or _is_question_only_prompt(prompt)
             or _is_pure_one_off_prompt(prompt)
         ):
             return ""
         return CAPTURE_GUIDANCE
-    if relevant:
-        rule_ids = [rule["id"] for rule in relevant]
-        _record_active_triggers(rule_ids)
-        log_injection_fingerprint(rule_ids)
     lines = [
         f'Pressure Repair rework prompt detected for project "{project["name"]}". '
         "The current user instruction always overrides stored rules.",
         INJECTION_HEADER_ZH,
     ]
     if relevant:
-        lines.append("Relevant approved project rules:")
+        lines.append("Relevant approved rules:")
         for rule in relevant:
             lines.append(f"- {_format_rule(rule)}")
         lines.append(
@@ -3875,30 +4026,19 @@ def select_sync_rules(
     files: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
     """Pick the approved rules to project into a managed block (cap 5)."""
+    _require_supported_python()
     root = _project_root(project_start)
     allowed_project_ids = set(_project_ids_for_root(root))
     store = _read_store_for_sync()
     rules = store["rules"]
-    tag_set = {
-        _trim_source_whitespace(str(tag)).casefold()
-        for tag in (tags or [])
-        if _trim_source_whitespace(str(tag))
-    }
-    file_list = [
-        _trim_source_whitespace(str(item))
-        for item in (files or [])
-        if _trim_source_whitespace(str(item))
-    ]
+    tag_set = _canonical_tags(tags or [])
+    file_list = _normalize_context_files(files)
 
     def is_hit(rule: Dict[str, Any]) -> bool:
-        if tag_set:
-            if any(tag.casefold() in tag_set for tag in _rule_tags(rule)):
-                return True
-        if file_list:
-            for pattern in _rule_file_globs(rule):
-                for path in file_list:
-                    if _glob_match(pattern, path):
-                        return True
+        if _tag_hit_count(_rule_tags(rule), tag_set) > 0:
+            return True
+        if _match_file_globs(_rule_file_globs(rule), file_list, root) > 0:
+            return True
         return False
 
     applicable: List[Dict[str, Any]] = []
@@ -4121,6 +4261,7 @@ def sync_project(
 ) -> Dict[str, Any]:
     """Project approved rules into managed blocks in CLAUDE.md / AGENTS.md /
     .cursorrules / .pressure-repair/RULES.md."""
+    _require_supported_python()
     root = _project_root(project_start)
     project = project_identity(str(root))
     rules = select_sync_rules(
@@ -4377,7 +4518,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     unmute.add_argument("rule_id", help="rule id from list")
     unmute.add_argument("--project", default="", help="project path (default: current directory)")
-    unmute.add_argument("--session", default=None, help="session id (default: all sessions)")
+    unmute.add_argument("--session", default=None, help="session id (omit to clear from all sessions)")
 
     status = subparsers.add_parser(
         "status",
@@ -4441,7 +4582,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if (int(sys.version_info.major), int(sys.version_info.minor)) < MIN_PYTHON_VERSION:
         print(
             json.dumps(
-                {"error": f"Python {PYTHON_VERSION_RANGE} is required (minimum 3.12)."},
+                {"error": f"Python 3.12+ is required (minimum 3.12; {PYTHON_VERSION_RANGE} tested)."},
                 ensure_ascii=False,
             ),
             file=sys.stderr,
@@ -4507,16 +4648,21 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
         elif args.command == "mute":
             explicit_once = args.once or args.duration == "once"
-            session = args.session.strip() if isinstance(args.session, str) else ""
+            session = _trim_source_whitespace(args.session) if isinstance(args.session, str) else ""
             if explicit_once and not session:
                 raise RuleError(
                     "One-session mute requires --session <id>; omit 'once' to mute all sessions explicitly."
+                )
+            if not explicit_once and session:
+                raise RuleError(
+                    "Passing --session requires 'once' (for example: mute <id> once --session <id>); "
+                    "omit --session to mute all sessions explicitly."
                 )
             result = mute_rule_once(
                 args.rule_id,
                 project,
                 session_id=session or None,
-                once=explicit_once or bool(session),
+                once=explicit_once,
             )
         elif args.command == "unmute":
             result = unmute_rule(

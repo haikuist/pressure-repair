@@ -64,8 +64,9 @@ const INTEGER_LITERAL_RE = /^-?(?:0|[1-9]\d*)$/;
 const INJECTION_HEADER_ZH = '若与用户当前显式指令冲突，以当前指令为准。';
 const INJECTION_LOG_NAME = 'injection.log';
 const SESSION_MUTES_NAME = 'session-mutes.json';
+const MAX_MUTED_SESSIONS = 200;
 const LATIN_TOKEN_RE = /[a-z0-9]+/g;
-const MUTE_COMMAND_RE = /^\s*mute\s+([A-Za-z0-9_.:-]+)(?:\s+(once))?\s*$/i;
+const MUTE_COMMAND_RE = /^\s*(mute|unmute)\s+([A-Za-z0-9_.:-]+)(?:\s+(once))?\s*$/i;
 const EXPLICIT_OVERRIDE_RE = /这次(?:临时|先不|不用|跳过|忽略|就别)|临时跳过|这次用.+?(?:不用|别用)|跳过(?:测试|检查|校验)|不用(?:跑|执行|运行)(?:测试|检查)?|(?<![A-Za-z0-9_])(?:this time|for this one)\s+(?:skip|ignore|use\b|don['’]t\b)|ignore\s+(?:the\s+)?(?:stored\s+)?rules?|temporarily\s+skip/i;
 const CHAT_PROMPT_RE = /^\s*(?:hi|hello|hey|thanks|thank\s+you|ok(?:ay)?|cool|sure|你好|您好|谢谢|好的|嗯+|哈哈+|嗨)[\s!,.，。!?？~～]*$/i;
 const READ_ONLY_EXPLAIN_RE = /^\s*(?:please\s+)?(?:explain|describe|tell\s+me\s+about|what\s+(?:is|are|does)|why\b|how\s+(?:does|do)\b)|^\s*(?:请)?(?:解释一下|解释|介绍一下|说明一下|什么是|为什么|如何理解)/i;
@@ -146,8 +147,11 @@ function normalizeNFKC(value) {
   return output;
 }
 
+const SHARED_WHITESPACE_RUN_RE = /[\t\n\v\f\r \u001c-\u001f\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g;
+
 function normalizeText(value) {
-  return normalizeNFKC(value).replace(/\s+/g, ' ').trim();
+  // Explicitly exclude U+FEFF (matches SOURCE_TRIM_RE / Python _SOURCE_TRIM_CHARS).
+  return trimSharedText(normalizeNFKC(value).replace(SHARED_WHITESPACE_RUN_RE, ' '));
 }
 
 // Full case-fold table derived from Python 3.12 str.casefold() (Unicode 15).
@@ -2646,8 +2650,23 @@ function writeJsonDurableAtomic(file, data) {
   }
 }
 
+function pruneSessionMutes(mutes) {
+  const cleaned = {};
+  if (Array.isArray(mutes['*']) && mutes['*'].length) {
+    cleaned['*'] = mutes['*'].slice();
+  }
+  const sessions = Object.entries(mutes).filter(
+    ([key, ids]) => key !== '*' && Array.isArray(ids) && ids.length,
+  );
+  const kept = sessions.length > MAX_MUTED_SESSIONS
+    ? sessions.slice(sessions.length - MAX_MUTED_SESSIONS)
+    : sessions;
+  for (const [key, ids] of kept) cleaned[key] = ids.slice();
+  return cleaned;
+}
+
 function writeSessionMutesFile(file, mutes) {
-  writeJsonDurableAtomic(file, { version: 1, mutes });
+  writeJsonDurableAtomic(file, { version: 1, mutes: pruneSessionMutes(mutes) });
 }
 
 function normalizeSessionKey(sessionId) {
@@ -2672,7 +2691,41 @@ function mutedRuleIds(config, sessionId = null) {
   return ids;
 }
 
-async function muteRuleOnce(config, ruleIdValue, cwd, sessionId = null) {
+async function muteRuleOnce(config, ruleIdValue, cwd, sessionId = null, once = true) {
+  const ruleId = String(ruleIdValue ?? '');
+  const rawSession = typeof sessionId === 'string' ? trimSharedText(sessionId) : '';
+  if (once && !rawSession) {
+    throw new Error("One-session mute requires an explicit session id; omit 'once' to mute all sessions.");
+  }
+  const project = projectIdentity(cwd);
+  const accepted = new Set(acceptedProjectIds(project));
+  const store = readStore(storePath(config));
+  const match = (store.rules || []).find((rule) => rule.id === ruleId);
+  if (!match) throw new Error(`Rule not found: ${ruleId}`);
+  if (!ruleAppliesToProject(match, accepted)) {
+    throw new Error('Rule belongs to a different project; run this command from that project.');
+  }
+  const file = sessionMutesFile(config);
+  const key = once ? rawSession : '*';
+  await withStoreLockAsync(file, () => {
+    const mutes = readSessionMutesFile(file);
+    const current = Array.isArray(mutes[key]) ? mutes[key].slice() : [];
+    delete mutes[key];
+    if (!current.includes(ruleId)) current.push(ruleId);
+    mutes[key] = current;
+    writeSessionMutesFile(file, mutes);
+  });
+  return {
+    action: 'muted',
+    rule_id: ruleId,
+    rule: publicRule(match),
+    session: key,
+    duration: once ? 'once' : 'global',
+    scope: once ? 'session' : 'global',
+  };
+}
+
+export async function unmuteRule(config, ruleIdValue, cwd, sessionId = null) {
   const ruleId = String(ruleIdValue ?? '');
   const project = projectIdentity(cwd);
   const accepted = new Set(acceptedProjectIds(project));
@@ -2683,27 +2736,59 @@ async function muteRuleOnce(config, ruleIdValue, cwd, sessionId = null) {
     throw new Error('Rule belongs to a different project; run this command from that project.');
   }
   const file = sessionMutesFile(config);
-  const key = normalizeSessionKey(sessionId);
+  const rawSession = typeof sessionId === 'string' ? trimSharedText(sessionId) : '';
+  let removed = false;
+  const removedSessions = [];
+  let stillMutedGlobally = false;
   await withStoreLockAsync(file, () => {
     const mutes = readSessionMutesFile(file);
-    const current = Array.isArray(mutes[key]) ? mutes[key].slice() : [];
-    if (!current.includes(ruleId)) current.push(ruleId);
-    mutes[key] = current;
-    writeSessionMutesFile(file, mutes);
+    if (!rawSession) {
+      for (const existingKey of Object.keys(mutes)) {
+        let current = Array.isArray(mutes[existingKey]) ? mutes[existingKey].slice() : [];
+        if (current.includes(ruleId)) {
+          current = current.filter((item) => item !== ruleId);
+          removed = true;
+          removedSessions.push(existingKey);
+        }
+        if (current.length) mutes[existingKey] = current;
+        else delete mutes[existingKey];
+      }
+      if (removed) writeSessionMutesFile(file, mutes);
+    } else {
+      let current = Array.isArray(mutes[rawSession]) ? mutes[rawSession].slice() : [];
+      if (current.includes(ruleId)) {
+        current = current.filter((item) => item !== ruleId);
+        removed = true;
+        removedSessions.push(rawSession);
+      }
+      if (current.length) mutes[rawSession] = current;
+      else delete mutes[rawSession];
+      if (removed) writeSessionMutesFile(file, mutes);
+      stillMutedGlobally = rawSession !== '*' && Array.isArray(mutes['*']) && mutes['*'].includes(ruleId);
+    }
   });
-  return {
-    action: 'muted',
+  const response = {
+    action: removed ? 'unmuted' : 'unchanged',
     rule_id: ruleId,
     rule: publicRule(match),
-    session: key,
-    duration: 'once',
-    scope: 'session',
+    session: rawSession || '*',
+    removed_sessions: removedSessions,
+    still_muted_globally: stillMutedGlobally,
   };
+  if (stillMutedGlobally) {
+    response.hint = `Rule ${ruleId} is still muted globally; run \`unmute ${ruleId}\` without --session to clear the global mute.`;
+  }
+  return response;
 }
 
 function parseMuteCommand(prompt) {
   const match = MUTE_COMMAND_RE.exec(normalizeText(String(prompt ?? '')));
-  return match ? match[1] : null;
+  if (!match) return null;
+  return {
+    action: match[1].toLowerCase(),
+    ruleId: match[2],
+    once: Boolean(match[3]),
+  };
 }
 
 function injectionFingerprint(ruleIds) {
@@ -2719,8 +2804,6 @@ function injectionFingerprint(ruleIds) {
 function logInjectionFingerprint(config, ruleIds) {
   if (typeof ruleIds === 'string') ruleIds = [ruleIds];
   const fingerprint = injectionFingerprint(ruleIds);
-  const ids = (ruleIds || []).filter((id) => typeof id === 'string' && id);
-  if (!ids.length) return fingerprint;
   try {
     const location = resolveStoreLocation(config);
     const target = path.join(path.dirname(location.file), INJECTION_LOG_NAME);
@@ -2904,39 +2987,46 @@ function ruleTextTokens(rule) {
   return contextTokens(`${rule && rule.when ? rule.when : ''} ${rule && rule.then ? rule.then : ''}`);
 }
 
-function matchRuleSignals(rule, options) {
+function matchFileGlobs(patterns, files, root) {
   let pathHits = 0;
-  const patterns = ruleFileGlobs(rule);
-  if (patterns.length && options.files.length) {
-    for (const raw of options.files) {
-      const normalized = normalizeContextPath(raw, options.root);
-      if (!normalized) continue;
-      let matched = false;
-      const basename = normalized.slice(normalized.lastIndexOf('/') + 1);
-      for (const pattern of patterns) {
-        const normalizedPattern = String(pattern).replace(/\\/g, '/');
-        if (globMatch(normalizedPattern, normalized)) {
-          matched = true;
-          break;
-        }
-        if (!normalizedPattern.includes('/') && globMatch(normalizedPattern, basename)) {
-          matched = true;
-          break;
-        }
+  if (!patterns.length || !files.length) return pathHits;
+  for (const raw of files) {
+    const normalized = normalizeContextPath(raw, root);
+    if (!normalized) continue;
+    let matched = false;
+    const basename = normalized.slice(normalized.lastIndexOf('/') + 1);
+    for (const pattern of patterns) {
+      const normalizedPattern = String(pattern).replace(/\\/g, '/');
+      if (globMatch(normalizedPattern, normalized)) {
+        matched = true;
+        break;
       }
-      if (matched) pathHits += 1;
+      if (!normalizedPattern.includes('/') && globMatch(normalizedPattern, basename)) {
+        matched = true;
+        break;
+      }
     }
+    if (matched) pathHits += 1;
   }
+  return pathHits;
+}
+
+function tagHitCount(tagValues, contextTagSet) {
+  if (!contextTagSet.size) return 0;
+  let hits = 0;
+  for (const tag of tagValues) {
+    if (contextTagSet.has(canonicalTag(tag))) hits += 1;
+  }
+  return hits;
+}
+
+function matchRuleSignals(rule, options) {
+  const pathHits = matchFileGlobs(ruleFileGlobs(rule), options.files, options.root);
   const tagValues = ruleTags(rule);
   const tagTokens = ruleTagsTokens(rule);
   const canonicalRuleTags = canonicalTags(tagValues);
   const contextTagSet = new Set([...options.explicitTags, ...options.taskTypes]);
-  let tagHits = 0;
-  if (contextTagSet.size) {
-    for (const tag of tagValues) {
-      if (contextTagSet.has(canonicalTag(tag))) tagHits += 1;
-    }
-  }
+  let tagHits = tagHitCount(tagValues, contextTagSet);
   for (const token of options.queryTokens) {
     if (tagTokens.has(token)) tagHits += 1;
   }
@@ -3497,6 +3587,12 @@ export async function addRule(config, whenRaw, thenRaw, cwd, scope = null, extra
         }
         if (existing.status === 'off' || existing.status === 'dismissed') {
           const action = existing.status === 'off' ? 'enable' : 'approve';
+          const currentScope = ruleScope(existing);
+          let scopeNote = '';
+          if (requestedScope !== null && requestedScope !== currentScope) {
+            ensureProjectScopeChangeAllowed(existing, requestedScope, accepted);
+            scopeNote = ` Scope was left unchanged (${currentScope}); ${action} ${existing.id} first to change scope to ${requestedScope}.`;
+          }
           const extrasChanged = setExtras(existing);
           if (extrasChanged) existing.updated_at = utcNow();
           return {
@@ -3505,7 +3601,7 @@ export async function addRule(config, whenRaw, thenRaw, cwd, scope = null, extra
               action: 'unchanged',
               reason: 'matching rule already exists',
               rule: publicRule(existing),
-              hint: `Matching rule is ${existing.status}; use ${action} ${existing.id} to reactivate it.`,
+              hint: `Matching rule is ${existing.status}; use ${action} ${existing.id} to reactivate it.${scopeNote}`,
             },
           };
         }
@@ -3697,7 +3793,6 @@ async function recordRuleTriggers(config, ruleIds) {
         const hits = ruleHits(rule);
         rule.seen_count = seenCount + 1;
         rule.reinforce_count = reinforceCount + 1;
-        rule.hits = hits + 1;
         rule.updated_at = now;
         rule.last_triggered_at = now;
         changed += 1;
@@ -3795,6 +3890,7 @@ async function retrieveInjection(config, cwd, context = {}) {
   const tool = typeof rawTool === 'string' ? rawTool : '';
   const prompt = typeof context.prompt === 'string' ? context.prompt : '';
   let dynamicRecords = [];
+  let matchedResidentRecords = [];
   if (!isExploratoryRequest(prompt, files, command, tags, tool)) {
     const retrievable = activeRetrievableRules(store, accepted, mutedIds);
     dynamicRecords = rankRetrievalEntries(retrievable, {
@@ -3807,8 +3903,20 @@ async function retrieveInjection(config, cwd, context = {}) {
       limit: MAX_DYNAMIC_RULES,
       excludeIds: residentIds,
     });
+    if (residentRecords.length) {
+      matchedResidentRecords = rankRetrievalEntries(residentRecords, {
+        prompt,
+        files,
+        command,
+        tags,
+        tool,
+        root: path.resolve(project.root),
+        limit: residentRecords.length,
+      });
+    }
   }
   const resident = residentRecords.map((rule) => publicRule(rule));
+  const matchedResident = matchedResidentRecords.map((item) => publicRule(item.rule));
   const dynamic = dynamicRecords.map((item) => publicRule(item.rule));
   const combined = resident.concat(dynamic);
   const allIds = combined.map((rule) => rule.id);
@@ -3818,7 +3926,7 @@ async function retrieveInjection(config, cwd, context = {}) {
     if (resident.length) lines.push(...residentContextLines(project, residentRecords, active.length));
     if (dynamic.length) {
       if (lines.length) lines.push('');
-      lines.push('Relevant approved project rules:');
+      lines.push('Relevant approved rules:');
       for (const rule of dynamic) lines.push(`- ${formatRule(rule)}`);
       lines.push(
         'If a stored rule conflicts with the current user instruction, you MUST explicitly '
@@ -3827,9 +3935,15 @@ async function retrieveInjection(config, cwd, context = {}) {
     }
     text = lines.join('\n');
   }
+  const dynamicIds = dynamic.map((rule) => rule.id);
+  const recordScope = context.recordScope || context.record_scope || 'all';
+  const logScope = context.logScope || context.log_scope || 'all';
+  const recordIds = recordScope === 'dynamic' ? dynamicIds : allIds;
+  const logIds = logScope === 'dynamic' ? dynamicIds : allIds;
   const fingerprint = injectionFingerprint(allIds);
-  if (context.record && allIds.length) await recordInjectedRules(config, allIds);
-  if (context.log && allIds.length) logInjectionFingerprint(config, allIds);
+  const dynamicFingerprint = injectionFingerprint(dynamicIds);
+  if (context.record && recordIds.length) await recordInjectedRules(config, recordIds);
+  if (context.log) logInjectionFingerprint(config, logIds);
   const matches = {};
   for (const item of dynamicRecords) matches[item.rule.id] = item.signals;
   return {
@@ -3837,12 +3951,14 @@ async function retrieveInjection(config, cwd, context = {}) {
     active_count: active.length,
     resident,
     resident_rules: resident,
+    matched_resident: matchedResident,
     dynamic,
     dynamic_rules: dynamic,
     rules: combined,
     count: combined.length,
     text,
     fingerprint,
+    dynamic_fingerprint: dynamicFingerprint,
     matches,
   };
 }
@@ -4153,21 +4269,14 @@ function ruleSortTimestampMs(rule) {
 
 function selectSyncRules(store, accepted, options = {}) {
   const projectOnly = Boolean(options.projectOnly);
-  const tags = (options.tags || []).map((t) => trimSharedText(t)).filter(Boolean);
-  const files = (options.files || []).map((f) => trimSharedText(f)).filter(Boolean);
-  const tagSet = new Set(tags.map((t) => casefoldText(t)));
+  const tagSet = canonicalTags(options.tags || []);
+  const files = normalizeContextFiles(options.files || []);
+  const root = options.root ? path.resolve(String(options.root)) : null;
   const rules = (store && store.rules) || [];
-  const isHit = (rule) => {
-    if (tagSet.size) {
-      if (ruleTags(rule).some((tag) => tagSet.has(casefoldText(tag)))) return true;
-    }
-    if (files.length) {
-      for (const pattern of ruleFileGlobs(rule)) {
-        for (const filePath of files) if (globMatch(pattern, filePath)) return true;
-      }
-    }
-    return false;
-  };
+  const isHit = (rule) => (
+    tagHitCount(ruleTags(rule), tagSet) > 0
+    || matchFileGlobs(ruleFileGlobs(rule), files, root) > 0
+  );
   const applicable = [];
   for (const rule of rules) {
     if (!rule || rule.status !== 'on') continue;
@@ -4347,7 +4456,7 @@ export async function syncProject(config, cwd, options = {}) {
   const root = project.root;
   const store = readStore(resolveStoreLocation(config).file);
   const accepted = new Set(acceptedProjectIds(project));
-  const rules = selectSyncRules(store, accepted, options);
+  const rules = selectSyncRules(store, accepted, { ...options, root });
   const rendered = renderSyncBody(rules);
   const sha = syncSha256(rendered.body);
   const count = rules.length;
@@ -4635,7 +4744,7 @@ export function apply(ctx, config = {}) {
           ? (sectionSession.id || sectionSession.sessionId || null)
           : null;
         const detail = buildContextDetailed(config, cwd, sectionSessionId);
-        if (detail.ids.length) logInjectionFingerprint(config, detail.ids);
+        logInjectionFingerprint(config, detail.ids);
         const text = detail.text;
         logEvent(config, 'section', { cwd: cwd ?? null, chars: text.length });
         return text;
@@ -4706,15 +4815,59 @@ export function apply(ctx, config = {}) {
         const oldest = seenPreSteps.values().next().value;
         seenPreSteps.delete(oldest);
       }
-      const muteId = parseMuteCommand(prompt);
-      if (muteId) {
+      const muteCmd = parseMuteCommand(prompt);
+      if (muteCmd) {
+        const rawSession = typeof sessionId === 'string' ? trimSharedText(sessionId) : '';
+        let muteText;
         try {
-          await muteRuleOnce(config, muteId, cwd, sessionId);
-          logEvent(config, 'mute', { rule_id: muteId, session: sessionId });
+          if (muteCmd.action === 'mute') {
+            const result = await muteRuleOnce(
+              config,
+              muteCmd.ruleId,
+              cwd,
+              rawSession || null,
+              muteCmd.once,
+            );
+            muteText = muteCmd.once
+              ? `Pressure Repair: muted ${muteCmd.ruleId} for session "${result.session}".`
+              : `Pressure Repair: muted ${muteCmd.ruleId} globally (all sessions).`;
+            logEvent(config, 'mute', { rule_id: muteCmd.ruleId, session: result.session, once: muteCmd.once });
+          } else if (muteCmd.once && !rawSession) {
+            muteText = `Pressure Repair: cannot unmute ${muteCmd.ruleId} once without a session id; run \`unmute ${muteCmd.ruleId}\` to clear all sessions.`;
+          } else {
+            const result = await unmuteRule(
+              config,
+              muteCmd.ruleId,
+              cwd,
+              muteCmd.once ? rawSession : null,
+            );
+            if (result.action === 'unchanged') {
+              muteText = `Pressure Repair: ${muteCmd.ruleId} was not muted.`;
+            } else if (result.still_muted_globally) {
+              muteText = `Pressure Repair: unmuted ${muteCmd.ruleId} for session "${result.session}", but it is still muted globally. Run \`unmute ${muteCmd.ruleId}\` to clear the global mute.`;
+            } else if (muteCmd.once) {
+              muteText = `Pressure Repair: unmuted ${muteCmd.ruleId} for session "${result.session}".`;
+            } else {
+              muteText = `Pressure Repair: unmuted ${muteCmd.ruleId} across all sessions.`;
+            }
+            logEvent(config, 'unmute', { rule_id: muteCmd.ruleId, session: result.session, action: result.action });
+          }
         } catch (error) {
-          logEvent(config, 'mute-error', { error: String(error && error.message || error) });
+          const messageText = String(error && error.message || error);
+          muteText = `Pressure Repair: could not ${muteCmd.action} ${muteCmd.ruleId}: ${messageText}`;
+          logEvent(config, 'mute-error', { error: messageText, action: muteCmd.action });
         }
-        return decision;
+        const muteMessage = Object.freeze({
+          id: crypto.randomUUID(),
+          role: 'user',
+          content: Object.freeze([Object.freeze({ type: 'text', text: muteText })]),
+          source: Object.freeze({
+            kind: 'pressure-repair',
+            form: 'snapshot',
+            sections: Object.freeze([Object.freeze({ name: 'pressure-repair', text: muteText })]),
+          }),
+        });
+        return { ...decision, messages: [...decision.messages, muteMessage] };
       }
       const hasRework = Boolean(prompt && REWORK_SIGNAL_RE.test(normalizeText(prompt)));
       const project = projectIdentity(cwd);
@@ -4728,18 +4881,26 @@ export function apply(ctx, config = {}) {
         else if (outcome.action === 'capped') candidateCapped = true;
         logEvent(config, 'candidate', { action: outcome.action, id: outcome.rule?.id ?? null, project: project.name });
       }
-      const relevant = relevantRules(config, project.id, prompt, acceptedProjectIdsForProject, {
+      const injection = await retrieveInjection(config, cwd, {
+        prompt,
         files: retrievalContext.files,
         command: retrievalContext.command,
         tags: retrievalContext.tags,
         tool: retrievalContext.tool,
         session_id: sessionId,
-        root: project.root,
+        record: true,
+        log: true,
+        recordScope: 'dynamic',
+        logScope: 'dynamic',
       });
-      if (relevant.length) {
-        await recordRuleTriggers(config, relevant.map((rule) => rule.id));
+      const relevant = injection.dynamic;
+      const matchedResident = injection.matched_resident || [];
+      const triggerIds = relevant.concat(matchedResident).map((rule) => rule.id);
+      if (hasRework && triggerIds.length) {
+        await recordRuleTriggers(config, triggerIds);
       }
       const fallbackGuidance = hasRework && !candidate && !relevant.length && !candidateCapped
+        && !matchedResident.length
         && !candidateText
         && !isQuestionOnlyPrompt(prompt)
         && !isPureOneOffPrompt(prompt);
@@ -4755,7 +4916,7 @@ export function apply(ctx, config = {}) {
           INJECTION_HEADER_ZH,
         ];
         if (relevant.length) {
-          lines.push('Relevant approved project rules:');
+          lines.push('Relevant approved rules:');
           for (const rule of relevant) lines.push(`- ${formatRule(rule)}`);
           lines.push('If a stored rule conflicts with the current user instruction, you MUST explicitly disclose the conflict and ask whether to disable the old rule.');
         }
@@ -4770,8 +4931,7 @@ export function apply(ctx, config = {}) {
       }
       const text = lines.join('\n');
       const injectedIds = relevant.map((rule) => rule.id);
-      const fingerprint = injectedIds.length
-        ? logInjectionFingerprint(config, injectedIds) : injectionFingerprint([]);
+      const fingerprint = injection.dynamic_fingerprint;
       const message = Object.freeze({
         id: crypto.randomUUID(),
         role: 'user',

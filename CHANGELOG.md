@@ -8,11 +8,21 @@ All notable changes to Pressure Repair are documented here. The format follows [
 - **0.4 - safe candidates:** automatically saving every rework cue could turn a misread or one-off complaint into a permanent rule. Candidates stay `suggested`, never activate on their own, and the agent asks once after the repair.
 - **0.5 - host adapters:** one host was not enough. Thin adapters and `ADAPTING.md` bring the same behavior to more hosts without splitting the local rule store.
 
+## [Unreleased]
+
+### Fixed
+- Unified prompt-time and DSH `agent/pre-step` hooks onto `retrieve_injection` / `retrieveInjection` (excluding resident rules from dynamic slots, recording only `hits` on non-rework prompts, incrementing `seen_count`/`reinforce_count` only on rework prompts, logging `dynamic_fingerprint` without duplicate writes, and changing the dynamic header to `Relevant approved rules:`).
+- Aligned `mute`/`unmute` contracts across CLI and prompt hooks: `once=True` rejects missing/empty session IDs (never falling back to `*`), CLI rejects `--session` without `once`, `unmute` without `--session` clears the rule across all sessions, `unmute --session` reports `still_muted_globally` with a hint when `*` remains, prompt hooks support both `mute` and `unmute` with one-line confirmation/error feedback, and `session-mutes.json` caps non-wildcard session keys at 200 while pinning `*`.
+- Unified `_normalize_text` / `normalizeText` internal whitespace folding on the shared explicit Unicode whitespace class (`_SOURCE_TRIM_CHARS` / `SOURCE_TRIM_RE`, excluding `U+FEFF`).
+- Moved the Python >= 3.12 guard into core store/hook helpers (`_require_supported_python`) and Antigravity `pr_hook.py` so module-import hooks cannot bypass the version check on Python 3.10; clarified the CLI error message (`Python 3.12+ is required (minimum 3.12; 3.12-3.13 tested).`).
+- Reused retrieval's `_canonical_tags`, `_normalize_context_path`, basename fallback, and shared file-glob/tag hit helpers in `select_sync_rules` / `selectSyncRules`.
+- `injection.log` now logs `[pr: injected 0 rules]` on zero-rule injection decisions; `hooks/codex-hooks.json` is cleanly formatted with a non-nested PowerShell `python` → `python3` probe; `add` on `off`/`dismissed` rules validates cross-project scope narrowing and discloses unchanged scope in `hint`.
+
 ## [0.8.4] — 2026-12-25
 
 ### Added
 - Rule evidence metadata (0.8.4): rules expose `seen_count` (repeated trigger evidence count) and `source` (`user` for explicit adds, `hook-candidate` for hook-suggested candidates), with `origin` kept as a synchronized legacy alias. Legacy rules without these fields load with `seen_count: 1` and `source: user` (derived from `origin` when present) without rewriting the store on read.
-- Repeated matching rework prompts increment `seen_count` for active rules surfaced as relevant on the injection path as well as suggested candidates; triggering refreshes `updated_at`, and dismissed rules stay suppressed without blocking other active rules. Injection ordering now prefers higher `seen_count` before recency (and after similarity for relevant rules) within the fixed 5/3 limits, in both Python and DSH JS.
+- Repeated matching rework prompts increment `seen_count` for active rules surfaced as relevant on the injection path as well as suggested candidates; triggering refreshes `updated_at`, and dismissed rules stay suppressed without blocking other active rules. (The final retrieval-injection layer orders dynamic rules by `path/tool exact hit → keyword hit count → reinforce_count / last_triggered_at / hits` within the 2 resident + 3 dynamic budget, in both Python and DSH JS.)
 - Evidence hardenings: DSH pre-step dedupe keys on the last user message identity/id (empty ids fall back to message index) so a new message repeating the same prompt is still processed; `source` is normalized to `user | hook-candidate` using a shared trim set and full Unicode case folding (legacy `origin: hook` maps to `hook-candidate`, invalid values fall back to a valid `origin`, then `user`); `seen_count` coercion and read handling are identical in Python and JS (ASCII decimal strings, truncation, safe-integer bound), a non-canonical `seen_count` literal no longer makes the whole store unreadable to JS, and every write normalizes stored `seen_count` values to safe integers >= 1 for all rules (never serializing `Infinity`, `NaN`, or `null`); the unloaded-rule note is neutral (`active rule(s)`), and ADAPTING/FAQ schema docs match the public fields.
 - Optional rule metadata: `tags`, `file_globs`, `supersedes`, and `last_triggered_at`; legacy rules without them read as empty lists/null without rewriting the store, and triggers refresh `last_triggered_at`.
 - Managed-block projection (`sync`, Python/DSH JS parity): projects up to 5 approved rules applicable to the project (project-local plus global, `--project-only` excludes global) into `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or `.pressure-repair/RULES.md`; orders by `--tag`/`--file` hits, then `seen_count`, `last_triggered_at`, and forbids superseded/off/suggested/dismissed rules. Idempotent `count`/`sha256` markers replace in place preserving newline style and BOM, append when absent, create missing targets only when explicitly named, abort on corrupt markers with line numbers, report dry-run diffs without writing, and redact credentials/privacy with warnings (never echoing raw secrets or blocking).
@@ -30,6 +40,7 @@ All notable changes to Pressure Repair are documented here. The format follows [
 
 - Windows Codex P0 fix: replace nested PowerShell hook commands with direct `python -X utf8 "$env:PLUGIN_ROOT/..."` commands so SessionStart and UserPromptSubmit execute and inject 2 resident + up to 3 dynamic rules. `mute <rule-id> once` now requires `--session`; omitting `once` is an explicit global mute, so repeated model CLI calls cannot silently turn a one-session mute into a wildcard global mute (159 tests).
 - Cross-platform retrieval path fix: resolve absolute root and file paths together before `file_globs` matching, so Windows/macOS symlink, short-path, or other realpath aliases cannot leave an in-project `tests/**` rule unmatched and let keyword-only rules outrank it. Added a Python/DSH alias regression while keeping the full suite at 159 tests.
+- Python minimum is now 3.12; supported and tested range is Python 3.12-3.13. CI covers 3.12 and 3.13 only (3.10 removed; note that `v0.8.3` tag CI still included 3.10); Python 3.14 is explicitly marked as not yet supported or tested.
 ## [0.8.3] — 2026-12-23
 
 Rule scope layering: approved rules can now be project-scoped (default) or global.
@@ -39,7 +50,6 @@ Rule scope layering: approved rules can now be project-scoped (default) or globa
 - `add`/`approve` accept `--scope` and `--global`; approving can promote a rule to global, and global rules inject across projects within the existing load/relevance caps.
 - Cross-project safety: approving another project's global rule from the current project is rejected instead of silently narrowing it; `add --global` on an existing rule applies the scope change and reports `updated`.
 - Python/JS parity for all scope behavior, verified by differential tests (88 tests).
-- Python minimum is now 3.12; supported and tested range is Python 3.12-3.13. CI covers 3.12 and 3.13 only (3.10 removed); Python 3.14 is explicitly marked as not yet supported or tested.
 
 ## [0.8.2] — 2026-12-23
 

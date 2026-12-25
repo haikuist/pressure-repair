@@ -8,11 +8,21 @@
 - **0.4——安全的候选规则：**如果自动把每次返工线索都存成永久规则，误读或一次性抱怨会变成长期约束。候选只保持 `suggested` 状态，不会自动生效，修复结束后最多询问一次。
 - **0.5——多宿主适配：**只有一个宿主不够用。轻量适配包和 `ADAPTING.zh-CN.md` 把同样的行为带到更多宿主，同时保持同一个本地规则库。
 
+## [Unreleased]
+
+### 修复
+- 将提示词与 DSH `agent/pre-step` 钩子统一收口到 `retrieve_injection` / `retrieveInjection`：动态槽位自动排除常驻规则，非返工提示仅递增 `hits`，返工提示才递增 `seen_count`/`reinforce_count`，复用 `dynamic_fingerprint` 避免重复写日志，动态标题统一为 `Relevant approved rules:`。
+- 对齐 CLI 与提示词两端的 `mute`/`unmute` 契约：`once=True` 在缺失或空会话 ID 时直接拒绝（绝不回退到 `*`）；CLI 禁止不带 `once` 传 `--session`；`unmute` 不传 `--session` 时清除所有会话与全局静音；`unmute --session` 在仍受全局静音约束时返回 `still_muted_globally` 与提示；提示词支持 `mute` / `unmute` 并返回一行确认或错误反馈；`session-mutes.json` 保留 `*` 并限制非通配会话键最多 200 个。
+- 统一 `_normalize_text` / `normalizeText` 的内部空白折叠，改用共享显式 Unicode 空白集合（`_SOURCE_TRIM_CHARS` / `SOURCE_TRIM_RE`，明确不含 `U+FEFF`）。
+- 将 Python >= 3.12 版本守卫下沉到核心读写/钩子函数（`_require_supported_python`）与 Antigravity `pr_hook.py`，阻止 Python 3.10 通过模块导入绕过检查；修正 CLI 报错文案为 `Python 3.12+ is required (minimum 3.12; 3.12-3.13 tested).`。
+- `select_sync_rules` / `selectSyncRules` 复用检索的 `_canonical_tags`、`_normalize_context_path`、basename 兜底及共享文件/标签命中辅助函数。
+- 零规则注入决策现在也在 `injection.log` 写入 `[pr: injected 0 rules]`；`hooks/codex-hooks.json` 恢复标准 2 空格 JSON 缩进并使用非嵌套 PowerShell 的 `python` → `python3` 探测；`add` 命中 `off`/`dismissed` 规则时校验跨项目作用域收窄并在 `hint` 中明确说明作用域未变更。
+
 ## [0.8.4] — 2026-12-25
 
 ### 新增
 - 规则证据标记（0.8.4）：规则公开 `seen_count`（重复触发证据计数）与 `source`（显式 `add` 为 `user`，hook 候选为 `hook-candidate`），并保留同步的旧 `origin` 别名。缺少字段的旧规则读取时按 `seen_count: 1`、`source: user`（有 `origin` 时沿用）兼容，不因读取而重写规则库。
-- 重复命中同一返工提示时，已生效规则在注入路径上作为相关规则命中即递增 `seen_count`（同步刷新 `updated_at`），`suggested` 候选同样递增；已忽略规则保持抑制且不阻断其他生效规则计数。注入排序在固定 5/3 上限内优先更高的 `seen_count` 再看更新时间（相关规则先按相似度再按 `seen_count`），Python 与 DSH JS 双端一致。
+- 重复命中同一返工提示时，已生效规则在注入路径上作为相关规则命中即递增 `seen_count`（同步刷新 `updated_at`），`suggested` 候选同样递增；已忽略规则保持抑制且不阻断其他生效规则计数。（最终检索注入层在 2 常驻 + 3 动态预算内按 `路径/工具精确命中 → 关键词命中数 → reinforce_count / last_triggered_at / hits` 排序，Python 与 DSH JS 双端一致。）
 - 证据标记加固：DSH pre-step 去重改用最后一条真实用户消息的身份/ID（空字符串 ID 回退消息下标），新消息重复同一提示仍会被处理；`source` 使用共享空白集合与完整 Unicode casefold 归一化为 `user | hook-candidate`（旧 `origin: hook` 映射为 `hook-candidate`，非法值回退合法 `origin` 再回退 `user`）；`seen_count` 强制转换与读取在 Python/JS 完全一致（ASCII 十进制字符串、截断、安全整数上界），单个非规范 `seen_count` 字面量不再让 JS 整库不可读，且每次写库都会把所有规则的 `seen_count` 规范化为安全整数且 >= 1（绝不写出 `Infinity`、`NaN` 或 `null`）；未加载提示改为中性 `active rule(s)`，ADAPTING/FAQ 格式文档与公开字段对齐。
 - 可选规则元数据：`tags`、`file_globs`、`supersedes`、`last_triggered_at`；缺少字段的旧规则读取为空列表/null 且不重写规则库，触发时刷新 `last_triggered_at`。
 - 受管区块投影（`sync`，Python/DSH JS 双端对等）：把最多 5 条适用于当前项目的已批准规则（项目级加 global，`--project-only` 排除 global）投影到 `CLAUDE.md`、`AGENTS.md`、`.cursorrules` 或 `.pressure-repair/RULES.md`；排序依次为 `--tag`/`--file` 命中、`seen_count`、`last_triggered_at`，被 `supersedes` 指向以及 off/suggested/dismissed 规则不投影。`count`/`sha256` 标记幂等，已有区块原地替换并保留换行风格与 BOM，无区块则追加，缺失目标仅显式指定才创建，损坏标记报行号中止；`--dry-run` 只输出计划 diff 不落盘；凭证与隐私数据脱敏并给出警告，不阻断、不回显原始密钥。
@@ -30,6 +40,7 @@
 
 - Windows Codex P0 修复：hook 改为直接执行 `python -X utf8 "$env:PLUGIN_ROOT/..."`，移除被外层展开的嵌套 PowerShell，SessionStart 与 UserPromptSubmit 可实际注入 2 常驻 + 最多 3 动态。`mute <规则 ID> once` 现在必须提供 `--session`；不带 `once` 才是显式全局静音，避免模型重复调用 CLI 把单会话静音写成通配全局静音（159 个测试）。
 - 跨平台检索路径修复：绝对路径的 root 与文件在 `file_globs` 匹配前统一 realpath，避免 Windows/macOS 的软链接、短路径等 realpath 别名使项目内 `tests/**` 规则漏配并被纯关键词规则抢占首位。补充 Python/DSH 别名回归，测试总数保持 159 项。
+- Python 最低版本改为 3.12，当前支持并测试的区间为 Python 3.12-3.13；CI 仅覆盖 3.12 与 3.13（移除 3.10；注：`v0.8.3` tag 的 CI 仍包含 3.10）；Python 3.14 提前标注为尚未支持或验证。
 ## [0.8.3] — 2026-12-23
 
 规则作用域分层：已批准规则现在可分项目级（默认）与全局级。
@@ -39,7 +50,6 @@
 - `add`/`approve` 支持 `--scope` 与 `--global`；批准时可提升为全局规则，全局规则在现有加载/相关上限内跨项目注入。
 - 跨项目安全：在当前项目批准其他项目的全局规则会被拒绝，不再静默缩窄；`add --global` 命中已有规则会应用作用域变更并返回 `updated`。
 - Python/JS 作用域行为完全对齐，差分测试验证（88 个测试）。
-- Python 最低版本为 3.12，当前支持并测试的区间为 Python 3.12-3.13；CI 仅覆盖 3.12 与 3.13（移除 3.10）；Python 3.14 提前标注为尚未支持或验证。
 
 ## [0.8.2] — 2026-12-23
 

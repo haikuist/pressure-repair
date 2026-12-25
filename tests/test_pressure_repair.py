@@ -282,6 +282,12 @@ for (const op of request.ops) {
       case 'muteRuleOnce':
         result = await mod.muteRuleOnce(
           op.args[0] ?? {}, op.args[1], op.args[2], op.args[3] ?? null,
+          op.args[4] ?? true,
+        );
+        break;
+      case 'unmuteRule':
+        result = await mod.unmuteRule(
+          op.args[0] ?? {}, op.args[1], op.args[2], op.args[3] ?? null,
         );
         break;
       case 'injectionFingerprint':
@@ -3096,20 +3102,21 @@ process.stdout.write(JSON.stringify({
             self.assertNotIn("command -v", command)
             windows = hook["commandWindows"]
             subcommand = "hook-session-start" if event == "SessionStart" else "hook-user-prompt"
-            self.assertEqual(
-                windows,
-                'python -X utf8 "$env:PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py" '
-                + subcommand,
-            )
             self.assertNotIn("powershell", windows.lower())
-            self.assertNotIn("$py", windows)
-            self.assertNotIn("$LASTEXITCODE", windows)
+            self.assertIn('python -c "import sys"', windows)
+            self.assertIn('python3 -c "import sys"', windows)
+            self.assertLess(
+                windows.index('python -c "import sys"'),
+                windows.index('python3 -c "import sys"'),
+            )
+            self.assertIn("& $py -X utf8", windows)
+            self.assertIn("$env:PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py", windows)
+            self.assertIn(subcommand, windows)
+            self.assertIn("$LASTEXITCODE", windows)
 
-            # Execute the direct command after the host-side PLUGIN_ROOT expansion,
-            # proving no nested PowerShell parser is involved.
-            direct = windows.replace("$env:PLUGIN_ROOT", str(REPO_ROOT), 1)
-            direct = direct.replace("python ", f'"{sys.executable}" ', 1)
+            # Execute the non-nested PowerShell command with PLUGIN_ROOT expanded.
             env = os.environ.copy()
+            env["PLUGIN_ROOT"] = str(REPO_ROOT)
             env["PRESSURE_REPAIR_RULES_FILE"] = str(
                 Path(self._temp.name) / f"direct-hook-{event}.json"
             )
@@ -3118,16 +3125,28 @@ process.stdout.write(JSON.stringify({
                 "session_id": "direct-hook-smoke",
                 "prompt": "",
             }
-            proc = subprocess.run(
-                direct,
-                shell=True,
-                env=env,
-                input=json.dumps(payload),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                timeout=20,
-            )
+            if os.name == "nt":
+                proc = subprocess.run(
+                    ["powershell", "-NoProfile", "-Command", windows],
+                    env=env,
+                    input=json.dumps(payload),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    timeout=20,
+                )
+            else:
+                direct = f'"{sys.executable}" -X utf8 "{REPO_ROOT}/skills/pressure-repair/scripts/repair_rules.py" {subcommand}'
+                proc = subprocess.run(
+                    direct,
+                    shell=True,
+                    env=env,
+                    input=json.dumps(payload),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    timeout=20,
+                )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             if event == "SessionStart":
                 self.assertIn("SessionStart", proc.stdout)
@@ -3314,12 +3333,11 @@ process.stdout.write(JSON.stringify({
                 if "powershell" in hook:
                     self.assertIn("& $py -X utf8", hook["powershell"], rel)
                 if "commandWindows" in hook:
-                    self.assertTrue(
-                        hook["commandWindows"].startswith("python -X utf8"), rel
-                    )
-                    self.assertNotIn("powershell", hook["commandWindows"].lower(), rel)
-                    self.assertNotIn("$py", hook["commandWindows"], rel)
-                    self.assertNotIn("$LASTEXITCODE", hook["commandWindows"], rel)
+                    windows = hook["commandWindows"]
+                    self.assertNotIn("powershell", windows.lower(), rel)
+                    self.assertIn("& $py -X utf8", windows, rel)
+                    self.assertIn('python -c "import sys"', windows, rel)
+                    self.assertIn('python3 -c "import sys"', windows, rel)
 
         env = os.environ.copy()
         env.pop("PYTHONUTF8", None)
@@ -3849,7 +3867,9 @@ process.stdout.write(JSON.stringify({
             run_context = RR.prompt_hook_context(
                 "still wrong, keep the legacy mac rule", str(mac_project)
             )
-            self.assertIn("keep the legacy mac rule", run_context)
+            # Single project rule is already resident in SessionStart, so
+            # prompt-time dynamic retrieval does not duplicate it.
+            self.assertEqual(run_context, "")
             relevant = RR.find_relevant_rules(
                 new_project["id"],
                 "keep the legacy mac rule",
@@ -4642,7 +4662,7 @@ process.stdout.write(JSON.stringify({
         self.assertTrue(results[0]["ok"], results[0])
         outcome = results[0]["result"]
         self.assertEqual(outcome["firstMessages"], 1)
-        self.assertIn("Relevant approved project rules:", outcome["firstText"])
+        self.assertIn("Relevant approved rules:", outcome["firstText"])
         self.assertIn("keep the shared global banner", outcome["firstText"])
         self.assertNotIn("keep the alpha project header", outcome["firstText"])
         self.assertEqual(len(self.read_store()["rules"]), 2)
@@ -6059,8 +6079,8 @@ process.stdout.write(JSON.stringify({
             ],
         )
 
-        # Python user-prompt hook: active rule is surfaced and counted even
-        # though no candidate can be extracted from the prompt.
+        # Python user-prompt hook: active resident rule is counted on rework
+        # without duplicating it in dynamic prompt text or emitting capture guidance.
         for expected in (2, 3):
             code, out, err = self.run_main(
                 ["hook-user-prompt"],
@@ -6070,8 +6090,7 @@ process.stdout.write(JSON.stringify({
                 ),
             )
             self.assertEqual(code, 0, err)
-            context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
-            self.assertIn("不要改动导航栏颜色", context)
+            self.assertEqual(out, "")
             stored = self.read_store()["rules"][0]
             self.assertEqual(stored["status"], "on")
             self.assertEqual(stored["seen_count"], expected)
@@ -6108,8 +6127,7 @@ process.stdout.write(JSON.stringify({
         )[0]
         self.assertTrue(js_results["ok"], js_results)
         for entry in js_results["result"]:
-            self.assertEqual(entry["messages"], 1)
-            self.assertIn("不要改动导航栏颜色", entry["text"])
+            self.assertEqual(entry["messages"], 0)
         js_stored = json.loads(js_store.read_text(encoding="utf-8"))["rules"][0]
         self.assertEqual(js_stored["seen_count"], 3)
         self.assertEqual(js_stored["source"], "user")
@@ -6121,7 +6139,8 @@ process.stdout.write(JSON.stringify({
         prompt = "wrong again, keep the original data table"
         old_time = "2020-01-01T00:00:00Z"
 
-        # Python hook counts the same active rule on every new prompt.
+        # Python hook counts the same active rule on every new rework prompt
+        # without duplicating the already-resident rule in dynamic text.
         self.write_rule_store(
             self.store_path,
             [
@@ -6144,8 +6163,7 @@ process.stdout.write(JSON.stringify({
                 ),
             )
             self.assertEqual(code, 0, err)
-            context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
-            self.assertIn("keep the original data table", context)
+            self.assertEqual(out, "")
             stored = self.read_store()["rules"][0]
             self.assertEqual(stored["seen_count"], expected)
             self.assertNotEqual(stored["updated_at"], old_time)
@@ -6203,10 +6221,7 @@ process.stdout.write(JSON.stringify({
         )[0]
         self.assertTrue(results["ok"], results)
         entries = results["result"]
-        self.assertEqual([e["messages"] for e in entries], [1, 0, 1, 0, 1])
-        for entry in entries:
-            if entry["messages"]:
-                self.assertIn("keep the original data table", entry["text"])
+        self.assertEqual([e["messages"] for e in entries], [0, 0, 0, 0, 0])
         stored = json.loads(js_store.read_text(encoding="utf-8"))["rules"][0]
         self.assertEqual(stored["seen_count"], 4)
         self.assertNotEqual(stored["updated_at"], old_time)
@@ -6241,7 +6256,7 @@ process.stdout.write(JSON.stringify({
         )[0]
         self.assertTrue(no_id_results["ok"], no_id_results)
         self.assertEqual(
-            [e["messages"] for e in no_id_results["result"]], [1, 0, 1]
+            [e["messages"] for e in no_id_results["result"]], [0, 0, 0]
         )
         stored_no_id = json.loads(js_store_no_id.read_text(encoding="utf-8"))["rules"][0]
         self.assertEqual(stored_no_id["seen_count"], 3)
@@ -6651,8 +6666,7 @@ process.stdout.write(JSON.stringify({
                 ),
             )
             self.assertEqual(code, 0, err)
-            context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
-            self.assertIn("keep target evidence rule", context)
+            self.assertEqual(out, "")
         after_hook = assert_safe_roundtrip(hook_store, expected_target=2)
         self.assertEqual(after_hook["rule-n1-off-inf"]["seen_count"], 1)
         self.assertEqual(after_hook["rule-n1-dismissed-neginf"]["seen_count"], 1)
@@ -6711,8 +6725,7 @@ process.stdout.write(JSON.stringify({
             extra_env={"PRESSURE_REPAIR_RULES_FILE": str(js_store2)},
         )[0]
         self.assertTrue(js_step["ok"], js_step)
-        self.assertEqual(js_step["result"][0]["messages"], 1)
-        self.assertIn("keep target evidence rule", js_step["result"][0]["text"])
+        self.assertEqual(js_step["result"][0]["messages"], 0)
         after_js_step = assert_safe_roundtrip(js_store2, expected_target=2)
         self.assertEqual(after_js_step["rule-n1-off-inf"]["seen_count"], 1)
         self.assertEqual(after_js_step["rule-n1-dismissed-neginf"]["seen_count"], 1)
@@ -6809,9 +6822,7 @@ process.stdout.write(JSON.stringify({
         )[0]
         self.assertTrue(results["ok"], results)
         entries = results["result"]
-        self.assertEqual([entry["messages"] for entry in entries], [1, 0, 1])
-        self.assertIn("keep empty id rule layout", entries[0]["text"])
-        self.assertIn("keep empty id rule layout", entries[2]["text"])
+        self.assertEqual([entry["messages"] for entry in entries], [0, 0, 0])
         stored = json.loads(store.read_text(encoding="utf-8"))["rules"][0]
         self.assertEqual(stored["seen_count"], 3)
         self.assertEqual(stored["status"], "on")
@@ -10006,19 +10017,49 @@ process.stdout.write(JSON.stringify({
             "prompt": "please update the assertions in this test file",
             "files": ["tests/test_a.py"],
         }
+        # Resident `--always` rule is NOT re-injected on non-rework prompts and
+        # does not self-reinforce `seen_count`/`reinforce_count`/`hits`.
+        for _ in (1, 2):
+            code, out, err = self.run_main(
+                ["hook-user-prompt"], stdin=json.dumps(payload, ensure_ascii=False)
+            )
+            self.assertEqual(code, 0, err)
+            self.assertEqual(out, "")
+            stored = self.read_store()["rules"][0]
+            self.assertEqual(stored["seen_count"], 1)
+            self.assertEqual(stored["reinforce_count"], 1)
+            self.assertEqual(stored["hits"], 0)
+
+        # A dynamic (global) rule IS injected on non-rework prompts, incrementing
+        # only `hits` while leaving `seen_count`/`reinforce_count` unchanged.
+        code, out, err = self.run_main(
+            [
+                "add",
+                "--then",
+                "run dynamic test checks",
+                "--scope",
+                "global",
+                "--file-glob",
+                "tests/**",
+                "--project",
+                str(self.project_a),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        dyn_id = json.loads(out)["rule"]["id"]
         for expected in (1, 2):
             code, out, err = self.run_main(
                 ["hook-user-prompt"], stdin=json.dumps(payload, ensure_ascii=False)
             )
             self.assertEqual(code, 0, err)
             context = json.loads(out)["hookSpecificOutput"]["additionalContext"]
-            self.assertIn("keep the build green", context)
+            self.assertIn("run dynamic test checks", context)
+            self.assertNotIn("keep the build green", context)
             self.assertIn(RR.INJECTION_HEADER_ZH, context)
-            stored = self.read_store()["rules"][0]
-            self.assertEqual(stored["seen_count"], 1 + expected)
-            self.assertEqual(stored["reinforce_count"], 1 + expected)
-            self.assertEqual(stored["hits"], expected)
-            self.assertTrue(stored.get("last_triggered_at"))
+            dyn_stored = next(r for r in self.read_store()["rules"] if r["id"] == dyn_id)
+            self.assertEqual(dyn_stored["seen_count"], 1)
+            self.assertEqual(dyn_stored["reinforce_count"], 1)
+            self.assertEqual(dyn_stored["hits"], expected)
 
         code, out, err = self.run_main(
             [
@@ -10031,7 +10072,8 @@ process.stdout.write(JSON.stringify({
         )
         self.assertEqual(code, 0, err)
         self.assertEqual(out, "")
-        self.assertEqual(self.read_store()["rules"][0]["hits"], 2)
+        dyn_stored = next(r for r in self.read_store()["rules"] if r["id"] == dyn_id)
+        self.assertEqual(dyn_stored["hits"], 2)
 
         # Legacy rules read new metadata with safe defaults without rewriting.
         legacy = self.make_rule(
@@ -10062,7 +10104,7 @@ process.stdout.write(JSON.stringify({
                     "rule-js-stats",
                     "keep the js build green",
                     file_globs=["tests/**"],
-                    always=True,
+                    scope="global",
                 )
             ],
         )
@@ -10094,16 +10136,16 @@ process.stdout.write(JSON.stringify({
         self.assertTrue(js_results["ok"], js_results)
         self.assertEqual([entry["messages"] for entry in js_results["result"]], [1, 1])
         js_rule = json.loads(js_store.read_text(encoding="utf-8"))["rules"][0]
-        self.assertEqual(js_rule["seen_count"], 3)
-        self.assertEqual(js_rule["reinforce_count"], 3)
+        self.assertEqual(js_rule["seen_count"], 1)
+        self.assertEqual(js_rule.get("reinforce_count", js_rule["seen_count"]), 1)
         self.assertEqual(js_rule["hits"], 2)
-        self.assertTrue(js_rule.get("last_triggered_at"))
 
     def test_retrieval_mute_once_cli_prompt_session_and_dsh_parity(self) -> None:
         project = RR.project_identity(str(self.project_a.resolve()))
         rule = self.make_rule(
             project["id"], project["name"], "rule-mute-target",
             "run the test suite before commit", file_globs=["tests/**"],
+            scope="global",
         )
         self.write_rule_store(self.store_path, [rule])
         before = self.store_path.read_bytes()
@@ -10210,7 +10252,9 @@ process.stdout.write(JSON.stringify({
             ),
         )
         self.assertEqual(code, 0, err)
-        self.assertEqual(out, "")
+        mute_feedback = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("muted", mute_feedback.lower())
+        self.assertIn(rule["id"], mute_feedback)
         code, out, err = self.run_main(
             ["hook-user-prompt"],
             stdin=json.dumps(
@@ -10292,8 +10336,10 @@ process.stdout.write(JSON.stringify({
         )[0]
         self.assertTrue(js_muted["ok"], js_muted)
         self.assertEqual(
-            [entry["messages"] for entry in js_muted["result"]], [0, 0]
+            [entry["messages"] for entry in js_muted["result"]], [1, 0]
         )
+        self.assertIn("muted", js_muted["result"][0]["text"].lower())
+        self.assertIn(rule["id"], js_muted["result"][0]["text"])
         self.assertEqual(js_store.read_bytes(), js_before)
         js_other = self.run_dsh_ops(
             [
@@ -10355,7 +10401,7 @@ process.stdout.write(JSON.stringify({
         )
 
         # Prompt dynamic injection logs the dynamic rule ids; zero-hit prompts
-        # do not write a line.
+        # log `[pr: injected 0 rules]` for traceability.
         log_path.unlink()
         code, out, err = self.run_main(
             ["hook-user-prompt"],
@@ -10380,7 +10426,10 @@ process.stdout.write(JSON.stringify({
         )
         self.assertEqual(code, 0, err)
         self.assertEqual(out, "")
-        self.assertEqual(log_path.read_text(encoding="utf-8"), lines_before)
+        self.assertEqual(
+            log_path.read_text(encoding="utf-8"),
+            lines_before + "[pr: injected 0 rules]\n",
+        )
 
         js_store = Path(self._temp.name) / "retrieval-log-js" / "rules.json"
         self.write_rule_store(js_store, rules)
@@ -10426,10 +10475,12 @@ process.stdout.write(JSON.stringify({
             self.make_rule(
                 project["id"], project["name"], "rule-tests-path",
                 "keep tests focused", file_globs=["tests/**"], tags=["tests"],
+                scope="global",
             ),
             self.make_rule(
                 project["id"], project["name"], "rule-docs-path",
                 "keep docs accurate", file_globs=["docs/**"], tags=["docs"],
+                scope="global",
             ),
         ]
         self.write_rule_store(self.store_path, rules)
@@ -11808,6 +11859,326 @@ process.stdout.write(JSON.stringify({
             self.assertIn(want, steps[0]["text"], sample)
             stored = json.loads(js_path.read_text(encoding="utf-8"))
             self.assertEqual([rule["then"] for rule in stored["rules"]], [want], sample)
+
+    def test_review084_hooks_unify_retrieve_exclude_resident_and_fix_counts(self) -> None:
+        project = RR.project_identity(str(self.project_a.resolve()))
+        rules = [
+            self.make_rule(
+                project["id"], project["name"], "rule-res-0",
+                "run pytest before merging PR", always=True, reinforce_count=10, hits=0,
+            ),
+            self.make_rule(
+                project["id"], project["name"], "rule-res-1",
+                "keep pytest output concise", always=True, reinforce_count=9, hits=0,
+            ),
+            self.make_rule(
+                project["id"], project["name"], "rule-dyn-0",
+                "use pytest fixtures instead of globals", file_globs=["tests/**"], scope="global",
+                seen_count=1, reinforce_count=1, hits=0,
+            ),
+            self.make_rule(
+                project["id"], project["name"], "rule-dyn-1",
+                "mock network calls in pytest runs", file_globs=["tests/**"],
+                seen_count=1, reinforce_count=1, hits=0,
+            ),
+            self.make_rule(
+                project["id"], project["name"], "rule-dyn-2",
+                "clean pytest fixture cache after run", file_globs=["tests/**"],
+                seen_count=1, reinforce_count=1, hits=0,
+            ),
+        ]
+        self.write_rule_store(self.store_path, rules)
+        log_path = self.store_path.parent / "injection.log"
+
+        with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}):
+            ctx_py = RR.prompt_hook_context(
+                "run pytest fixture cache cleanup",
+                str(self.project_a),
+                files=["tests/test_app.py"],
+                session_id="s-unified",
+            )
+        self.assertIn("Relevant approved rules:", ctx_py)
+        self.assertNotIn("Relevant approved project rules:", ctx_py)
+        self.assertNotIn("run pytest before merging PR", ctx_py)
+        self.assertNotIn("keep pytest output concise", ctx_py)
+        self.assertIn("use pytest fixtures instead of globals", ctx_py)
+        self.assertIn("mock network calls in pytest runs", ctx_py)
+        self.assertIn("clean pytest fixture cache after run", ctx_py)
+        stored = {r["id"]: r for r in self.read_store()["rules"]}
+        for rid in ("rule-res-0", "rule-res-1"):
+            self.assertEqual(stored[rid]["hits"], 0)
+            self.assertEqual(stored[rid]["seen_count"], 1)
+        for rid in ("rule-dyn-0", "rule-dyn-1", "rule-dyn-2"):
+            self.assertEqual(stored[rid]["hits"], 1)
+            self.assertEqual(stored[rid]["seen_count"], 1)
+            self.assertEqual(stored[rid]["reinforce_count"], 1)
+        log_lines = log_path.read_text(encoding="utf-8").strip().splitlines()
+        self.assertEqual(len(log_lines), 1)
+        self.assertIn("rule-dyn-0", log_lines[0])
+        self.assertNotIn("rule-res-0", log_lines[0])
+
+        with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}):
+            rework_ctx = RR.prompt_hook_context(
+                "still wrong, run pytest fixture cache cleanup",
+                str(self.project_a),
+                files=["tests/test_app.py"],
+                session_id="s-unified",
+            )
+        self.assertIn("Relevant approved rules:", rework_ctx)
+        stored = {r["id"]: r for r in self.read_store()["rules"]}
+        # Matching resident rule counts rework evidence (seen/reinforce) but
+        # never increments dynamic `hits` or duplicates into dynamic text.
+        self.assertEqual(stored["rule-res-0"]["hits"], 0)
+        self.assertEqual(stored["rule-res-0"]["seen_count"], 2)
+        self.assertEqual(stored["rule-res-0"]["reinforce_count"], 11)
+        for rid in ("rule-dyn-0", "rule-dyn-1", "rule-dyn-2"):
+            self.assertEqual(stored[rid]["hits"], 2)
+            self.assertEqual(stored[rid]["seen_count"], 2)
+            self.assertEqual(stored[rid]["reinforce_count"], 2)
+        self.assertEqual(len(log_path.read_text(encoding="utf-8").strip().splitlines()), 2)
+
+        js_store = Path(self._temp.name) / "review084-unified-js" / "rules.json"
+        self.write_rule_store(js_store, rules)
+        js_log = js_store.parent / "injection.log"
+        js_res = self.run_dsh_ops([
+            {
+                "name": "preStepSequence",
+                "args": [
+                    [
+                        {
+                            "agent": {"session": {"id": "s-js", "header": {"cwd": str(self.project_a)}}},
+                            "messages": [{"role": "user", "id": "u1", "content": "run pytest fixture cache cleanup"}],
+                            "files": ["tests/test_app.py"],
+                        },
+                        {
+                            "agent": {"session": {"id": "s-js", "header": {"cwd": str(self.project_a)}}},
+                            "messages": [{"role": "user", "id": "u2", "content": "still wrong, run pytest fixture cache cleanup"}],
+                            "files": ["tests/test_app.py"],
+                        },
+                    ],
+                    {"rulesFile": str(js_store)},
+                ],
+            }
+        ])[0]
+        self.assertTrue(js_res["ok"], js_res)
+        first_text = js_res["result"][0]["text"]
+        self.assertIn("Relevant approved rules:", first_text)
+        self.assertNotIn("run pytest before merging PR", first_text)
+        self.assertNotIn("keep pytest output concise", first_text)
+        self.assertIn("use pytest fixtures instead of globals", first_text)
+        self.assertIn("mock network calls in pytest runs", first_text)
+        self.assertIn("clean pytest fixture cache after run", first_text)
+        js_stored = {r["id"]: r for r in json.loads(js_store.read_text(encoding="utf-8"))["rules"]}
+        self.assertEqual(js_stored["rule-res-0"]["hits"], 0)
+        self.assertEqual(js_stored["rule-res-0"]["seen_count"], 2)
+        self.assertEqual(js_stored["rule-res-0"]["reinforce_count"], 11)
+        self.assertEqual(js_stored["rule-dyn-0"]["hits"], 2)
+        self.assertEqual(js_stored["rule-dyn-0"]["seen_count"], 2)
+        self.assertEqual(js_stored["rule-dyn-0"]["reinforce_count"], 2)
+        self.assertEqual(len(js_log.read_text(encoding="utf-8").strip().splitlines()), 2)
+
+    def test_review084_mute_unmute_contract_alignment_and_bounds(self) -> None:
+        project = RR.project_identity(str(self.project_a.resolve()))
+        rule = self.make_rule(
+            project["id"], project["name"], "rule-mute-align", "keep tests deterministic"
+        )
+        self.write_rule_store(self.store_path, [rule])
+        mutes_file = self.store_path.parent / "session-mutes.json"
+
+        with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}):
+            msg = RR.prompt_hook_context(f"mute {rule['id']} once", str(self.project_a), session_id=None)
+        self.assertIn("could not mute", msg.lower())
+        self.assertFalse(mutes_file.exists())
+
+        code, out, err = self.run_main(
+            ["mute", rule["id"], "--session", "S1", "--project", str(self.project_a)]
+        )
+        self.assertEqual(code, 1, err)
+        self.assertIn("once", err.lower())
+        self.assertFalse(mutes_file.exists())
+
+        with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}):
+            msg = RR.prompt_hook_context(f"mute {rule['id']}", str(self.project_a), session_id="S9")
+        self.assertIn("globally", msg.lower())
+        data = json.loads(mutes_file.read_text(encoding="utf-8"))["mutes"]
+        self.assertEqual(list(data.keys()), ["*"])
+
+        with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}):
+            RR.mute_rule_once(rule["id"], str(self.project_a), session_id="S2", once=True)
+            unmuted = RR.unmute_rule(rule["id"], str(self.project_a), session_id="S2")
+        self.assertEqual(unmuted["action"], "unmuted")
+        self.assertTrue(unmuted["still_muted_globally"])
+        self.assertIn("globally", unmuted["hint"].lower())
+
+        with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}):
+            RR.mute_rule_once(rule["id"], str(self.project_a), session_id="S3", once=True)
+            cleared = RR.unmute_rule(rule["id"], str(self.project_a), session_id=None)
+        self.assertEqual(cleared["action"], "unmuted")
+        self.assertIn("*", cleared["removed_sessions"])
+        self.assertIn("S3", cleared["removed_sessions"])
+        self.assertEqual(json.loads(mutes_file.read_text(encoding="utf-8"))["mutes"], {})
+
+        with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}):
+            RR.mute_rule_once(rule["id"], str(self.project_a), session_id="S4", once=True)
+            unmute_msg = RR.prompt_hook_context(f"unmute {rule['id']}", str(self.project_a))
+            err_msg = RR.prompt_hook_context("mute rule-does-not-exist once", str(self.project_a), session_id="S4")
+        self.assertIn("unmuted", unmute_msg.lower())
+        self.assertIn("could not mute", err_msg.lower())
+
+        mutes = {"*": [rule["id"]]}
+        for idx in range(205):
+            mutes[f"sess-{idx}"] = [rule["id"]]
+        with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}):
+            RR._write_session_mutes(mutes, mutes_file)
+        pruned = json.loads(mutes_file.read_text(encoding="utf-8"))["mutes"]
+        self.assertIn("*", pruned)
+        self.assertEqual(len([k for k in pruned if k != "*"]), 200)
+        self.assertNotIn("sess-0", pruned)
+        self.assertIn("sess-204", pruned)
+
+        js_store = Path(self._temp.name) / "review084-mute-js" / "rules.json"
+        self.write_rule_store(js_store, [rule])
+        js_cfg = {"rulesFile": str(js_store)}
+        js_mutes_file = js_store.parent / "session-mutes.json"
+        js_ops = self.run_dsh_ops([
+            {"name": "preStepSequence", "args": [[
+                {"agent": {"session": {"header": {"cwd": str(self.project_a)}}},
+                 "messages": [{"role": "user", "id": "m0", "content": f"mute {rule['id']} once"}]},
+            ], js_cfg]},
+            {"name": "muteRuleOnce", "args": [js_cfg, rule["id"], str(self.project_a), None, False]},
+            {"name": "muteRuleOnce", "args": [js_cfg, rule["id"], str(self.project_a), "S2", True]},
+            {"name": "unmuteRule", "args": [js_cfg, rule["id"], str(self.project_a), "S2"]},
+            {"name": "unmuteRule", "args": [js_cfg, rule["id"], str(self.project_a), None]},
+        ])
+        self.assertTrue(js_ops[0]["ok"], js_ops[0])
+        self.assertIn("could not mute", js_ops[0]["result"][0]["text"].lower())
+        self.assertTrue(js_ops[1]["ok"], js_ops[1])
+        self.assertTrue(js_ops[2]["ok"], js_ops[2])
+        self.assertTrue(js_ops[3]["ok"], js_ops[3])
+        self.assertTrue(js_ops[3]["result"]["still_muted_globally"])
+        self.assertTrue(js_ops[4]["ok"], js_ops[4])
+        self.assertEqual(js_ops[4]["result"]["action"], "unmuted")
+        self.assertEqual(json.loads(js_mutes_file.read_text(encoding="utf-8"))["mutes"], {})
+
+    def test_review084_whitespace_normalization_parity(self) -> None:
+        samples = ["测试\x1c条件", "规则A\ufeff条件", "a\x85b"]
+        py_results = []
+        js_store = Path(self._temp.name) / "review084-ws-js" / "rules.json"
+        with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}):
+            for text in samples:
+                res = RR.add_rule(text, f"then {text}", str(self.project_a))["rule"]
+                py_results.append((res["when"], res["id"]))
+        js_ops = self.run_dsh_ops([
+            {"name": "addRule", "args": [{"rulesFile": str(js_store)}, text, f"then {text}", str(self.project_a)]}
+            for text in samples
+        ])
+        for sample, (py_when, py_id), js_op in zip(samples, py_results, js_ops):
+            self.assertTrue(js_op["ok"], f"{sample!r}: {js_op}")
+            js_rule = js_op["result"]["rule"]
+            self.assertEqual(js_rule["when"], py_when, sample)
+            self.assertEqual(js_rule["id"], py_id, sample)
+        self.assertEqual(py_results[0][0], "测试 条件")
+        self.assertEqual(py_results[1][0], "规则A\ufeff条件")
+        self.assertEqual(py_results[2][0], "a b")
+
+    def test_review084_antigravity_and_core_python_version_guard(self) -> None:
+        fake_310 = mock.Mock(major=3, minor=10, micro=12, releaselevel="final", serial=0)
+        with mock.patch.object(sys, "version_info", fake_310):
+            with self.assertRaises(RR.RuleError) as ctx:
+                RR._require_supported_python()
+            self.assertIn("Python 3.12+ is required", str(ctx.exception))
+            with self.assertRaises(RR.RuleError):
+                RR.add_rule("w", "t", str(self.project_a))
+            with self.assertRaises(RR.RuleError):
+                RR.build_context(str(self.project_a))
+            with self.assertRaises(RR.RuleError):
+                RR.prompt_hook_context("hello", str(self.project_a))
+
+        import importlib.util
+        hook_path = REPO_ROOT / "adapters" / "antigravity" / "hooks" / "pr_hook.py"
+        spec = importlib.util.spec_from_file_location("agy_pr_hook_guard_test", hook_path)
+        hook_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hook_mod)
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with (
+            mock.patch.object(sys, "version_info", fake_310),
+            mock.patch.object(sys, "stdin", io.StringIO(json.dumps({"cwd": str(self.project_a)}))),
+            mock.patch.object(sys, "stdout", stdout),
+            mock.patch.object(sys, "stderr", stderr),
+        ):
+            rc = hook_mod.main(["pr_hook.py", "SessionStart"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(stdout.getvalue().strip(), "{}")
+        self.assertIn("Python 3.12+ is required", stderr.getvalue())
+
+    def test_review084_sync_reuses_retrieval_tag_and_file_matching_parity(self) -> None:
+        project = RR.project_identity(str(self.project_a.resolve()))
+        rules = [
+            self.make_rule(
+                project["id"], project["name"], "rule-sync-spec",
+                "follow spec naming", tags=["spec"], seen_count=1,
+            ),
+            self.make_rule(
+                project["id"], project["name"], "rule-sync-glob",
+                "keep tests focused", file_globs=["tests/**"], seen_count=1,
+            ),
+            self.make_rule(
+                project["id"], project["name"], "rule-sync-py",
+                "use type hints in py", file_globs=["*.py"], seen_count=1,
+            ),
+        ]
+        for idx in range(5):
+            rules.append(
+                self.make_rule(
+                    project["id"], project["name"], f"rule-sync-bg-{idx}",
+                    f"background preference {idx}", seen_count=20 + idx,
+                )
+            )
+        self.write_rule_store(self.store_path, rules)
+        abs_test_file = str((self.project_a / "tests" / "test_a.py").resolve())
+        with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}):
+            sync_tag = RR.sync_project(str(self.project_a), tags=["test"], dry_run=True)
+            sync_abs = RR.sync_project(str(self.project_a), files=[abs_test_file], dry_run=True)
+            sync_dot = RR.sync_project(str(self.project_a), files=["./tests/test_a.py"], dry_run=True)
+        self.assertIn("rule-sync-spec", sync_tag["rules"])
+        self.assertIn("rule-sync-glob", sync_abs["rules"])
+        self.assertIn("rule-sync-py", sync_abs["rules"])
+        self.assertIn("rule-sync-glob", sync_dot["rules"])
+        self.assertIn("rule-sync-py", sync_dot["rules"])
+
+        js_ops = self.run_dsh_ops([
+            {"name": "syncProject", "args": [{"rulesFile": str(self.store_path)}, str(self.project_a), {"tags": ["test"], "dryRun": True}]},
+            {"name": "syncProject", "args": [{"rulesFile": str(self.store_path)}, str(self.project_a), {"files": [abs_test_file], "dryRun": True}]},
+            {"name": "syncProject", "args": [{"rulesFile": str(self.store_path)}, str(self.project_a), {"files": ["./tests/test_a.py"], "dryRun": True}]},
+        ])
+        for op, expected in zip(js_ops, (sync_tag, sync_abs, sync_dot)):
+            self.assertTrue(op["ok"], op)
+            self.assertEqual(op["result"]["rules"], expected["rules"])
+
+    def test_review084_add_off_global_cross_project_scope_check_parity(self) -> None:
+        with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}):
+            created = RR.add_rule("", "keep off global scope safe", str(self.project_a), scope="global")["rule"]
+            RR.change_status(created["id"], "off", str(self.project_a))
+            with self.assertRaises(RR.RuleError) as ctx:
+                RR.add_rule("", "keep off global scope safe", str(self.project_b), scope="project")
+            self.assertIn("different project", str(ctx.exception).lower())
+            owner_res = RR.add_rule("", "keep off global scope safe", str(self.project_a), scope="project")
+            self.assertEqual(owner_res["action"], "unchanged")
+            self.assertEqual(owner_res["rule"]["scope"], "global")
+            self.assertIn("scope was left unchanged", owner_res["hint"].lower())
+
+        js_ops = self.run_dsh_ops([
+            {"name": "addRule", "args": [{"rulesFile": str(self.store_path)}, "", "keep off global scope safe", str(self.project_b), "project"]},
+            {"name": "addRule", "args": [{"rulesFile": str(self.store_path)}, "", "keep off global scope safe", str(self.project_a), "project"]},
+        ])
+        self.assertFalse(js_ops[0]["ok"], js_ops[0])
+        self.assertIn("different project", js_ops[0]["error"].lower())
+        self.assertTrue(js_ops[1]["ok"], js_ops[1])
+        self.assertEqual(js_ops[1]["result"]["action"], "unchanged")
+        self.assertEqual(js_ops[1]["result"]["rule"]["scope"], "global")
+        self.assertIn("scope was left unchanged", js_ops[1]["result"]["hint"].lower())
+
 
 if __name__ == "__main__":
     unittest.main()

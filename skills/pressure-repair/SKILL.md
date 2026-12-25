@@ -217,9 +217,12 @@ directory and run from the current project root with Python 3.12-3.13 (minimum 3
   [--command SHELL] [--tag TAG]... [--session ID] [--no-record] [--dry-run]`
   (alias `inject`) to preview the hybrid injection decision (up to two
   resident + up to three dynamic rules) and its fingerprint without editing
-  rules. `mute <rule-id> once --session ID` blocks a rule for the current
-  session without deleting it; `unmute <rule-id>` clears that session mute.
-  `once` requires `--session`; omit `once` only for an explicit global mute.
+  rules. `mute <rule-id> once --session ID` blocks a rule for that session
+  without deleting it; `unmute <rule-id>` clears it across all sessions (or
+  pass `--session ID` for one session). `once` requires `--session`, and
+  passing `--session` without `once` is rejected; omit both for an explicit
+  global mute. Prompt hooks recognize `mute`/`unmute` (with optional `once`)
+  and reply with a one-line confirmation or error.
 - Never reactivate a disabled, dismissed, or deleted rule unless the user
   explicitly asks.
 
