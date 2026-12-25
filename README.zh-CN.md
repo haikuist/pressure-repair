@@ -25,7 +25,7 @@ Agent 被否定后，不该全盘重写，也不该继续硬撑。它应该先�
 
 这就是它和邻近工具的分界线。自动吸收观察的记忆层可能在人没点头的情况下悄悄漂移；自动改配置的 harness 框架会在任务做到一半时把脚下的规则换掉。Pressure Repair 故意把记忆做得很“素”：人批准过的文本、存在本地、按上限加载，没有隐式漂移。
 
-> **版本说明：**最新 Release 是 **v0.8.4**，包含规则作用域与证据元数据、受管区块同步、纠正捕获可靠性修复，以及混合检索注入（2 常驻 + 最多 3 动态）的确定性排序、会话静音和指纹日志；要求 Python 3.12–3.13，包含 159 个回归测试。
+> **版本说明：**最新 Release 是 **v0.8.5**，是在上一发布版之上的复审修复版本：保留规则作用域与证据元数据、受管区块同步、纠正捕获可靠性修复，以及混合检索注入（2 常驻 + 最多 3 动态）的确定性排序、会话静音和指纹日志，并修复复审发现的触发计数与常驻去重、跨端空白归一化、Python 3.10 版本守卫绕过、sync 标签/文件命中一致性、CLI 与提示词 mute/unmute 契约（含仅全局静音时的会话解除反馈与排除 U+FEFF 的命令解析）、Codex Windows hook 命令探测、零规则指纹日志与作用域提示措辞问题；要求 Python 3.12–3.13，包含 167 个回归测试。
 
 ### 为什么需要规则记忆
 
@@ -90,15 +90,15 @@ Pressure Repair 只发布一个安装包：
 
 #### 插件：推荐，包含 hook
 
-安装当前 v0.8.4 Release：
+安装当前 v0.8.5 Release：
 
 ```bash
-codex plugin marketplace add haikuist/pressure-repair --ref v0.8.4
+codex plugin marketplace add haikuist/pressure-repair --ref v0.8.5
 codex plugin add pressure-repair@pressure-repair
 codex plugin list
 ```
 
-测试未发布的 `main` 时，把 `--ref v0.8.4` 换成 `--ref main`。安装后启动新的
+测试未发布的 `main` 时，把 `--ref v0.8.5` 换成 `--ref main`。安装后启动新的
 Codex 会话，让随包 Skill 和 hook 加载。市场使用
 `.agents/plugins/marketplace.json`，插件清单是 `.codex-plugin/plugin.json`，
 hook 配置是 `hooks/codex-hooks.json`。
@@ -141,12 +141,12 @@ claude plugin list
 
 安装后启动新会话，让 `SessionStart` hook 执行。插件使用 `.claude-plugin/plugin.json` 和 `hooks/hooks.json`。
 
-#### v0.8.4 Release 压缩包：单会话插件加载
+#### v0.8.5 Release 压缩包：单会话插件加载
 
-只测试 v0.8.4 Release 资产、不做持久安装时：
+只测试 v0.8.5 Release 资产、不做持久安装时：
 
 ```bash
-claude --plugin-url "https://github.com/haikuist/pressure-repair/releases/download/v0.8.4/pressure-repair-0.8.4.zip"
+claude --plugin-url "https://github.com/haikuist/pressure-repair/releases/download/v0.8.5/pressure-repair-0.8.5.zip"
 ```
 
 `--plugin-url` 只为该会话加载压缩包，不会为未来会话安装插件。

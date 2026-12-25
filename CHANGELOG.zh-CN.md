@@ -8,9 +8,10 @@
 - **0.4——安全的候选规则：**如果自动把每次返工线索都存成永久规则，误读或一次性抱怨会变成长期约束。候选只保持 `suggested` 状态，不会自动生效，修复结束后最多询问一次。
 - **0.5——多宿主适配：**只有一个宿主不够用。轻量适配包和 `ADAPTING.zh-CN.md` 把同样的行为带到更多宿主，同时保持同一个本地规则库。
 
-## [Unreleased]
+## [0.8.5] — 2026-12-26
 
 ### 修复
+- 在 v0.8.4 之上的复审修复版本（包含发布后的复审修复提交 `63b7fbd` 与 `cde54f2`）：回归测试套件更新为 **167 个测试**（v0.8.4 为 159 个）。规则库 schema `version: 1` 与适配器包版本号（`1.0.0`）保持不变；核心插件清单版本号升级为 `0.8.5`。
 - 将提示词与 DSH `agent/pre-step` 钩子统一收口到 `retrieve_injection` / `retrieveInjection`：动态槽位自动排除常驻规则，非返工提示仅递增 `hits`，返工提示才递增 `seen_count`/`reinforce_count`，复用 `dynamic_fingerprint` 避免重复写日志，动态标题统一为 `Relevant approved rules:`。
 - 对齐 CLI 与提示词两端的 `mute`/`unmute` 契约：`once=True` 在缺失或空会话 ID 时直接拒绝（绝不回退到 `*`）；CLI 禁止不带 `once` 传 `--session`；`unmute` 不传 `--session` 时清除所有会话与全局静音；`unmute --session` 在仍受全局静音约束时返回 `still_muted_globally` 与提示；提示词支持 `mute` / `unmute` 并返回一行确认或错误反馈；`session-mutes.json` 保留 `*` 并限制非通配会话键最多 200 个。
 - 统一 `_normalize_text` / `normalizeText` 的内部空白折叠，改用共享显式 Unicode 空白集合（`_SOURCE_TRIM_CHARS` / `SOURCE_TRIM_RE`，明确不含 `U+FEFF`）。
@@ -279,7 +280,8 @@ B 阶段候选 hook，随 v0.4.0 发布。
 - 中文覆盖是完整的四模型 0.2.0 探索性基线，不是 0.2.1 测试。
 - 单样本结果不能证明稳定性、通用性或独立跨模型验证。
 
-[Unreleased]: https://github.com/haikuist/pressure-repair/compare/v0.8.4...main
+[Unreleased]: https://github.com/haikuist/pressure-repair/compare/v0.8.5...main
+[0.8.5]: https://github.com/haikuist/pressure-repair/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/haikuist/pressure-repair/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/haikuist/pressure-repair/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/haikuist/pressure-repair/compare/v0.8.1...v0.8.2

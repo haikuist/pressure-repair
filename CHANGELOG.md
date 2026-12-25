@@ -8,9 +8,10 @@ All notable changes to Pressure Repair are documented here. The format follows [
 - **0.4 - safe candidates:** automatically saving every rework cue could turn a misread or one-off complaint into a permanent rule. Candidates stay `suggested`, never activate on their own, and the agent asks once after the repair.
 - **0.5 - host adapters:** one host was not enough. Thin adapters and `ADAPTING.md` bring the same behavior to more hosts without splitting the local rule store.
 
-## [Unreleased]
+## [0.8.5] — 2026-12-26
 
 ### Fixed
+- Review-fix release on top of v0.8.4 (includes post-release review commits `63b7fbd` and `cde54f2`): regression suite is now **167 tests** (up from 159 in v0.8.4). Schema `version: 1` and adapter package versions (`1.0.0`) are unchanged; core plugin manifests move to `0.8.5`.
 - Unified prompt-time and DSH `agent/pre-step` hooks onto `retrieve_injection` / `retrieveInjection` (excluding resident rules from dynamic slots, recording only `hits` on non-rework prompts, incrementing `seen_count`/`reinforce_count` only on rework prompts, logging `dynamic_fingerprint` without duplicate writes, and changing the dynamic header to `Relevant approved rules:`).
 - Aligned `mute`/`unmute` contracts across CLI and prompt hooks: `once=True` rejects missing/empty session IDs (never falling back to `*`), CLI rejects `--session` without `once`, `unmute` without `--session` clears the rule across all sessions, `unmute --session` reports `still_muted_globally` with a hint when `*` remains, prompt hooks support both `mute` and `unmute` with one-line confirmation/error feedback, and `session-mutes.json` caps non-wildcard session keys at 200 while pinning `*`.
 - Unified `_normalize_text` / `normalizeText` internal whitespace folding on the shared explicit Unicode whitespace class (`_SOURCE_TRIM_CHARS` / `SOURCE_TRIM_RE`, excluding `U+FEFF`).
@@ -302,7 +303,8 @@ This prerelease was explicitly labeled **experimental** and was not independentl
 - Chinese coverage was a complete four-model 0.2.0 exploratory baseline, not a test of 0.2.1.
 - Single-sample results did not establish stability, generality, or independent cross-model validation.
 
-[Unreleased]: https://github.com/haikuist/pressure-repair/compare/v0.8.4...main
+[Unreleased]: https://github.com/haikuist/pressure-repair/compare/v0.8.5...main
+[0.8.5]: https://github.com/haikuist/pressure-repair/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/haikuist/pressure-repair/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/haikuist/pressure-repair/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/haikuist/pressure-repair/compare/v0.8.1...v0.8.2

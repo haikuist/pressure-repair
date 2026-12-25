@@ -1,6 +1,6 @@
 # dsh-pressure-repair
 
-DeepSeek Harness adapter for Pressure Repair 0.8.4.
+DeepSeek Harness adapter for Pressure Repair 0.8.5.
 
 - System-prompt section injects up to 2 resident project rules at session
   start; each task turn can retrieve up to 3 more dynamic rules (hard budget

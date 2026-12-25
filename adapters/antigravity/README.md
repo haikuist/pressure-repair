@@ -1,6 +1,6 @@
 # Pressure Repair — Antigravity adapter
 
-Native Antigravity plugin wrapping pressure-repair 0.8.4: skill protocol,
+Native Antigravity plugin wrapping pressure-repair 0.8.5: skill protocol,
 hybrid SessionStart injection of up to 2 resident project rules plus up to 3
 dynamically retrieved rules per task turn, and
 PreInvocation rework listening that stores `suggested` candidate rules
