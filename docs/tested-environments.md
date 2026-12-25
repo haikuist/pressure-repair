@@ -16,7 +16,7 @@ what passed, and what remains untested.
 
 ## Local regression tests
 
-The 167 standard-library tests under `tests/` are a quick smoke check for the
+The 168 standard-library tests under `tests/` are a quick smoke check for the
 local rule helper, `status`/`doctor` diagnostics, schema-version safety,
 legacy-store migration (including shared lock and exclusive create), hook
 fail-open behavior and command probing, DSH JS/Python parity (including
@@ -30,7 +30,8 @@ filters, zero-hit no padding, session mute, injection fingerprints),
 prompt `mute`/`unmute` feedback when only globally muted, shared-whitespace
 mute command parsing parity (excluding `U+FEFF`), and `add` scope hints,
 WorkBuddy and
-Antigravity path/slug handling, and release validation:
+Antigravity path/slug handling, root `package.json` DSH bundle declaration
+for GitHub URL installs, and release validation:
 
 ```powershell
 python -m unittest discover -s tests -v

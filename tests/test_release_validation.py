@@ -53,6 +53,71 @@ class ReleaseValidationTests(unittest.TestCase):
             self.assertIn("README.md:4", errors[0])
             self.assertIn("missing.md", errors[0])
 
+    def test_root_dsh_bundle_declares_git_installable_package(self) -> None:
+        """Repo-root package.json lets `dsh plugin add https://github.com/...` install a bundle.
+
+        DSH Plugin Manager runs `pnpm add <git-url>` against the repository root
+        and then requires the installed root package to declare `dsh.bundle.patch`.
+        """
+        root = REPO_ROOT
+        root_manifest_path = root / "package.json"
+        self.assertTrue(root_manifest_path.is_file())
+        manifest = json.loads(root_manifest_path.read_text(encoding="utf-8"))
+        adapter_manifest = json.loads(
+            (root / "adapters" / "dsh" / "package.json").read_text(encoding="utf-8")
+        )
+        core_manifest = json.loads(
+            (root / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+        )
+
+        self.assertEqual(manifest["name"], "dsh-pressure-repair")
+        self.assertEqual(manifest["name"], adapter_manifest["name"])
+        self.assertEqual(manifest["version"], core_manifest["version"])
+        self.assertEqual(manifest["type"], "module")
+
+        # No lifecycle build scripts: pnpm git installs must not trigger script approvals.
+        scripts = manifest.get("scripts", {})
+        for hook in ("preinstall", "install", "postinstall", "prepare", "prepack", "postpack"):
+            self.assertNotIn(hook, scripts)
+
+        bundle = manifest.get("dsh", {}).get("bundle")
+        self.assertIsInstance(bundle, dict)
+        patch_rel = bundle["patch"]
+        self.assertTrue((root / patch_rel).is_file(), patch_rel)
+        self.assertTrue((root / manifest["main"]).is_file(), manifest["main"])
+        self.assertEqual(manifest["exports"]["."], "./adapters/dsh/index.js")
+        self.assertTrue((root / manifest["exports"]["."]).is_file())
+
+        # Patch rows reference the package by its npm name; it must match root name
+        # so Cordis/Node resolves the entry from node_modules back to this package.
+        patch_text = (root / patch_rel).read_text(encoding="utf-8")
+        self.assertIn(f"name: {manifest['name']}", patch_text)
+        self.assertIn("id: pressure-repair", patch_text)
+
+        # `files` whitelist must ship the patch, entry, and locale files on git install.
+        files_field = manifest.get("files", [])
+        self.assertIsInstance(files_field, list)
+        rel_paths = [
+            patch_rel.lstrip("./"),
+            manifest["exports"]["."].lstrip("./"),
+        ]
+        for locale_file in (root / "adapters" / "dsh" / "locale").glob("*.json"):
+            rel_paths.append(locale_file.relative_to(root).as_posix())
+        self.assertTrue(rel_paths)
+        for rel in rel_paths:
+            covered = any(
+                rel == item or rel.startswith(item.rstrip("/") + "/")
+                for item in files_field
+            )
+            self.assertTrue(covered, f"{rel} not covered by files={files_field}")
+
+        # Locale export map points to real JSON dictionaries inside this package.
+        locale_glob = manifest["exports"]["./locale/*.json"].lstrip("./")
+        matched = list(root.glob(locale_glob))
+        self.assertTrue(matched)
+        for path in matched:
+            json.loads(path.read_text(encoding="utf-8"))
+
     def _write_manifests(
         self,
         root: Path,

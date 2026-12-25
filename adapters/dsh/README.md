@@ -19,10 +19,15 @@ DeepSeek Harness adapter for Pressure Repair 0.8.5.
 
 1. Copy `skill/pressure-repair/` to `~/.dsh/skills/pressure-repair/`
    (directory-watched, no restart needed for the skill layer).
-2. In DSH: Plugins → Add plugin → enter the local path of this
-   `adapters/dsh/` directory → Install → Enable. The plugin manager
-   registers the `link:` dependency and bundle entry itself; do not
-   hand-edit the profile `package.json`.
+2. In DSH: Plugins → Add plugin → either enter the GitHub repository URL
+   `https://github.com/haikuist/pressure-repair` directly, or enter the local
+   path of this `adapters/dsh/` directory → Install → Enable. The repository
+   root `package.json` declares `dsh.bundle` pointing to
+   `./adapters/dsh/cordis.patch.yml` and exports the entry from `./index.js`
+   in this directory, under the same package name `dsh-pressure-repair`.
+   Install only one of the two forms (both use package name
+   `dsh-pressure-repair`). The plugin manager registers the dependency and
+   bundle entry itself; do not hand-edit the profile `package.json`.
 3. Restart DSH and start a new session.
 
 Update: edit the linked directory, then recompose the plugin row or

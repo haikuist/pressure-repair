@@ -1,0 +1,25 @@
+{
+  "name": "dsh-pressure-repair",
+  "version": "0.8.5",
+  "private": true,
+  "type": "module",
+  "description": "Pressure Repair for DeepSeek Harness: injects user-approved rework rules and captures suggested candidates on rework prompts.",
+  "main": "./adapters/dsh/index.js",
+  "exports": {
+    ".": "./adapters/dsh/index.js",
+    "./index.js": "./adapters/dsh/index.js",
+    "./adapters/dsh/index.js": "./adapters/dsh/index.js",
+    "./cordis.patch.yml": "./adapters/dsh/cordis.patch.yml",
+    "./adapters/dsh/cordis.patch.yml": "./adapters/dsh/cordis.patch.yml",
+    "./locale/*.json": "./adapters/dsh/locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "adapters/dsh"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./adapters/dsh/cordis.patch.yml"
+    }
+  }
+}

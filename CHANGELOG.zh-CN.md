@@ -11,7 +11,8 @@
 ## [0.8.5] — 2026-12-26
 
 ### 修复
-- 在 v0.8.4 之上的复审修复版本（包含发布后的复审修复提交 `63b7fbd` 与 `cde54f2`）：回归测试套件更新为 **167 个测试**（v0.8.4 为 159 个）。规则库 schema `version: 1` 与适配器包版本号（`1.0.0`）保持不变；核心插件清单版本号升级为 `0.8.5`。
+- 根目录 DSH 组合包声明：新增仓库根目录 `package.json`，声明 `"dsh": { "bundle": { "patch": "./adapters/dsh/cordis.patch.yml" } }`（包名 `dsh-pressure-repair`，`"type": "module"`，入口与语言文件 `exports` 映射到 `adapters/dsh/` 下，`"files": ["adapters/dsh"]`，无任何生命周期构建脚本），使在 DSH 插件管理器中直接填入 GitHub 仓库地址安装为有效组合包，不再报 `not-bundle`（“这个包没有声明组合包，不能作为插件管理”）。补充清单回归测试（`168 个测试`）。
+- 在 v0.8.4 之上的复审修复版本（包含发布后的复审修复提交 `63b7fbd` 与 `cde54f2`）：回归测试套件更新为 **168 个测试**（v0.8.4 为 159 个；`cde54f2` 时为 167 个，另加根目录组合包清单测试 1 个）。规则库 schema `version: 1` 与适配器包版本号（`1.0.0`）保持不变；核心插件清单版本号升级为 `0.8.5`。
 - 将提示词与 DSH `agent/pre-step` 钩子统一收口到 `retrieve_injection` / `retrieveInjection`：动态槽位自动排除常驻规则，非返工提示仅递增 `hits`，返工提示才递增 `seen_count`/`reinforce_count`，复用 `dynamic_fingerprint` 避免重复写日志，动态标题统一为 `Relevant approved rules:`。
 - 对齐 CLI 与提示词两端的 `mute`/`unmute` 契约：`once=True` 在缺失或空会话 ID 时直接拒绝（绝不回退到 `*`）；CLI 禁止不带 `once` 传 `--session`；`unmute` 不传 `--session` 时清除所有会话与全局静音；`unmute --session` 在仍受全局静音约束时返回 `still_muted_globally` 与提示；提示词支持 `mute` / `unmute` 并返回一行确认或错误反馈；`session-mutes.json` 保留 `*` 并限制非通配会话键最多 200 个。
 - 统一 `_normalize_text` / `normalizeText` 的内部空白折叠，改用共享显式 Unicode 空白集合（`_SOURCE_TRIM_CHARS` / `SOURCE_TRIM_RE`，明确不含 `U+FEFF`）。

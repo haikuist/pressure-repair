@@ -26,7 +26,7 @@ Here, "harness" means the guardrails around the model: no extra model call to de
 
 That is the line between this and its neighbours. Memory layers that absorb observations automatically can drift without anyone signing off on the change. Harness frameworks that edit configuration on their own change the ground rules while you are mid-task. Pressure Repair keeps memory deliberately plain: human-approved text, stored locally, loaded under a cap, with no implicit drift.
 
-> **Version note:** the latest Release is **v0.8.5**. It is a review-fix release on top of the previous release: it keeps scoped rule evidence and metadata, managed-block sync, reliable correction capture, and hybrid retrieval injection (2 resident + up to 3 dynamic rules) with deterministic ranking, session mute, and injection fingerprints, and fixes review findings in trigger counting and resident deduplication, cross-language whitespace normalization, Python 3.10 version-guard bypass, sync tag/file hit parity, CLI and prompt mute/unmute contracts (including session unmute feedback while globally muted and U+FEFF-safe command parsing), Codex Windows hook command probing, zero-rule fingerprint logging, and unchanged-scope hint wording. It requires Python 3.12-3.13 and includes 167 regression tests.
+> **Version note:** the latest Release is **v0.8.5**. It is a review-fix release on top of the previous release: it keeps scoped rule evidence and metadata, managed-block sync, reliable correction capture, and hybrid retrieval injection (2 resident + up to 3 dynamic rules) with deterministic ranking, session mute, and injection fingerprints, and fixes review findings in trigger counting and resident deduplication, cross-language whitespace normalization, Python 3.10 version-guard bypass, sync tag/file hit parity, CLI and prompt mute/unmute contracts (including session unmute feedback while globally muted and U+FEFF-safe command parsing), Codex Windows hook command probing, zero-rule fingerprint logging, and unchanged-scope hint wording. It requires Python 3.12-3.13 and includes 168 regression tests.
 
 ### Why rule memory exists
 
@@ -186,7 +186,10 @@ README has the exact install steps for its host:
   the skill layer still works standalone.
 - **DeepSeek Harness / DSH** (tested on 0.3.0-rc.4): Cordis bundle plus
   skill copy in [`adapters/dsh/`](adapters/dsh/README.md). Install through
-  the DSH plugin manager; do not hand-edit the profile manifest.
+  the DSH plugin manager; do not hand-edit the profile manifest. You can
+  also paste the repository URL `https://github.com/haikuist/pressure-repair`
+  directly into the plugin manager: the repository root declares `dsh.bundle`
+  pointing at `adapters/dsh/cordis.patch.yml`.
 - **Antigravity** (tested on 2.41.3): native plugin in
   [`adapters/antigravity/`](adapters/antigravity/README.md). It is enabled
   by default after installation and runs its bundled hook with a

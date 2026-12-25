@@ -25,7 +25,7 @@ Agent 被否定后，不该全盘重写，也不该继续硬撑。它应该先�
 
 这就是它和邻近工具的分界线。自动吸收观察的记忆层可能在人没点头的情况下悄悄漂移；自动改配置的 harness 框架会在任务做到一半时把脚下的规则换掉。Pressure Repair 故意把记忆做得很“素”：人批准过的文本、存在本地、按上限加载，没有隐式漂移。
 
-> **版本说明：**最新 Release 是 **v0.8.5**，是在上一发布版之上的复审修复版本：保留规则作用域与证据元数据、受管区块同步、纠正捕获可靠性修复，以及混合检索注入（2 常驻 + 最多 3 动态）的确定性排序、会话静音和指纹日志，并修复复审发现的触发计数与常驻去重、跨端空白归一化、Python 3.10 版本守卫绕过、sync 标签/文件命中一致性、CLI 与提示词 mute/unmute 契约（含仅全局静音时的会话解除反馈与排除 U+FEFF 的命令解析）、Codex Windows hook 命令探测、零规则指纹日志与作用域提示措辞问题；要求 Python 3.12–3.13，包含 167 个回归测试。
+> **版本说明：**最新 Release 是 **v0.8.5**，是在上一发布版之上的复审修复版本：保留规则作用域与证据元数据、受管区块同步、纠正捕获可靠性修复，以及混合检索注入（2 常驻 + 最多 3 动态）的确定性排序、会话静音和指纹日志，并修复复审发现的触发计数与常驻去重、跨端空白归一化、Python 3.10 版本守卫绕过、sync 标签/文件命中一致性、CLI 与提示词 mute/unmute 契约（含仅全局静音时的会话解除反馈与排除 U+FEFF 的命令解析）、Codex Windows hook 命令探测、零规则指纹日志与作用域提示措辞问题；要求 Python 3.12–3.13，包含 168 个回归测试。
 
 ### 为什么需要规则记忆
 
@@ -178,7 +178,9 @@ Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.c
   skill 层仍可独立工作。
 - **DeepSeek Harness / DSH**（0.3.0-rc.4 实测）：Cordis bundle + skill 副本，
   见 [`adapters/dsh/`](adapters/dsh/README.md)。经 DSH 插件管理器安装，
-  不要手改 profile 清单。
+  不要手改 profile 清单。也可直接在插件管理器填入仓库地址
+  `https://github.com/haikuist/pressure-repair`：仓库根目录已声明
+  `dsh.bundle`，指向 `adapters/dsh/cordis.patch.yml`。
 - **Antigravity**（2.41.3 实测）：原生插件，见
   [`adapters/antigravity/`](adapters/antigravity/README.md)。安装后默认启用。
   它直接运行随包 hook 并使用 `python3`/`python` 回退，不需要修改本机路径；
