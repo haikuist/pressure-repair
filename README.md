@@ -1,19 +1,19 @@
-# Pressure Repair
+# EchoBack
 
 [中文](README.zh-CN.md) · [English](README.md)
 
-[![CI](https://github.com/haikuist/pressure-repair/actions/workflows/ci.yml/badge.svg)](https://github.com/haikuist/pressure-repair/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/haikuist/pressure-repair?display_name=tag)](https://github.com/haikuist/pressure-repair/releases/latest)
+[![CI](https://github.com/haikuist/echoback/actions/workflows/ci.yml/badge.svg)](https://github.com/haikuist/echoback/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/haikuist/echoback?display_name=tag)](https://github.com/haikuist/echoback/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Python 3.12-3.13](https://img.shields.io/badge/python-3.12--3.13-blue.svg)](skills/pressure-repair/scripts/repair_rules.py)
-[![Status: experimental](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/haikuist/pressure-repair)
+[![Python 3.12-3.13](https://img.shields.io/badge/python-3.12--3.13-blue.svg)](skills/echoback/scripts/repair_rules.py)
+[![Status: experimental](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/haikuist/echoback)
 
-[![pressure-repair](https://github-readme-stats.vercel.app/api/pin/?username=haikuist&repo=pressure-repair&theme=dark&hide_border=true)](https://github.com/haikuist/pressure-repair)
-**You corrected it three times. The fourth time, it does it again. Pressure Repair makes corrections stick.**
+[![echoback](https://github-readme-stats.vercel.app/api/pin/?username=haikuist&repo=echoback&theme=dark&hide_border=true)](https://github.com/haikuist/echoback)
+**You corrected it three times. The fourth time, it does it again. EchoBack makes corrections stick.**
 
 Strong models rarely fail from lack of ability. They fail by repeating the exact mistake you already corrected: the same format you banned, the same file they were told not to touch, the same apology followed by the same behavior next session. Rules in a config file get skimmed, saved memories get ignored, and every new session starts from zero.
 
-Pressure Repair is a harness around the model, not another model in the loop. When you correct the agent, the correction becomes a candidate rule. You approve it once, and from then on it is injected back at the moment it matters — session start and task turns that match — under a hard budget, so it cannot bloat into another ignored wall of text. Rework also stays minimal: fix what was criticized, keep what already worked.
+EchoBack is a harness around the model, not another model in the loop. When you correct the agent, the correction becomes a candidate rule. You approve it once, and from then on it is injected back at the moment it matters — session start and task turns that match — under a hard budget, so it cannot bloat into another ignored wall of text. Rework also stays minimal: fix what was criticized, keep what already worked.
 
 Here, "harness" means the guardrails around the model: no extra model call to decide what to remember, no embedding search, and no background rewriting of your setup. A deterministic local helper stores short rule text with `project` (default) or `global` scope and loads it back under fixed limits.
 
@@ -24,7 +24,7 @@ Here, "harness" means the guardrails around the model: no extra model call to de
 - **Your current instruction wins.** If a stored rule conflicts with what you just asked, the agent must disclose the conflict and ask whether to disable the old rule.
 - **Deterministic, auditable, no extra model calls.** The helper uses only Python's standard library and local files. No LLM call is spent writing, merging, or retrieving rules, and every rule has a status and origin you can inspect with `list`, then disable or delete.
 
-That is the line between this and its neighbours. Memory layers that absorb observations automatically can drift without anyone signing off on the change. Harness frameworks that edit configuration on their own change the ground rules while you are mid-task. Pressure Repair keeps memory deliberately plain: human-approved text, stored locally, loaded under a cap, with no implicit drift.
+That is the line between this and its neighbours. Memory layers that absorb observations automatically can drift without anyone signing off on the change. Harness frameworks that edit configuration on their own change the ground rules while you are mid-task. EchoBack keeps memory deliberately plain: human-approved text, stored locally, loaded under a cap, with no implicit drift.
 
 > **Version note:** the latest Release is **v0.8.5**. It is a review-fix release on top of the previous release: it keeps scoped rule evidence and metadata, managed-block sync, reliable correction capture, and hybrid retrieval injection (2 resident + up to 3 dynamic rules) with deterministic ranking, session mute, and injection fingerprints, and fixes review findings in trigger counting and resident deduplication, cross-language whitespace normalization, Python 3.10 version-guard bypass, sync tag/file hit parity, CLI and prompt mute/unmute contracts (including session unmute feedback while globally muted and U+FEFF-safe command parsing), Codex Windows hook command probing, zero-rule fingerprint logging, and unchanged-scope hint wording. It requires Python 3.12-3.13 and includes 168 regression tests.
 
@@ -47,7 +47,7 @@ Approved rule on file: never edit generated files; change the source and rebuild
 Editing the source template instead, then regenerating.
 ```
 
-Pressure Repair is designed to make models:
+EchoBack is designed to make models:
 
 - Inspect the original goal and current deliverable instead of reacting to tone alone.
 - Separate real defects from unsupported accusations.
@@ -58,15 +58,15 @@ Pressure Repair is designed to make models:
 
 It does not make every model equally capable, remove the need for domain tools, or replace an agent's existing permissions and approval rules. It is not a film, image, writing, coding, or research production workflow.
 
-Pressure Repair is primarily an in-session feedback-repair protocol. Its optional rule layer stores rule text locally with `project` (default) or `global` scope. Only explicitly approved rules become active. Stage B can store a candidate as `suggested` before approval, but that candidate is not active. The helper does not capture raw conversation transcripts, update model weights, or learn on its own.
+EchoBack is primarily an in-session feedback-repair protocol. Its optional rule layer stores rule text locally with `project` (default) or `global` scope. Only explicitly approved rules become active. Stage B can store a candidate as `suggested` before approval, but that candidate is not active. The helper does not capture raw conversation transcripts, update model weights, or learn on its own.
 
 ## One package
 
-Pressure Repair ships as one package:
+EchoBack ships as one package:
 
-- The complete `skills/pressure-repair/` folder contains the recovery protocol, domain checks, and the local rule helper.
+- The complete `skills/echoback/` folder contains the recovery protocol, domain checks, and the local rule helper.
 - The plugin manifests and hooks under `.codex-plugin/`, `.claude-plugin/`, and `hooks/` load approved rules at session start. Stage B also listens to rework prompts and manages candidate suggestions.
-- Host adapters under [`adapters/`](adapters/README.md) provide the same injection and listening on WorkBuddy, DSH, and Antigravity. All hosts share one local rule store: `~/.pressure-repair/rules.json`.
+- Host adapters under [`adapters/`](adapters/README.md) provide the same injection and listening on WorkBuddy, DSH, and Antigravity. All hosts share one local rule store: `~/.echoback/rules.json`.
 
 The old Core/Plus split is retired: there is one package and one behavior identity.
 
@@ -76,7 +76,7 @@ The old Core/Plus split is retired: there is one package and one behavior identi
 
 For normal use, install the latest tagged Release. Use `main` only when testing
 unreleased changes. Install **one** form for your host: a plugin/adapter (hooks
-included) or a copy of `skills/pressure-repair/` (no automatic hooks). Do not
+included) or a copy of `skills/echoback/` (no automatic hooks). Do not
 install both.
 
 | Host | Recommended path | Status |
@@ -95,8 +95,8 @@ install both.
 For the current v0.8.5 Release:
 
 ```bash
-codex plugin marketplace add haikuist/pressure-repair --ref v0.8.5
-codex plugin add pressure-repair@pressure-repair
+codex plugin marketplace add haikuist/echoback --ref v0.8.5
+codex plugin add echoback@echoback
 codex plugin list
 ```
 
@@ -108,16 +108,16 @@ marketplace uses `.agents/plugins/marketplace.json`, the plugin manifest is
 
 #### Skill-only: no automatic hooks
 
-Copy the **complete** `skills/pressure-repair/` folder, preserving the folder name, to one of these locations:
+Copy the **complete** `skills/echoback/` folder, preserving the folder name, to one of these locations:
 
-- User scope: `~/.agents/skills/pressure-repair/`
-- Current repository: `.agents/skills/pressure-repair/`
+- User scope: `~/.agents/skills/echoback/`
+- Current repository: `.agents/skills/echoback/`
 
 Example for a fresh user-scope installation on Windows PowerShell:
 
 ```powershell
 New-Item -ItemType Directory -Force "$HOME\.agents\skills" | Out-Null
-Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.agents\skills\pressure-repair"
+Copy-Item -Recurse "C:\path\to\echoback\skills\echoback" "$HOME\.agents\skills\echoback"
 ```
 
 Start a new Codex session after copying. This path provides the recovery
@@ -133,8 +133,8 @@ automatically.
 Claude Code v2.1.337 or later can install a single-plugin repository directly. Type this command yourself in an interactive Claude Code terminal session:
 
 ```text
-/plugin marketplace add haikuist/pressure-repair
-/plugin install pressure-repair@pressure-repair
+/plugin marketplace add haikuist/echoback
+/plugin install echoback@echoback
 ```
 
 This installs the repository's current default branch at user scope and reloads plugins.  Verify installation from the shell:
@@ -150,7 +150,7 @@ Start a new session after installation to run the `SessionStart` hook. The plugi
 To test the exact v0.8.5 Release asset without a persistent installation:
 
 ```bash
-claude --plugin-url "https://github.com/haikuist/pressure-repair/releases/download/v0.8.5/pressure-repair-0.8.5.zip"
+claude --plugin-url "https://github.com/haikuist/echoback/releases/download/v0.8.5/echoback-0.8.5.zip"
 ```
 
 `--plugin-url` loads the archive for that session only. It does not install the
@@ -158,16 +158,16 @@ plugin for future sessions.
 
 #### Skill-only: no automatic hooks
 
-Copy the **complete** `skills/pressure-repair/` folder, preserving the folder name, to one of these locations:
+Copy the **complete** `skills/echoback/` folder, preserving the folder name, to one of these locations:
 
-- User scope: `~/.claude/skills/pressure-repair/`
-- Current project: `.claude/skills/pressure-repair/`
+- User scope: `~/.claude/skills/echoback/`
+- Current project: `.claude/skills/echoback/`
 
 Example for a fresh user-scope installation on Windows PowerShell:
 
 ```powershell
 New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
-Copy-Item -Recurse "C:\path\to\pressure-repair\skills\pressure-repair" "$HOME\.claude\skills\pressure-repair"
+Copy-Item -Recurse "C:\path\to\echoback\skills\echoback" "$HOME\.claude\skills\echoback"
 ```
 
 Start a new Claude Code session after copying. This path provides the recovery
@@ -187,30 +187,30 @@ README has the exact install steps for its host:
 - **DeepSeek Harness / DSH** (tested on 0.3.0-rc.4): Cordis bundle plus
   skill copy in [`adapters/dsh/`](adapters/dsh/README.md). Install through
   the DSH plugin manager; do not hand-edit the profile manifest. You can
-  also paste the repository URL `https://github.com/haikuist/pressure-repair`
+  also paste the repository URL `https://github.com/haikuist/echoback`
   directly into the plugin manager: the repository root declares `dsh.bundle`
   pointing at `adapters/dsh/cordis.patch.yml`.
 - **Antigravity** (tested on 2.41.3): native plugin in
   [`adapters/antigravity/`](adapters/antigravity/README.md). It is enabled
   by default after installation and runs its bundled hook with a
   `python3`/`python` fallback, so no machine-specific hook path is needed.
-  Use `agy plugin disable pressure-repair` if you want to keep it off.
+  Use `agy plugin disable echoback` if you want to keep it off.
 
 ### Other hosts
 
 No shipped adapter? Give your agent [ADAPTING.md](ADAPTING.md). It is the
-contract for adapting Pressure Repair to a new host: rule store format,
+contract for adapting EchoBack to a new host: rule store format,
 injection and candidate limits, ask-once behavior, marker verification,
 and skill-only degradation when the host has no hook events.
 
 ### Post-install check
 
 1. **Host sees the package:** run the host's plugin-list command (for example
-   `codex plugin list` or `agy plugin list`). Confirm Pressure Repair is listed
+   `codex plugin list` or `agy plugin list`). Confirm EchoBack is listed
    with the expected enabled state. Fresh Antigravity installs are enabled by
    default; keep it disabled if you intentionally disabled it.
 2. **Run the helper diagnostics:** from the project root, run
-   `python "<plugin>/skills/pressure-repair/scripts/repair_rules.py" doctor --project .`
+   `python "<plugin>/skills/echoback/scripts/repair_rules.py" doctor --project .`
    and `status --project .` (use `python3` where needed). `doctor` should report
    `"ok": true` and `"fail": 0`; a `hook_environment` warning is normal when
    run from a shell outside the host. All-zero counts are also normal in a fresh
@@ -228,9 +228,9 @@ Give your AI the repository URL and your host. Unless you explicitly ask for
 `main`, it should install the latest tagged Release:
 
 ```text
-Read the pressure-repair repository and its README. Install one pressure-repair
+Read the echoback repository and its README. Install one echoback
 package for my host: use the plugin or shipped adapter and its hooks on a
-plugin-capable host, or copy the complete skills/pressure-repair folder on a
+plugin-capable host, or copy the complete skills/echoback folder on a
 skill-only setup. If no adapter exists for my host, follow ADAPTING.md.
 Use the latest tagged Release unless I explicitly ask for main. Do not install
 both forms. Keep rules local. After installation, run the helper's doctor and
@@ -239,23 +239,23 @@ status commands when available and report any failed checks.
 
 ## Rule management quick reference
 
-The helper is `skills/pressure-repair/scripts/repair_rules.py` inside the installed package. Run commands from the current project root; `--project` defaults to the current directory.
+The helper is `skills/echoback/scripts/repair_rules.py` inside the installed package. Run commands from the current project root; `--project` defaults to the current directory.
 
 For plugin installations, replace the example path below with the actual plugin root reported by your host. For manual user-scope installations, the helper is normally under:
 
-- Codex: `~/.agents/skills/pressure-repair/scripts/repair_rules.py`
-- Claude Code: `~/.claude/skills/pressure-repair/scripts/repair_rules.py`
+- Codex: `~/.agents/skills/echoback/scripts/repair_rules.py`
+- Claude Code: `~/.claude/skills/echoback/scripts/repair_rules.py`
 
 Bash setup:
 
 ```bash
-RULES="/absolute/path/to/skills/pressure-repair/scripts/repair_rules.py"
+RULES="/absolute/path/to/skills/echoback/scripts/repair_rules.py"
 ```
 
 PowerShell setup:
 
 ```powershell
-$RULES = "C:\absolute\path\to\skills\pressure-repair\scripts\repair_rules.py"
+$RULES = "C:\absolute\path\to\skills\echoback\scripts\repair_rules.py"
 ```
 
 The table uses Bash syntax. In PowerShell, use `python $RULES` instead of `python "$RULES"`. Use your installed Python 3.12 or 3.13 command (`python` or `python3`); Python 3.14 is not yet supported or tested.
@@ -276,7 +276,7 @@ The table uses Bash syntax. In PowerShell, use `python $RULES` instead of `pytho
 | Preview hybrid injection (2 resident + up to 3 dynamic) for a task context | `python "$RULES" retrieve [--prompt TEXT] [--file PATH] [--command SHELL] [--tag TAG] [--dry-run]` |
 | Mute a rule for the current session without deleting it | `python "$RULES" mute rule-... once --session ID` |
 | Clear a session mute | `python "$RULES" unmute rule-... [--session ID]` |
-| Project approved rules into a managed block in `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or `.pressure-repair/RULES.md` | `python "$RULES" sync [--target NAME] [--tag TAG] [--file PATH] [--project-only] [--dry-run]` |
+| Project approved rules into a managed block in `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or `.echoback/RULES.md` | `python "$RULES" sync [--target NAME] [--tag TAG] [--file PATH] [--project-only] [--dry-run]` |
 
 Add `--project "/path/to/project"` when you need to identify a project explicitly. Approving a rule or narrowing an existing rule to `project` scope rejects a rule owned by another project; run from that project or pass its path. `--global` is shorthand for `--scope global`. Global rules apply across projects and keep `project_id` as their originating project.
 
@@ -285,11 +285,11 @@ included from the v0.7.0 Release onward.
 
 `sync` projects the approved rules that apply to the current project (project-local
 plus `global`; `--project-only` excludes global) into a managed block in an
-existing `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or `.pressure-repair/RULES.md`.
+existing `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or `.echoback/RULES.md`.
 It keeps at most five rules, ordered by `seen_count` then `last_triggered_at`;
 rules whose `tags`/`file_globs` match `--tag`/`--file` context hints take the
-priority slots. The block is delimited by `<!-- pressure-repair:start count=N
-sha256=... -->` and `<!-- pressure-repair:end -->`; an unchanged `sha256` writes
+priority slots. The block is delimited by `<!-- echoback:start count=N
+sha256=... -->` and `<!-- echoback:end -->`; an unchanged `sha256` writes
 nothing, a corrupt marker aborts with its line number, and a missing target is
 created only when named with `--target`. Credentials and privacy data (tokens,
 keys, emails, home paths, IPv4 addresses) are redacted with warnings instead of
@@ -311,22 +311,22 @@ Important command behavior:
 
 ## Use it with another workflow
 
-Pressure Repair supplements domain-specific skills:
+EchoBack supplements domain-specific skills:
 
 ```text
 Domain workflow creates or edits
 → user reports failure
-→ Pressure Repair defines the bounded repair
+→ EchoBack defines the bounded repair
 → domain workflow executes and verifies it
 ```
 
-The domain skill continues to own technical production, rendering, tests, source checks, and other required steps. Pressure Repair decides what the failure means, what may change, what must be preserved, and when work returns to the domain workflow.
+The domain skill continues to own technical production, rendering, tests, source checks, and other required steps. EchoBack decides what the failure means, what may change, what must be preserved, and when work returns to the domain workflow.
 
 Example instruction:
 
 ```text
 Use my writing workflow to make the document. When I reject the result or report a
-repeated failure, apply pressure-repair to determine the minimum repair scope,
+repeated failure, apply echoback to determine the minimum repair scope,
 then return to the writing workflow to execute and verify it.
 ```
 
@@ -338,7 +338,7 @@ Do not trigger it for ordinary local edits such as "make the title shorter."
 
 ## Approved and candidate rework rules
 
-A rule is a short if-then statement with scope `project` (default) or `global`, stored locally by `skills/pressure-repair/scripts/repair_rules.py`. `project` rules apply only in their project; `global` rules apply across projects, with `project_id` recording the originating project. Legacy rules without a `scope` field default to `project`.
+A rule is a short if-then statement with scope `project` (default) or `global`, stored locally by `skills/echoback/scripts/repair_rules.py`. `project` rules apply only in their project; `global` rules apply across projects, with `project_id` recording the originating project. Legacy rules without a `scope` field default to `project`.
 
 | Status | Meaning | Active? |
 | --- | --- | --- |
@@ -360,17 +360,17 @@ Stage B behavior:
 - Rules carry evidence metadata: `seen_count` counts repeated trigger evidence (repeated matching candidates increment it; active rules increment when matched during a rework prompt, refreshing `updated_at`) and `source` marks `user` for explicit adds or `hook-candidate` for hook-suggested candidates. Legacy rules without these fields default to `seen_count: 1` and `source: user`; valid legacy `origin` values are honored (`origin: hook` maps to `hook-candidate`), while unknown or invalid source values fall back to a valid `origin`, then `user`. Retrieval metadata adds `always` (default `false`), `reinforce_count` (falls back to `seen_count`), and `hits` (default `0`).
 - One-click correction: `mute <rule-id> once --session ID` (CLI or a prompt line) blocks that rule for that session without deleting it, and `unmute <rule-id>` clears it across all sessions (or pass `--session ID` for one session). CLI `once` without `--session` and `--session` without `once` are both rejected instead of changing scope silently; prompt hooks handle `mute`/`unmute` with a one-line confirmation or error. Each injection decision writes one minimal fingerprint line (including `[pr: injected 0 rules]`) to `injection.log`, so injection behavior is traceable. The current user instruction always stays highest priority.
 
-The current user instruction always overrides stored rules. If a stored rule conflicts with it, the agent must disclose the conflict and ask whether to disable the old rule. Pressure Repair does not claim to resolve every possible conflict between multiple stored rules automatically; use `list`, then disable or delete the unwanted rule.
+The current user instruction always overrides stored rules. If a stored rule conflicts with it, the agent must disclose the conflict and ask whether to disable the old rule. EchoBack does not claim to resolve every possible conflict between multiple stored rules automatically; use `list`, then disable or delete the unwanted rule.
 
 ### Where rules are stored
 
 The helper selects the first available location in this order:
 
 1. `PRESSURE_REPAIR_RULES_FILE`: the complete override path to the JSON file.
-2. Default: `~/.pressure-repair/rules.json`.
+2. Default: `~/.echoback/rules.json`.
 
 If an older host-sandbox store exists at `$CLAUDE_PLUGIN_DATA/rules.json`,
-`$PLUGIN_DATA/rules.json`, or `$CODEX_HOME/pressure-repair/rules.json` and the
+`$PLUGIN_DATA/rules.json`, or `$CODEX_HOME/echoback/rules.json` and the
 home store does not exist, the helper copies the legacy store once to the home
 store. An existing home store is never overwritten; `doctor` reports detected
 legacy stores.
@@ -389,8 +389,8 @@ a claim that 1.0 has shipped.
 
 ## Trial feedback
 
-If you try Pressure Repair, please share what actually happened in
-[GitHub Issues](https://github.com/haikuist/pressure-repair/issues) —
+If you try EchoBack, please share what actually happened in
+[GitHub Issues](https://github.com/haikuist/echoback/issues) —
 including cases where it did not help. Please include:
 
 - which host you used (for example Codex, Claude Code, WorkBuddy, DSH, or Antigravity);
@@ -403,11 +403,11 @@ trial-feedback entry point, not a claim of effectiveness.
 
 ## Repository contents
 
-- [`skills/pressure-repair/SKILL.md`](skills/pressure-repair/SKILL.md): recovery protocol, domain checks, and approved-rule behavior.
-- [`skills/pressure-repair/scripts/repair_rules.py`](skills/pressure-repair/scripts/repair_rules.py): local rule storage, file locking, candidate handling, hook context, and `status`/`doctor` diagnostics.
-- [`skills/pressure-repair/agents/openai.yaml`](skills/pressure-repair/agents/openai.yaml): Skill UI metadata.
+- [`skills/echoback/SKILL.md`](skills/echoback/SKILL.md): recovery protocol, domain checks, and approved-rule behavior.
+- [`skills/echoback/scripts/repair_rules.py`](skills/echoback/scripts/repair_rules.py): local rule storage, file locking, candidate handling, hook context, and `status`/`doctor` diagnostics.
+- [`skills/echoback/agents/openai.yaml`](skills/echoback/agents/openai.yaml): Skill UI metadata.
 - [`.codex-plugin/plugin.json`](.codex-plugin/plugin.json), [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json), and [`hooks/codex-hooks.json`](hooks/codex-hooks.json): plugin packaging and hooks.
-- [`adapters/`](adapters/README.md): tested WorkBuddy, DSH, and Antigravity adapters sharing `~/.pressure-repair/rules.json`.
+- [`adapters/`](adapters/README.md): tested WorkBuddy, DSH, and Antigravity adapters sharing `~/.echoback/rules.json`.
 - [`ADAPTING.md`](ADAPTING.md): self-adaptation contract for hosts without a shipped adapter.
 - [`docs/tested-environments.md`](docs/tested-environments.md): lightweight host compatibility checklist.
 - [`docs/1.0-contract.md`](docs/1.0-contract.md): stability contract and gates for reaching 1.0.

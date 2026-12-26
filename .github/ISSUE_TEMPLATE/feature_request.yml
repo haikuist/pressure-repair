@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Pressure Repair is a recovery layer, not a domain production workflow.
-        Pressure Repair 是恢复层，不是领域生产工作流。建议应说明具体失败或缺口，不要求模型自动训练或自动进化。
+        EchoBack is a recovery layer, not a domain production workflow.
+        EchoBack 是恢复层，不是领域生产工作流。建议应说明具体失败或缺口，不要求模型自动训练或自动进化。
   - type: textarea
     id: problem
     attributes:

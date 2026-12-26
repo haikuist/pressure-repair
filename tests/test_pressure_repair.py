@@ -1,4 +1,4 @@
-"""Standard-library regression tests for Pressure Repair's local rule helper.
+"""Standard-library regression tests for EchoBack's local rule helper.
 
 All tests point HOME/USERPROFILE at a temporary directory and call
 ``repair_rules.main([...])`` directly unless a test specifically exercises
@@ -24,7 +24,7 @@ from unittest import mock
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SCRIPT_PATH = REPO_ROOT / "skills" / "pressure-repair" / "scripts" / "repair_rules.py"
+SCRIPT_PATH = REPO_ROOT / "skills" / "echoback" / "scripts" / "repair_rules.py"
 
 
 def _load_repair_rules():
@@ -72,7 +72,7 @@ class RepairRulesTests(unittest.TestCase):
 
     @property
     def store_path(self) -> Path:
-        return self.home / ".pressure-repair" / "rules.json"
+        return self.home / ".echoback" / "rules.json"
 
     def run_main(self, args: list[str], stdin: str = "") -> tuple[int, str, str]:
         stdout = io.StringIO()
@@ -1109,7 +1109,7 @@ process.stdout.write(JSON.stringify({
         legacy = (
             Path(self._temp.name)
             / "codex-home"
-            / "pressure-repair"
+            / "echoback"
             / "rules.json"
         )
         self.seed_store_at(legacy, self.project_a, "keep the legacy codex rule")
@@ -1403,7 +1403,7 @@ process.stdout.write(JSON.stringify({
             )
 
     def test_doctor_reports_legacy_store_without_modifying_files(self) -> None:
-        legacy = Path(self._temp.name) / "codex-home" / "pressure-repair" / "rules.json"
+        legacy = Path(self._temp.name) / "codex-home" / "echoback" / "rules.json"
         self.seed_store_at(legacy, self.project_a, "keep the legacy codex rule")
         codex_home = legacy.parents[1]
         with mock.patch.dict(os.environ, {"CODEX_HOME": str(codex_home)}):
@@ -1912,7 +1912,7 @@ process.stdout.write(JSON.stringify({
             "CLAUDE_PLUGIN_DATA": str(legacy.parent),
             "PRESSURE_REPAIR_RULES_FILE": None,
         }
-        expected_home = js_home / ".pressure-repair" / "rules.json"
+        expected_home = js_home / ".echoback" / "rules.json"
         results = self.run_dsh_ops(
             [{"name": "storePath", "args": [{}]}], extra_env=env
         )
@@ -1969,7 +1969,7 @@ process.stdout.write(JSON.stringify({
         claude_dir.mkdir(parents=True)
         claude_file.write_text(store_a, encoding="utf-8")
         codex_home = Path(self._temp.name) / "semantic-b"
-        codex_file = codex_home / "pressure-repair" / "rules.json"
+        codex_file = codex_home / "echoback" / "rules.json"
         codex_file.parent.mkdir(parents=True)
         codex_file.write_text(store_b, encoding="utf-8")
         legacy_env = {
@@ -1980,7 +1980,7 @@ process.stdout.write(JSON.stringify({
         py_home_file = (
             Path(self._temp.name)
             / "py-semantic-home"
-            / ".pressure-repair"
+            / ".echoback"
             / "rules.json"
         )
         with mock.patch.dict(os.environ, legacy_env):
@@ -2019,7 +2019,7 @@ process.stdout.write(JSON.stringify({
             [{"name": "storePath", "args": [{}]}], extra_env=env
         )
         self.assertTrue(results[0]["ok"], results[0])
-        js_home_file = js_home / ".pressure-repair" / "rules.json"
+        js_home_file = js_home / ".echoback" / "rules.json"
         self.assertTrue(js_home_file.exists())
         self.assertEqual(
             json.loads(js_home_file.read_text(encoding="utf-8"))["rules"][0]["then"],
@@ -2040,7 +2040,7 @@ process.stdout.write(JSON.stringify({
         py_conflict_home = (
             Path(self._temp.name)
             / "py-conflict-home"
-            / ".pressure-repair"
+            / ".echoback"
             / "rules.json"
         )
         with mock.patch.dict(os.environ, legacy_env):
@@ -2063,7 +2063,7 @@ process.stdout.write(JSON.stringify({
         )
         self.assertTrue(results[0]["ok"], results[0])
         self.assertFalse(
-            (js_conflict_home / ".pressure-repair" / "rules.json").exists()
+            (js_conflict_home / ".echoback" / "rules.json").exists()
         )
 
     def test_dsh_js_migration_uses_shared_lock_and_exclusive_create(self) -> None:
@@ -2082,7 +2082,7 @@ process.stdout.write(JSON.stringify({
         )
         js_home = Path(self._temp.name) / "js-lock-home"
         js_home.mkdir()
-        home_file = js_home / ".pressure-repair" / "rules.json"
+        home_file = js_home / ".echoback" / "rules.json"
         home_file.parent.mkdir(parents=True)
         lock_file = Path(f"{home_file}.lock")
         lock_file.write_text("other-owner\n", encoding="utf-8")
@@ -2147,7 +2147,7 @@ process.stdout.write(JSON.stringify({
         legacy_before = legacy.read_text(encoding="utf-8")
         js_home = Path(self._temp.name) / "js-suggest-lock-home"
         js_home.mkdir()
-        home_file = js_home / ".pressure-repair" / "rules.json"
+        home_file = js_home / ".echoback" / "rules.json"
         home_file.parent.mkdir(parents=True)
         lock_file = Path(f"{home_file}.lock")
         lock_file.write_text("other-owner\n", encoding="utf-8")
@@ -2236,7 +2236,7 @@ process.stdout.write(JSON.stringify({
         claude_dir.mkdir(parents=True)
         claude_file.write_text(store_a, encoding="utf-8")
         codex_home = Path(self._temp.name) / "bigint-b"
-        codex_file = codex_home / "pressure-repair" / "rules.json"
+        codex_file = codex_home / "echoback" / "rules.json"
         codex_file.parent.mkdir(parents=True)
         codex_file.write_text(store_b, encoding="utf-8")
         legacy_env = {
@@ -2247,7 +2247,7 @@ process.stdout.write(JSON.stringify({
         py_home_file = (
             Path(self._temp.name)
             / "py-bigint-home"
-            / ".pressure-repair"
+            / ".echoback"
             / "rules.json"
         )
         with mock.patch.dict(os.environ, legacy_env):
@@ -2270,7 +2270,7 @@ process.stdout.write(JSON.stringify({
             [{"name": "storePath", "args": [{}]}], extra_env=env
         )
         self.assertTrue(results[0]["ok"], results[0])
-        js_home_file = js_home / ".pressure-repair" / "rules.json"
+        js_home_file = js_home / ".echoback" / "rules.json"
         self.assertFalse(js_home_file.exists())
         self.assertFalse(Path(f"{js_home_file}.lock").exists())
 
@@ -2281,7 +2281,7 @@ process.stdout.write(JSON.stringify({
             single_py_home = (
                 Path(self._temp.name)
                 / "py-bigint-single-home"
-                / ".pressure-repair"
+                / ".echoback"
                 / "rules.json"
             )
             self.assertEqual(
@@ -2301,7 +2301,7 @@ process.stdout.write(JSON.stringify({
         )
         self.assertTrue(results[0]["ok"], results[0])
         self.assertFalse(
-            (js_home_single / ".pressure-repair" / "rules.json").exists()
+            (js_home_single / ".echoback" / "rules.json").exists()
         )
 
     def test_cross_contract_paths_home_realpath_and_trim(self) -> None:
@@ -2329,7 +2329,7 @@ process.stdout.write(JSON.stringify({
         with mock.patch.dict(os.environ, blank_env):
             py_path, py_source = RR._store_location()
         expected_default = (
-            custom_home / ".pressure-repair" / "rules.json"
+            custom_home / ".echoback" / "rules.json"
         ).resolve()
         self.assertEqual(py_source, "default")
         self.assertEqual(py_path.resolve(), expected_default)
@@ -2420,7 +2420,7 @@ process.stdout.write(JSON.stringify({
             [{"name": "storePath", "args": [{}]}], extra_env=legacy_env
         )
         self.assertTrue(results[0]["ok"], results[0])
-        migrated = custom_home / ".pressure-repair" / "rules.json"
+        migrated = custom_home / ".echoback" / "rules.json"
         self.assertTrue(migrated.exists())
         self.assertEqual(
             json.loads(migrated.read_text(encoding="utf-8"))["rules"][0]["then"],
@@ -2730,7 +2730,7 @@ process.stdout.write(JSON.stringify({
             {"role": "user", "content": "latest plain string"},
             {
                 "role": "user",
-                "source": {"kind": "pressure-repair"},
+                "source": {"kind": "echoback"},
                 "content": [{"type": "text", "text": "injected"}],
             },
         ]
@@ -2787,7 +2787,7 @@ process.stdout.write(JSON.stringify({
         legacy = (
             Path(self._temp.name)
             / "lock-legacy"
-            / "pressure-repair"
+            / "echoback"
             / "rules.json"
         )
         self.seed_store_at(legacy, self.project_a, "keep the legacy locked rule")
@@ -2963,7 +2963,7 @@ process.stdout.write(JSON.stringify({
             str(Path(self._temp.name) / "claude-data"),
         )
 
-        log_path = self.home / ".pressure-repair" / "hook-log.jsonl"
+        log_path = self.home / ".echoback" / "hook-log.jsonl"
         wb._log("SessionStart", str(self.project_a), "{}")
         self.assertFalse(log_path.exists())
         with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_DEBUG": "1"}):
@@ -3007,7 +3007,7 @@ process.stdout.write(JSON.stringify({
                 os.environ.get("CLAUDE_PLUGIN_DATA"),
                 str(Path(self._temp.name) / "claude-data"),
             )
-        state_path = self.home / ".pressure-repair" / "antigravity-seen.json"
+        state_path = self.home / ".echoback" / "antigravity-seen.json"
         self.assertTrue(ag._seen_once("conv-1", "prompt one", RR))
         self.assertFalse(ag._seen_once("conv-1", "prompt one", RR))
         self.assertTrue(state_path.exists())
@@ -3054,7 +3054,7 @@ process.stdout.write(JSON.stringify({
         ag_home = Path(self._temp.name) / "ag-home"
         ag_home.mkdir()
         codex_home = Path(self._temp.name) / "ag-codex-home"
-        ag_legacy = codex_home / "pressure-repair" / "rules.json"
+        ag_legacy = codex_home / "echoback" / "rules.json"
         self.seed_store_at(ag_legacy, self.project_a, "keep antigravity legacy")
         ag_env = {
             "HOME": str(ag_home),
@@ -3078,7 +3078,7 @@ process.stdout.write(JSON.stringify({
                 with contextlib.redirect_stdout(stdout):
                     code = ag.main(["pr_hook.py", "SessionStart"])
         self.assertEqual(code, 0)
-        ag_store = ag_home / ".pressure-repair" / "rules.json"
+        ag_store = ag_home / ".echoback" / "rules.json"
         self.assertTrue(ag_store.exists())
         self.assertEqual(
             json.loads(ag_store.read_text(encoding="utf-8"))["rules"][0]["then"],
@@ -3110,7 +3110,7 @@ process.stdout.write(JSON.stringify({
                 windows.index('python3 -c "import sys"'),
             )
             self.assertIn("& $py -X utf8", windows)
-            self.assertIn("$env:PLUGIN_ROOT/skills/pressure-repair/scripts/repair_rules.py", windows)
+            self.assertIn("$env:PLUGIN_ROOT/skills/echoback/scripts/repair_rules.py", windows)
             self.assertIn(subcommand, windows)
             self.assertIn("$LASTEXITCODE", windows)
 
@@ -3136,7 +3136,7 @@ process.stdout.write(JSON.stringify({
                     timeout=20,
                 )
             else:
-                direct = f'"{sys.executable}" -X utf8 "{REPO_ROOT}/skills/pressure-repair/scripts/repair_rules.py" {subcommand}'
+                direct = f'"{sys.executable}" -X utf8 "{REPO_ROOT}/skills/echoback/scripts/repair_rules.py" {subcommand}'
                 proc = subprocess.run(
                     direct,
                     shell=True,
@@ -3626,7 +3626,7 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(code, 0, out + err)
         checks = {c["name"]: c for c in json.loads(out)["checks"]}
         self.assertEqual(checks["rule_store_write"]["status"], "pass")
-        leftovers = list(self.home.rglob(".pressure-repair-write-test.*"))
+        leftovers = list(self.home.rglob(".echoback-write-test.*"))
         self.assertEqual(leftovers, [])
         with mock.patch.object(
             RR.tempfile, "mkstemp", side_effect=PermissionError("denied")
@@ -3733,7 +3733,7 @@ process.stdout.write(JSON.stringify({
         a_file = a_dir / "rules.json"
         self.write_rule_store(a_file, [base_rule])
         b_dir = Path(self._temp.name) / "legacy-seen-b"
-        b_file = b_dir / "pressure-repair" / "rules.json"
+        b_file = b_dir / "echoback" / "rules.json"
         b_file.parent.mkdir(parents=True)
         raw_b = json.dumps(
             {"version": 1, "rules": [{**base_rule, "seen_count": 2.0}]},
@@ -6871,9 +6871,9 @@ process.stdout.write(JSON.stringify({
         self.assertIn("# Alpha project", text)
         self.assertIn("Existing notes.", text)
         self.assertIn(
-            f"<!-- pressure-repair:start count=2 sha256={report['sha256']} -->", text
+            f"<!-- echoback:start count=2 sha256={report['sha256']} -->", text
         )
-        self.assertIn("<!-- pressure-repair:end -->", text)
+        self.assertIn("<!-- echoback:end -->", text)
         self.assertIn("- keep the approved table", text)
         self.assertIn("- keep the global checklist", text)
         self.assertNotIn("keep the disabled rule", text)
@@ -6882,11 +6882,11 @@ process.stdout.write(JSON.stringify({
         lines = text.splitlines()
         start = next(
             i for i, line in enumerate(lines)
-            if line.startswith("<!-- pressure-repair:start")
+            if line.startswith("<!-- echoback:start")
         )
         end = next(
             i for i, line in enumerate(lines)
-            if line.strip() == "<!-- pressure-repair:end -->"
+            if line.strip() == "<!-- echoback:end -->"
         )
         body = "\n".join(lines[start + 1:end]) + "\n"
         self.assertEqual(
@@ -6919,7 +6919,7 @@ process.stdout.write(JSON.stringify({
 
     def test_sync_corrupt_markers_abort_with_line_number_and_no_write(self) -> None:
         target = self.project_a / "CLAUDE.md"
-        start_only = "line1\n<!-- pressure-repair:start count=1 sha256=abcd1234 -->\n- old\n"
+        start_only = "line1\n<!-- echoback:start count=1 sha256=abcd1234 -->\n- old\n"
         target.write_text(start_only, encoding="utf-8")
         code, out, err = self.run_main(
             ["sync", "--project", str(self.project_a), "--target", "CLAUDE.md"]
@@ -6931,9 +6931,9 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(target.read_text(encoding="utf-8"), start_only)
 
         duplicate = (
-            "<!-- pressure-repair:start count=1 sha256=abcd1234 -->\n"
-            "<!-- pressure-repair:start count=1 sha256=abcd1234 -->\n"
-            "<!-- pressure-repair:end -->\n"
+            "<!-- echoback:start count=1 sha256=abcd1234 -->\n"
+            "<!-- echoback:start count=1 sha256=abcd1234 -->\n"
+            "<!-- echoback:end -->\n"
         )
         target.write_text(duplicate, encoding="utf-8")
         code, out, err = self.run_main(
@@ -6944,7 +6944,7 @@ process.stdout.write(JSON.stringify({
         self.assertIn("duplicate start marker at line 2", error)
         self.assertEqual(target.read_text(encoding="utf-8"), duplicate)
 
-        end_only = "text\n<!-- pressure-repair:end -->\n"
+        end_only = "text\n<!-- echoback:end -->\n"
         target.write_text(end_only, encoding="utf-8")
         code, out, err = self.run_main(
             ["sync", "--project", str(self.project_a), "--target", "CLAUDE.md"]
@@ -7246,7 +7246,7 @@ process.stdout.write(JSON.stringify({
         )
         self.assertEqual(code, 0, err)
         first = target.read_bytes()
-        self.assertIn(b"<!-- pressure-repair:start", first)
+        self.assertIn(b"<!-- echoback:start", first)
         self.assertNotIn(b"\n", first.replace(b"\r\n", b""))
 
         target.write_bytes(first + b"\r\nafter-text\r\n")
@@ -7340,7 +7340,7 @@ process.stdout.write(JSON.stringify({
         self.assertIn("keep the shared global note", text)
 
         # Corrupt marker parity: both sides abort with the same message.
-        corrupt = "intro\n<!-- pressure-repair:start count=1 sha256=abcd1234 -->\n- stale\n"
+        corrupt = "intro\n<!-- echoback:start count=1 sha256=abcd1234 -->\n- stale\n"
         claude.write_text(corrupt, encoding="utf-8")
         code, out, err = self.run_main(
             ["sync", "--project", str(self.project_b), "--target", "CLAUDE.md"]
@@ -7374,7 +7374,7 @@ process.stdout.write(JSON.stringify({
         project_arg = str(self.project_a)
         claude = self.project_a / "CLAUDE.md"
         agents = self.project_a / "AGENTS.md"
-        rules_file = self.project_a / ".pressure-repair" / "RULES.md"
+        rules_file = self.project_a / ".echoback" / "RULES.md"
         cursor = self.project_a / ".cursorrules"
         original_claude = b"\xef\xbb\xbf# Top\r\n\r\nnotes without newline"
         original_agents = b"# Agents\r\n\r\nnotes"
@@ -7383,13 +7383,13 @@ process.stdout.write(JSON.stringify({
             claude.write_bytes(original_claude)
             agents.write_bytes(original_agents)
             cursor.unlink(missing_ok=True)
-            if (self.project_a / ".pressure-repair").exists():
-                shutil.rmtree(self.project_a / ".pressure-repair")
+            if (self.project_a / ".echoback").exists():
+                shutil.rmtree(self.project_a / ".echoback")
 
         reset_targets()
         args = [
             "sync", "--project", project_arg,
-            "--target", "auto", "--target", ".pressure-repair/RULES.md",
+            "--target", "auto", "--target", ".echoback/RULES.md",
         ]
         code, out, err = self.run_main(args)
         self.assertEqual(code, 0, err)
@@ -7401,7 +7401,7 @@ process.stdout.write(JSON.stringify({
                 "CLAUDE.md": "written",
                 "AGENTS.md": "written",
                 ".cursorrules": "skipped",
-                ".pressure-repair/RULES.md": "created",
+                ".echoback/RULES.md": "created",
             },
         )
         self.assertTrue(claude.read_bytes().startswith(b"\xef\xbb\xbf"))
@@ -7409,8 +7409,8 @@ process.stdout.write(JSON.stringify({
         self.assertIn(b"keep the managed block rule", claude_body)
         self.assertNotIn(b"\n", claude_body.replace(b"\r\n", b""))
         self.assertTrue(claude_body.startswith(b"# Top\r\n\r\nnotes without newline"))
-        self.assertIn(b"<!-- pressure-repair:start count=1 sha256=", claude_body)
-        self.assertTrue(agents.read_bytes().endswith(b"<!-- pressure-repair:end -->\r\n"))
+        self.assertIn(b"<!-- echoback:start count=1 sha256=", claude_body)
+        self.assertTrue(agents.read_bytes().endswith(b"<!-- echoback:end -->\r\n"))
         self.assertNotIn(b"\n", agents.read_bytes().replace(b"\r\n", b""))
         self.assertTrue(rules_file.exists())
         self.assertFalse(rules_file.read_bytes().startswith(b"\xef\xbb\xbf"))
@@ -7418,7 +7418,7 @@ process.stdout.write(JSON.stringify({
         py_files = {
             "CLAUDE.md": claude.read_bytes(),
             "AGENTS.md": agents.read_bytes(),
-            ".pressure-repair/RULES.md": rules_file.read_bytes(),
+            ".echoback/RULES.md": rules_file.read_bytes(),
         }
 
         # Second run is a zero-write no-op for existing targets and still skips missing auto target.
@@ -7428,7 +7428,7 @@ process.stdout.write(JSON.stringify({
         rerun = {item["target"]: item["status"] for item in json.loads(out)["targets"]}
         self.assertEqual(rerun["CLAUDE.md"], "unchanged")
         self.assertEqual(rerun["AGENTS.md"], "unchanged")
-        self.assertEqual(rerun[".pressure-repair/RULES.md"], "unchanged")
+        self.assertEqual(rerun[".echoback/RULES.md"], "unchanged")
         self.assertEqual(rerun[".cursorrules"], "skipped")
         for path, data in before.items():
             self.assertEqual(path.read_bytes(), data)
@@ -7446,7 +7446,7 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(out)["targets"][0]["status"], "written")
         repaired = claude.read_bytes()
-        self.assertEqual(repaired.count(b"<!-- pressure-repair:start"), 1)
+        self.assertEqual(repaired.count(b"<!-- echoback:start"), 1)
         self.assertIn(f"count=1 sha256={py_report['sha256']}".encode(), repaired)
         self.assertNotIn(b"count=9 sha256=00000000", repaired)
 
@@ -7461,7 +7461,7 @@ process.stdout.write(JSON.stringify({
                     "args": [
                         {"rulesFile": str(self.store_path)},
                         project_arg,
-                        {"targets": ["auto", ".pressure-repair/RULES.md"]},
+                        {"targets": ["auto", ".echoback/RULES.md"]},
                     ],
                 }
             ]
@@ -7476,7 +7476,7 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(js_report["count"], py_report["count"])
         self.assertEqual(claude.read_bytes(), py_files["CLAUDE.md"])
         self.assertEqual(agents.read_bytes(), py_files["AGENTS.md"])
-        self.assertEqual(rules_file.read_bytes(), py_files[".pressure-repair/RULES.md"])
+        self.assertEqual(rules_file.read_bytes(), py_files[".echoback/RULES.md"])
 
     def test_sync_corrupt_markers_invalid_utf8_and_atomic_targets_parity(self) -> None:
         project = RR.project_identity(str(self.project_a.resolve()))
@@ -7494,23 +7494,23 @@ process.stdout.write(JSON.stringify({
         config = {"rulesFile": str(self.store_path)}
         corrupt_cases = [
             (
-                "x\n<!-- pressure-repair:start count=1 sha256=abcd1234 -->\n- old\n"
-                "<!-- pressure-repair:end -->\n<!-- pressure-repair:end -->\n",
+                "x\n<!-- echoback:start count=1 sha256=abcd1234 -->\n- old\n"
+                "<!-- echoback:end -->\n<!-- echoback:end -->\n",
                 "duplicate end marker at line 5",
             ),
             (
-                "a\n<!-- pressure-repair:end -->\nb\n"
-                "<!-- pressure-repair:start count=1 sha256=abcd1234 -->\n",
+                "a\n<!-- echoback:end -->\nb\n"
+                "<!-- echoback:start count=1 sha256=abcd1234 -->\n",
                 "end marker at line 2 appears before start marker at line 4",
             ),
             (
-                "intro\n<!-- pressure-repair:start count=1 sha256=NOTHEX -->\n"
-                "- old\n<!-- pressure-repair:end -->\n",
+                "intro\n<!-- echoback:start count=1 sha256=NOTHEX -->\n"
+                "- old\n<!-- echoback:end -->\n",
                 "malformed start marker at line 2",
             ),
             (
-                "intro\n<!-- pressure-repair:start count=1 sha256=abcd1234 -->\n"
-                "- old\n<!-- pressure-repair:end --> trailing\n",
+                "intro\n<!-- echoback:start count=1 sha256=abcd1234 -->\n"
+                "- old\n<!-- echoback:end --> trailing\n",
                 "malformed end marker at line 4",
             ),
         ]
@@ -7560,7 +7560,7 @@ process.stdout.write(JSON.stringify({
         # leaves the first target untouched (Python and JS).
         claude.write_text("# clean target\n", encoding="utf-8")
         agents.write_text(
-            "intro\n<!-- pressure-repair:start count=1 sha256=abcd1234 -->\n- stale\n",
+            "intro\n<!-- echoback:start count=1 sha256=abcd1234 -->\n- stale\n",
             encoding="utf-8",
         )
         clean_before = claude.read_bytes()
@@ -8005,7 +8005,7 @@ process.stdout.write(JSON.stringify({
         text = target.read_text(encoding="utf-8")
         self.assertIn("count=0 sha256=", text)
         self.assertIn(RR.SYNC_BODY_HEADER, text)
-        block_text = text.split("<!-- pressure-repair:start")[1].split("<!-- pressure-repair:end")[0]
+        block_text = text.split("<!-- echoback:start")[1].split("<!-- echoback:end")[0]
         self.assertFalse(
             [line for line in block_text.splitlines() if line.startswith("- ")]
         )
@@ -8106,9 +8106,9 @@ process.stdout.write(JSON.stringify({
         old_body = "\n".join(old_lines) + "\n"
         old_sha = hashlib.sha256(old_body.encode("utf-8")).hexdigest()[:8]
         old_block = (
-            f"<!-- pressure-repair:start count=1 sha256={old_sha} -->\n"
+            f"<!-- echoback:start count=1 sha256={old_sha} -->\n"
             + old_body
-            + "<!-- pressure-repair:end -->\n"
+            + "<!-- echoback:end -->\n"
         )
         target = self.project_a / "CLAUDE.md"
         original = ("# Header\n" + old_block).encode("utf-8")
@@ -8213,7 +8213,7 @@ process.stdout.write(JSON.stringify({
         self.assertTrue(report["dry_run"])
         self.assertEqual(report["targets"][0]["status"], "would-create")
         self.assertFalse((py_proj / "CLAUDE.md").exists())
-        self.assertFalse((py_home / ".pressure-repair").exists())
+        self.assertFalse((py_home / ".echoback").exists())
         self.assertFalse((py_legacy / "rules.json.migrated").exists())
         self.assertTrue((py_legacy / "rules.json").exists())
         self.assertEqual(snapshot_tree(py_root), before_py)
@@ -8252,7 +8252,7 @@ process.stdout.write(JSON.stringify({
         self.assertTrue(js["result"]["dry_run"])
         self.assertEqual(js["result"]["targets"][0]["status"], "would-create")
         self.assertFalse((js_proj / "CLAUDE.md").exists())
-        self.assertFalse((js_home / ".pressure-repair").exists())
+        self.assertFalse((js_home / ".echoback").exists())
         self.assertFalse((js_legacy / "rules.json.migrated").exists())
         self.assertEqual(snapshot_tree(js_root), before_js)
 
@@ -8294,29 +8294,29 @@ process.stdout.write(JSON.stringify({
 
         both_fail(
             (
-                "# T\n\ufeff<!-- pressure-repair:start count=1 sha256=abcd1234 -->\n"
-                "- x\n<!-- pressure-repair:end -->\n"
+                "# T\n\ufeff<!-- echoback:start count=1 sha256=abcd1234 -->\n"
+                "- x\n<!-- echoback:end -->\n"
             ).encode("utf-8"),
             "malformed start marker at line 2",
         )
         both_fail(
             (
-                "# T\n<!-- pressure-repair:start count=1 sha256=abcd1234 -->\n"
-                "- x\n\ufeff<!-- pressure-repair:end -->\n"
+                "# T\n<!-- echoback:start count=1 sha256=abcd1234 -->\n"
+                "- x\n\ufeff<!-- echoback:end -->\n"
             ).encode("utf-8"),
             "malformed end marker at line 4",
         )
         both_fail(
             (
-                "# T\n<!-- pressure-repair:start count=\u0661 sha256=abcd1234 -->\n"
-                "- x\n<!-- pressure-repair:end -->\n"
+                "# T\n<!-- echoback:start count=\u0661 sha256=abcd1234 -->\n"
+                "- x\n<!-- echoback:end -->\n"
             ).encode("utf-8"),
             "malformed start marker at line 2",
         )
         both_fail(
             (
-                "# T\n<!-- pressure-repair:start count=" + "9" * 5000
-                + " sha256=abcd1234 -->\n- x\n<!-- pressure-repair:end -->\n"
+                "# T\n<!-- echoback:start count=" + "9" * 5000
+                + " sha256=abcd1234 -->\n- x\n<!-- echoback:end -->\n"
             ).encode("utf-8"),
             "malformed start marker at line 2",
         )
@@ -8362,7 +8362,7 @@ process.stdout.write(JSON.stringify({
         rules = [
             self.make_rule(
                 str(project["id"]), project["name"], "r-nl-marker",
-                "keep first\n<!-- pressure-repair:end -->\nkeep tail",
+                "keep first\n<!-- echoback:end -->\nkeep tail",
             ),
             self.make_rule(
                 str(project["id"]), project["name"], "r-cr",
@@ -8393,14 +8393,14 @@ process.stdout.write(JSON.stringify({
         py_bytes = target.read_bytes()
         text = target.read_text(encoding="utf-8")
         self.assertEqual(
-            [line for line in text.splitlines() if line == "<!-- pressure-repair:end -->"],
-            ["<!-- pressure-repair:end -->"],
+            [line for line in text.splitlines() if line == "<!-- echoback:end -->"],
+            ["<!-- echoback:end -->"],
         )
         self.assertFalse(
             any(
-                RR._is_marker_line(line, "<!-- pressure-repair:end")
+                RR._is_marker_line(line, "<!-- echoback:end")
                 for line in text.splitlines()
-                if line != "<!-- pressure-repair:end -->"
+                if line != "<!-- echoback:end -->"
             )
         )
         bullet_lines = [line for line in text.splitlines() if line.startswith("- ")]
@@ -9046,8 +9046,8 @@ process.stdout.write(JSON.stringify({
         py_bytes = target.read_bytes()
         self.assertNotIn(b"\n", py_bytes)
         self.assertNotIn(b"\r\n", py_bytes)
-        self.assertTrue(py_bytes.startswith(b"# Title\rtext\r\r<!-- pressure-repair:start"))
-        self.assertIn(b"<!-- pressure-repair:end -->\r", py_bytes)
+        self.assertTrue(py_bytes.startswith(b"# Title\rtext\r\r<!-- echoback:start"))
+        self.assertIn(b"<!-- echoback:end -->\r", py_bytes)
         py_stat = target.stat()
 
         config = {"rulesFile": str(self.store_path)}
@@ -12215,24 +12215,24 @@ process.stdout.write(JSON.stringify({
         self.assertFalse(RR._muted_rule_ids("S2"))
 
         expected = [
-            f"Pressure Repair: {rule['id']} is not currently muted.",
-            f"Pressure Repair: muted {rule['id']} globally (all sessions).",
+            f"EchoBack: {rule['id']} is not currently muted.",
+            f"EchoBack: muted {rule['id']} globally (all sessions).",
             (
-                f"Pressure Repair: {rule['id']} is still muted globally "
+                f"EchoBack: {rule['id']} is still muted globally "
                 f"(not session-muted in this session). Run `unmute {rule['id']}` "
                 "without 'once' to clear the global mute."
             ),
             (
-                f"Pressure Repair: {rule['id']} is still muted globally "
+                f"EchoBack: {rule['id']} is still muted globally "
                 f"(not session-muted in this session). Run `unmute {rule['id']}` "
                 "without 'once' to clear the global mute."
             ),
-            f'Pressure Repair: muted {rule["id"]} for session "S2".',
+            f'EchoBack: muted {rule["id"]} for session "S2".',
             (
-                f'Pressure Repair: unmuted {rule["id"]} for session "S2", '
+                f'EchoBack: unmuted {rule["id"]} for session "S2", '
                 f"but it is still muted globally. Run `unmute {rule['id']}` to clear the global mute."
             ),
-            f"Pressure Repair: unmuted {rule['id']} across all sessions.",
+            f"EchoBack: unmuted {rule['id']} across all sessions.",
         ]
         self.assertEqual(py_texts, expected)
 
@@ -12281,11 +12281,11 @@ process.stdout.write(JSON.stringify({
         )
 
         mute_feedback_prefixes = (
-            "Pressure Repair: muted ",
-            "Pressure Repair: unmuted ",
-            "Pressure Repair: could not mute ",
-            "Pressure Repair: could not unmute ",
-            "Pressure Repair: cannot unmute ",
+            "EchoBack: muted ",
+            "EchoBack: unmuted ",
+            "EchoBack: could not mute ",
+            "EchoBack: could not unmute ",
+            "EchoBack: cannot unmute ",
         )
         with mock.patch.dict(os.environ, {"PRESSURE_REPAIR_RULES_FILE": str(self.store_path)}):
             for prompt in bom_prompts:
@@ -12295,12 +12295,12 @@ process.stdout.write(JSON.stringify({
             # Positive controls: shared non-ASCII whitespace still matches; plain commands still mute/unmute.
             self.assertEqual(
                 RR.prompt_hook_context(f"\u3000mute\t{rule['id']}\u00a0", str(self.project_a), session_id="S1"),
-                f"Pressure Repair: muted {rule['id']} globally (all sessions).",
+                f"EchoBack: muted {rule['id']} globally (all sessions).",
             )
             self.assertIn(rule["id"], RR._muted_rule_ids("S1"))
             self.assertEqual(
                 RR.prompt_hook_context(f"unmute {rule['id']}", str(self.project_a), session_id="S1"),
-                f"Pressure Repair: unmuted {rule['id']} across all sessions.",
+                f"EchoBack: unmuted {rule['id']} across all sessions.",
             )
             self.assertFalse(RR._muted_rule_ids("S1"))
 
@@ -12327,11 +12327,11 @@ process.stdout.write(JSON.stringify({
             self.assertFalse(entry["text"].startswith(mute_feedback_prefixes), (js_prompts[idx], entry))
         self.assertEqual(
             results[len(bom_prompts)]["text"],
-            f"Pressure Repair: muted {rule['id']} globally (all sessions).",
+            f"EchoBack: muted {rule['id']} globally (all sessions).",
         )
         self.assertEqual(
             results[-1]["text"],
-            f"Pressure Repair: unmuted {rule['id']} across all sessions.",
+            f"EchoBack: unmuted {rule['id']} across all sessions.",
         )
         self.assertFalse(js_mutes.exists() and any(json.loads(js_mutes.read_text(encoding="utf-8"))["mutes"].values()))
 

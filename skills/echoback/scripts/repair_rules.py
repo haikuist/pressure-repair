@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Approved project rework rules for Pressure Repair.
+"""Approved project rework rules for EchoBack.
 
 Storage is local, scoped to a project or global, and limited to user-approved
 one-line rules.
@@ -44,7 +44,7 @@ RELEVANCE_THRESHOLD = 0.12
 MAX_WHEN_CHARS = 240
 MAX_THEN_CHARS = 500
 CAPTURE_GUIDANCE = (
-    "Pressure Repair rule capture is ready: if the user corrects your work in a "
+    "EchoBack rule capture is ready: if the user corrects your work in a "
     "way that reveals a reusable preference (not a one-off edit), after completing "
     "the repair, propose it as a When/Then rule and ask whether to save it with "
     "`repair_rules.py add --when ... --then ...`. To correct a suggested candidate, "
@@ -64,12 +64,12 @@ SOURCES = ("user", "hook-candidate")
 MAX_SAFE_SEEN_COUNT = (1 << 53) - 1
 _SEEN_COUNT_STRING_RE = re.compile(r"^[+-]?[0-9]+(?:_[0-9]+)*$")
 MAX_SYNC_RULES = 5
-SYNC_TARGETS = ("CLAUDE.md", "AGENTS.md", ".cursorrules", ".pressure-repair/RULES.md")
-SYNC_START_PREFIX = "<!-- pressure-repair:start"
-SYNC_END_MARKER = "<!-- pressure-repair:end -->"
-SYNC_BODY_HEADER = "## Pressure Repair rules"
+SYNC_TARGETS = ("CLAUDE.md", "AGENTS.md", ".cursorrules", ".echoback/RULES.md")
+SYNC_START_PREFIX = "<!-- echoback:start"
+SYNC_END_MARKER = "<!-- echoback:end -->"
+SYNC_BODY_HEADER = "## EchoBack rules"
 SYNC_START_RE = re.compile(
-    r"^<!--[ \t]*pressure-repair:start[ \t]+count=([0-9]{1,16})[ \t]+sha256=([0-9a-f]{8})[ \t]*-->$"
+    r"^<!--[ \t]*echoback:start[ \t]+count=([0-9]{1,16})[ \t]+sha256=([0-9a-f]{8})[ \t]*-->$"
 )
 SYNC_MAX_COUNT = MAX_SAFE_SEEN_COUNT
 _MIN_SYNC_TIMESTAMP_MS = -(1 << 60)
@@ -706,7 +706,7 @@ def _store_location() -> Tuple[Path, str]:
     # The shared home store is canonical across hosts for all new reads and
     # writes. Host sandbox paths (PLUGIN_DATA, CLAUDE_PLUGIN_DATA, CODEX_HOME)
     # are only detected as legacy sources for one-time migration.
-    return Path.home() / ".pressure-repair" / "rules.json", "default"
+    return Path.home() / ".echoback" / "rules.json", "default"
 
 
 def _same_path(left: Path, right: Path) -> bool:
@@ -727,7 +727,7 @@ def _legacy_store_candidates() -> List[Tuple[Path, str]]:
     if codex_home and codex_home.strip():
         raw.append(
             (
-                Path(codex_home.strip()).expanduser() / "pressure-repair" / "rules.json",
+                Path(codex_home.strip()).expanduser() / "echoback" / "rules.json",
                 "CODEX_HOME",
             )
         )
@@ -2717,7 +2717,7 @@ def _resident_context_lines(
     active_count: int,
 ) -> List[str]:
     lines = [
-        "Approved Pressure Repair rules for project "
+        "Approved EchoBack rules for project "
         f"\"{project['name']}\" (prior user-approved defaults; the current user "
         "instruction always overrides them. If a stored rule conflicts with the "
         "current instruction, you MUST explicitly disclose the conflict and ask "
@@ -3043,7 +3043,7 @@ def _directory_writable(directory: Path) -> bool:
     probe: Optional[Path] = None
     try:
         fd, name = tempfile.mkstemp(
-            prefix=".pressure-repair-write-test.", dir=str(directory)
+            prefix=".echoback-write-test.", dir=str(directory)
         )
         probe = Path(name)
         os.close(fd)
@@ -3362,7 +3362,7 @@ def hook_session_start() -> int:
         _, _, _, context, rule_ids = _build_context_data(cwd, ctx["session_id"])
         log_injection_fingerprint(rule_ids)
     except Exception as exc:
-        print(f"[pressure-repair] {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"[echoback] {type(exc).__name__}: {exc}", file=sys.stderr)
         context = ""
     print(
         json.dumps(
@@ -3454,11 +3454,11 @@ def prompt_hook_context(
                     mute_id, cwd, session_id=raw_session or None, once=once
                 )
                 if once:
-                    return f'Pressure Repair: muted {mute_id} for session "{result["session"]}".'
-                return f"Pressure Repair: muted {mute_id} globally (all sessions)."
+                    return f'EchoBack: muted {mute_id} for session "{result["session"]}".'
+                return f"EchoBack: muted {mute_id} globally (all sessions)."
             if once and not raw_session:
                 return (
-                    f"Pressure Repair: cannot unmute {mute_id} once without a session id; "
+                    f"EchoBack: cannot unmute {mute_id} once without a session id; "
                     f"run `unmute {mute_id}` to clear all sessions."
                 )
             result = unmute_rule(
@@ -3467,21 +3467,21 @@ def prompt_hook_context(
             if result.get("still_muted_globally"):
                 if result["action"] == "unchanged":
                     return (
-                        f"Pressure Repair: {mute_id} is still muted globally "
+                        f"EchoBack: {mute_id} is still muted globally "
                         f"(not session-muted in this session). Run `unmute {mute_id}` "
                         "without 'once' to clear the global mute."
                     )
                 return (
-                    f'Pressure Repair: unmuted {mute_id} for session "{result["session"]}", '
+                    f'EchoBack: unmuted {mute_id} for session "{result["session"]}", '
                     f"but it is still muted globally. Run `unmute {mute_id}` to clear the global mute."
                 )
             if result["action"] == "unchanged":
-                return f"Pressure Repair: {mute_id} is not currently muted."
+                return f"EchoBack: {mute_id} is not currently muted."
             if once:
-                return f'Pressure Repair: unmuted {mute_id} for session "{result["session"]}".'
-            return f"Pressure Repair: unmuted {mute_id} across all sessions."
+                return f'EchoBack: unmuted {mute_id} for session "{result["session"]}".'
+            return f"EchoBack: unmuted {mute_id} across all sessions."
         except RuleError as exc:
-            return f"Pressure Repair: could not {action} {mute_id}: {exc}"
+            return f"EchoBack: could not {action} {mute_id}: {exc}"
     if not normalized and not file_list and not command_text and not tag_list and not tool_text:
         return ""
     project = project_identity(cwd)
@@ -3514,7 +3514,7 @@ def prompt_hook_context(
         if not relevant:
             return ""
         lines = [
-            f'Pressure Repair retrieved rules for project "{project["name"]}". '
+            f'EchoBack retrieved rules for project "{project["name"]}". '
             "The current user instruction always overrides stored rules.",
             INJECTION_HEADER_ZH,
             "Relevant approved rules:",
@@ -3541,7 +3541,7 @@ def prompt_hook_context(
             return ""
         return CAPTURE_GUIDANCE
     lines = [
-        f'Pressure Repair rework prompt detected for project "{project["name"]}". '
+        f'EchoBack rework prompt detected for project "{project["name"]}". '
         "The current user instruction always overrides stored rules.",
         INJECTION_HEADER_ZH,
     ]
@@ -3609,7 +3609,7 @@ def hook_user_prompt() -> int:
             )
         )
     except Exception as exc:
-        print(f"[pressure-repair] {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"[echoback] {type(exc).__name__}: {exc}", file=sys.stderr)
     return 0
 
 
@@ -3779,7 +3779,7 @@ def _render_sync_body(rules: List[Dict[str, Any]]) -> Tuple[str, List[Dict[str, 
 
 
 def _render_sync_block(body: str, count: int, sha: str, newline: str) -> str:
-    start = f"<!-- pressure-repair:start count={count} sha256={sha} -->"
+    start = f"<!-- echoback:start count={count} sha256={sha} -->"
     body_lines = body.rstrip("\n").split("\n") if body.strip() else []
     return newline.join([start] + body_lines + [SYNC_END_MARKER]) + newline
 
@@ -3830,7 +3830,7 @@ def _parse_sync_block(text: str) -> Dict[str, Any]:
     ]
     ends = [
         i for i, line in enumerate(lines)
-        if _is_marker_line(line, "<!-- pressure-repair:end")
+        if _is_marker_line(line, "<!-- echoback:end")
     ]
     if not starts and not ends:
         return {"status": "none"}
@@ -4268,7 +4268,7 @@ def sync_project(
     files: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """Project approved rules into managed blocks in CLAUDE.md / AGENTS.md /
-    .cursorrules / .pressure-repair/RULES.md."""
+    .cursorrules / .echoback/RULES.md."""
     _require_supported_python()
     root = _project_root(project_start)
     project = project_identity(str(root))
@@ -4367,7 +4367,7 @@ def sync_project(
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Manage local, project/global-scoped, user-approved Pressure Repair rules."
+        description="Manage local, project/global-scoped, user-approved EchoBack rules."
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -4544,7 +4544,7 @@ def build_parser() -> argparse.ArgumentParser:
         "sync",
         help=(
             "project approved rules into managed blocks in CLAUDE.md / AGENTS.md / "
-            ".cursorrules / .pressure-repair/RULES.md"
+            ".cursorrules / .echoback/RULES.md"
         ),
     )
     sync.add_argument("--project", default="", help="project path (default: current directory)")
@@ -4554,7 +4554,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "target name (CLAUDE.md, AGENTS.md, .cursorrules, "
-            ".pressure-repair/RULES.md, or auto); repeatable, comma-separated allowed"
+            ".echoback/RULES.md, or auto); repeatable, comma-separated allowed"
         ),
     )
     sync.add_argument(

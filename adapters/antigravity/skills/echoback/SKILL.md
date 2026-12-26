@@ -1,11 +1,11 @@
 ---
-name: pressure-repair
+name: echoback
 description: Recover from rejection, repeated rework, or conflicting feedback by rechecking the goal, separating real defects from unsupported claims, preserving working details, and repairing only the smallest verified gap. Also manages explicitly approved project rework rules. Use for recovery, not ordinary one-step edits.
 ---
 
-# Pressure Repair
+# EchoBack
 
-Pressure Repair is a recovery layer, not a domain workflow. The active skill or
+EchoBack is a recovery layer, not a domain workflow. The active skill or
 tool owns how to create and verify the deliverable. This protocol owns how to
 interpret failure feedback, protect existing work, choose the repair scope, and
 decide when the domain workflow should continue.
@@ -200,7 +200,7 @@ directory and run from the current project root with Python 3.12-3.13 (minimum 3
   counts), and `doctor` for installation diagnostics (`doctor` exits non-zero
   when a check fails).
 - Use `sync` to project approved rules into a managed block in the project's
-  `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or `.pressure-repair/RULES.md`.
+  `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or `.echoback/RULES.md`.
   `--target NAME` creates a missing target; the default `auto` only updates
   files that already exist. At most five rules are projected, ordered with
   `--tag`/`--file` context hits first, then `seen_count`, `last_triggered_at`,
@@ -350,14 +350,14 @@ In Antigravity this skill ships as a native plugin with two hooks:
   repair, ask the user once whether to approve or dismiss it; never approve
   silently.
 
-Rules live in `~/.pressure-repair/rules.json` (local only, shared with the
+Rules live in `~/.echoback/rules.json` (local only, shared with the
 Codex/WorkBuddy/DSH adapters). Manage them with the bundled script.
-Installed plugin root: `~/.gemini/config/plugins/pressure-repair`
+Installed plugin root: `~/.gemini/config/plugins/echoback`
 
 ```text
-python -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" list --project "<project-dir>"
-python -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" approve <rule-id> --project "<project-dir>"
-python -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" dismiss <rule-id> --project "<project-dir>"
+python -X utf8 "<plugin-root>/skills/echoback/scripts/repair_rules.py" list --project "<project-dir>"
+python -X utf8 "<plugin-root>/skills/echoback/scripts/repair_rules.py" approve <rule-id> --project "<project-dir>"
+python -X utf8 "<plugin-root>/skills/echoback/scripts/repair_rules.py" dismiss <rule-id> --project "<project-dir>"
 ```
 
 `<project-dir>` is the workspace path of the current session. Run approve or

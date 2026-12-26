@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lightweight release validation for Pressure Repair.
+"""Lightweight release validation for EchoBack.
 
 Checks JSON manifests, version consistency, README local links, and that the
 four distributed copies of the rule helper stay identical. Uses only the
@@ -22,16 +22,16 @@ SKIP_DIRS = {".git", ".pytest_cache", "__pycache__", "node_modules", "dist"}
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+[\"'][^\"']*[\"'])?\)")
 RULE_HELPER_PATHS = (
-    "skills/pressure-repair/scripts/repair_rules.py",
-    "adapters/workbuddy/skills/pressure-repair/scripts/repair_rules.py",
-    "adapters/antigravity/skills/pressure-repair/scripts/repair_rules.py",
-    "adapters/dsh/skill/pressure-repair/scripts/repair_rules.py",
+    "skills/echoback/scripts/repair_rules.py",
+    "adapters/workbuddy/skills/echoback/scripts/repair_rules.py",
+    "adapters/antigravity/skills/echoback/scripts/repair_rules.py",
+    "adapters/dsh/skill/echoback/scripts/repair_rules.py",
 )
 SKILL_PATHS = (
-    "skills/pressure-repair/SKILL.md",
-    "adapters/antigravity/skills/pressure-repair/SKILL.md",
-    "adapters/dsh/skill/pressure-repair/SKILL.md",
-    "adapters/workbuddy/skills/pressure-repair/SKILL.md",
+    "skills/echoback/SKILL.md",
+    "adapters/antigravity/skills/echoback/SKILL.md",
+    "adapters/dsh/skill/echoback/SKILL.md",
+    "adapters/workbuddy/skills/echoback/SKILL.md",
 )
 PLUGIN_MANIFESTS = (
     (".codex-plugin/plugin.json", "."),
@@ -51,12 +51,12 @@ ADAPTER_VERSION_MANIFESTS = (
 )
 HOOK_PATH_CHECKS = (
     (
-        "hooks/hooks.json", ".", "skills/pressure-repair/scripts/repair_rules.py",
-        "skills/pressure-repair/scripts/repair_rules.py",
+        "hooks/hooks.json", ".", "skills/echoback/scripts/repair_rules.py",
+        "skills/echoback/scripts/repair_rules.py",
     ),
     (
-        "hooks/codex-hooks.json", ".", "skills/pressure-repair/scripts/repair_rules.py",
-        "skills/pressure-repair/scripts/repair_rules.py",
+        "hooks/codex-hooks.json", ".", "skills/echoback/scripts/repair_rules.py",
+        "skills/echoback/scripts/repair_rules.py",
     ),
     (
         "adapters/workbuddy/hooks/hooks.json", "adapters/workbuddy",
@@ -144,10 +144,10 @@ def check_version_consistency(root: Path) -> tuple[str | None, List[str]]:
         ("adapters/workbuddy/README.md", f"**{version}**"),
         (
             "adapters/workbuddy/.codebuddy-plugin/plugin.json",
-            f"Pressure Repair {version}",
+            f"EchoBack {version}",
         ),
-        ("adapters/dsh/README.md", f"Pressure Repair {version}"),
-        ("adapters/antigravity/README.md", f"pressure-repair {version}"),
+        ("adapters/dsh/README.md", f"EchoBack {version}"),
+        ("adapters/antigravity/README.md", f"echoback {version}"),
         ("docs/1.0-contract.md", f"v{version}"),
         ("docs/1.0-contract.zh-CN.md", f"v{version}"),
         ("docs/awesome-submission.md", f"v{version}"),
@@ -362,7 +362,7 @@ def main(argv: List[str] | None = None) -> int:
     root = Path(args[0]) if args else REPO_ROOT
     report = validate_repository(root)
     errors = report["errors"]
-    print(f"Pressure Repair release validation (version {report['version'] or 'unknown'})")
+    print(f"EchoBack release validation (version {report['version'] or 'unknown'})")
     if errors:
         for error in errors:
             print(f"[FAIL] {error}")

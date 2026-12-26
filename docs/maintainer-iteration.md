@@ -1,14 +1,14 @@
-# Pressure Repair Maintenance and Release Guide
+# EchoBack Maintenance and Release Guide
 
 ## Source of truth
 
-`skills/pressure-repair/SKILL.md` is the only executable behavior source.
+`skills/echoback/SKILL.md` is the only executable behavior source.
 
-- `skills/pressure-repair/` is the single package and includes `SKILL.md`,
+- `skills/echoback/` is the single package and includes `SKILL.md`,
   `agents/`, and `scripts/repair_rules.py`.
 - The plugin manifests and hooks at the repository root are distribution
   wiring, not a second behavior variant.
-- Pressure Repair is a recovery layer; domain skills and tools own production
+- EchoBack is a recovery layer; domain skills and tools own production
   mechanics.
 - Do not create Core/Plus copies or a second language variant.
 - Keep the single `SKILL.md` concise and avoid duplicating the protocol in
@@ -87,7 +87,7 @@ reference rather than deleting concrete behavior.
 Run:
 
 ```powershell
-python "<path-to-skill-creator>\scripts\quick_validate.py" "skills/pressure-repair"
+python "<path-to-skill-creator>\scripts\quick_validate.py" "skills/echoback"
 python -m unittest discover -s tests -v
 python scripts/validate_release.py
 git diff --check
@@ -137,9 +137,9 @@ Git. Do not commit copied packages.
 For a release:
 
 1. Stage a clean copy containing `.codex-plugin/`, `.claude-plugin/`,
-   `.agents/plugins/`, `skills/pressure-repair/`, `hooks/`, both READMEs,
+   `.agents/plugins/`, `skills/echoback/`, `hooks/`, both READMEs,
    `LICENSE`, `THIRD_PARTY_NOTICES.md`, and `licenses/`.
-2. Confirm `skills/pressure-repair/` contains `SKILL.md`, `agents/`, and
+2. Confirm `skills/echoback/` contains `SKILL.md`, `agents/`, and
    `scripts/repair_rules.py` and no obsolete `references/` folder.
 3. Zip the staged package with the version in its filename.
 4. Confirm the archive contains no tests, `dist/`, or repository-only
@@ -168,7 +168,7 @@ Do not package a plugin until:
 - E1-E9 pass all hard gates on the intended supported models.
 - The experimental or validated status is accurately documented.
 - Direct Skill installation remains available from the same
-  `skills/pressure-repair/` source.
+  `skills/echoback/` source.
 - The plugin and Skill package share one behavior identity.
 
 The plugin is a distribution container only. It must not fork the instructions

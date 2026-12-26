@@ -1,12 +1,12 @@
-# Pressure Repair v0.1.0 实现计划
+# EchoBack v0.1.0 实现计划
 
-> 依据：[Pressure Repair 设计与验收规格](../specs/2026-12-13-pressure-repair-design.md)
+> 依据：[EchoBack 设计与验收规格](../specs/2026-12-13-echoback-design.md)
 >
 > 状态：本文件记录 `0.1.0` 首次实现。当前 `0.2.0` 已按规格改为通用反馈恢复层，并增加领域工作流协作、自然语言修复说明、可操作触发门槛和跨领域评测。
 
 ## 1. 目标
 
-在当前 Git 仓库根目录交付一个可公开上传的 Pressure Repair 首版，包括：
+在当前 Git 仓库根目录交付一个可公开上传的 EchoBack 首版，包括：
 
 - 一个英文行为的 Core Skill。
 - 作为同一 Skill 增强发行内容的 Plus references。
@@ -35,7 +35,7 @@
 |-- README.md
 |-- README.zh-CN.md
 |-- skills/
-|   `-- pressure-repair/
+|   `-- echoback/
 |       |-- SKILL.md
 |       |-- agents/
 |       |   `-- openai.yaml
@@ -49,13 +49,13 @@
 |-- docs/
 |   |-- maintainer-iteration.md
 |   |-- plans/
-|   |   `-- 2026-12-13-pressure-repair-implementation-plan.md
+|   |   `-- 2026-12-13-echoback-implementation-plan.md
 |   `-- superpowers/
 |       `-- specs/
-|           `-- 2026-12-13-pressure-repair-design.md
+|           `-- 2026-12-13-echoback-design.md
 ```
 
-`skills/pressure-repair/references/` 存在时构成 Plus 源；只复制 `SKILL.md` 和 `agents/` 构成 Core 发布内容。两个发行版必须保持同一 `SKILL.md`。
+`skills/echoback/references/` 存在时构成 Plus 源；只复制 `SKILL.md` 和 `agents/` 构成 Core 发布内容。两个发行版必须保持同一 `SKILL.md`。
 
 ## 4. 任务
 
@@ -127,12 +127,12 @@ rg -n "真实性|范围保护|下一步行动" evaluations/rubric.md
 
 ```powershell
 python "<path-to-skill-creator>\scripts\init_skill.py" `
-  pressure-repair `
+  echoback `
   --path "skills" `
   --resources "references" `
-  --interface "display_name=Pressure Repair" `
+  --interface "display_name=EchoBack" `
   --interface "short_description=Turn harsh feedback into minimal verified repairs." `
-  --interface 'default_prompt=Use $pressure-repair to recheck the goal, preserve what works, and repair only the verified gap.'
+  --interface 'default_prompt=Use $echoback to recheck the goal, preserve what works, and repair only the verified gap.'
 ```
 
 **修改**
@@ -144,12 +144,12 @@ python "<path-to-skill-creator>\scripts\init_skill.py" `
 **验证**
 
 ```powershell
-Test-Path "skills/pressure-repair/SKILL.md"
-Test-Path "skills/pressure-repair/agents/openai.yaml"
-Get-Content -Raw "skills/pressure-repair/agents/openai.yaml"
+Test-Path "skills/echoback/SKILL.md"
+Test-Path "skills/echoback/agents/openai.yaml"
+Get-Content -Raw "skills/echoback/agents/openai.yaml"
 ```
 
-预期：UI 元数据包含短说明与 `$pressure-repair` 默认提示，自动调用保持启用。
+预期：UI 元数据包含短说明与 `$echoback` 默认提示，自动调用保持启用。
 
 ### 任务 4：编写 Core `SKILL.md`
 
@@ -182,9 +182,9 @@ Get-Content -Raw "skills/pressure-repair/agents/openai.yaml"
 **验证**
 
 ```powershell
-python "<path-to-skill-creator>\scripts\quick_validate.py" "skills/pressure-repair"
-rg -n "TODO|TBD|placeholder" "skills/pressure-repair"
-(Get-Content "skills/pressure-repair/SKILL.md").Count
+python "<path-to-skill-creator>\scripts\quick_validate.py" "skills/echoback"
+rg -n "TODO|TBD|placeholder" "skills/echoback"
+(Get-Content "skills/echoback/SKILL.md").Count
 ```
 
 预期：验证通过、无占位文本、行数在目标范围内。
@@ -206,8 +206,8 @@ rg -n "TODO|TBD|placeholder" "skills/pressure-repair"
 **验证**
 
 ```powershell
-rg -n "^## " skills/pressure-repair/references/domains.md
-rg -n "^## " skills/pressure-repair/references/examples.md
+rg -n "^## " skills/echoback/references/domains.md
+rg -n "^## " skills/echoback/references/examples.md
 ```
 
 预期：五类领域检查和约定示例全部存在。
@@ -233,7 +233,7 @@ rg -n "^## " skills/pressure-repair/references/examples.md
 中文安装提示示例：
 
 ```text
-请读取我提供的 pressure-repair GitHub 仓库，先阅读 README，并帮我安装
+请读取我提供的 echoback GitHub 仓库，先阅读 README，并帮我安装
 Core 或 Plus 其中一个版本。不要同时安装两个发行包。安装后运行仓库提供的
 校验步骤，并告诉我当前是否已经完成独立跨模型验证。
 ```
@@ -280,7 +280,7 @@ rg -n "硬性门槛|SKILL.md|跨模型|dist" docs/maintainer-iteration.md
 执行：
 
 ```powershell
-python "<path-to-skill-creator>\scripts\quick_validate.py" "skills/pressure-repair"
+python "<path-to-skill-creator>\scripts\quick_validate.py" "skills/echoback"
 git diff --check
 rg -n "T[O]DO|T[B]D|placeh[o]lder" skills evaluations README.md README.zh-CN.md docs/maintainer-iteration.md
 ```
@@ -318,13 +318,13 @@ rg -n "T[O]DO|T[B]D|placeh[o]lder" skills evaluations README.md README.zh-CN.md 
 ```powershell
 git status --short --branch
 git diff --check 3296c78..HEAD
-python "<path-to-skill-creator>\scripts\quick_validate.py" "skills/pressure-repair"
+python "<path-to-skill-creator>\scripts\quick_validate.py" "skills/echoback"
 ```
 
 预期：
 
 - 工作区只剩既有未跟踪目录，且均被忽略。
-- 三个提交只包含 Pressure Repair 文件。
+- 三个提交只包含 EchoBack 文件。
 - 校验脚本通过。
 - README 对验证范围的描述与 `validation-record.md` 一致。
 

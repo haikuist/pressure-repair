@@ -1,0 +1,4 @@
+interface:
+  display_name: "EchoBack"
+  short_description: "Recover from rework with approved project rules."
+  default_prompt: "Use $echoback to recover from failed feedback, preserve what works, and apply only user-approved project rules."

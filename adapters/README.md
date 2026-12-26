@@ -1,9 +1,9 @@
 # Host adapters
 
-The skill layer (`skills/pressure-repair/`) is portable. Automatic rule
+The skill layer (`skills/echoback/`) is portable. Automatic rule
 injection and rework listening need host events, so each host gets a thin
 adapter. All adapters share one local rule store:
-`~/.pressure-repair/rules.json`.
+`~/.echoback/rules.json`.
 
 | Host | Adapter | Status |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ Install only one form per host. Do not combine an adapter with a manual
 skill copy on the same host.
 
 Host not listed? See [ADAPTING.md](../ADAPTING.md): the contract an agent
-needs to adapt Pressure Repair to a new host by itself, and how to verify
+needs to adapt EchoBack to a new host by itself, and how to verify
 the result. If the host has no hook/event mechanism, fall back to the
 skill layer only — the protocol and manual rule management still work,
 automatic injection and candidate extraction do not.

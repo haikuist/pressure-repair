@@ -1,4 +1,4 @@
-# Pressure Repair 常见问题与返工示例
+# EchoBack 常见问题与返工示例
 
 [English](FAQ.md) · [中文](FAQ.zh-CN.md)
 
@@ -13,7 +13,7 @@
 | 优先级 | 环境变量 | 规则文件 |
 | --- | --- | --- |
 | 1 | `PRESSURE_REPAIR_RULES_FILE` | 此变量指定的完整 JSON 文件路径 |
-| 2 | 未设置 | `~/.pressure-repair/rules.json` |
+| 2 | 未设置 | `~/.echoback/rules.json` |
 
 默认只使用 home 规则库，所有已提供的宿主读写同一个文件。宿主通过 `PLUGIN_DATA`、`CLAUDE_PLUGIN_DATA` 或 `CODEX_HOME` 暴露的沙盒目录不会再被用作规则库位置，因此首次运行写入的规则不会滞留在某个宿主专属目录里。WorkBuddy 和 Antigravity 适配包把 hook 固定到同一个 home 路径；DSH 适配包使用同一个覆盖变量，未设置时也落到同一个 home 路径。如果旧库存在于上述宿主沙盒路径，而 home 库还不存在，助手会把旧库一次性复制到 home 库；已存在的 home 库绝不会被覆盖。
 
@@ -32,13 +32,13 @@
 在 Bash 中先设置助手路径：
 
 ```bash
-RULES="/absolute/path/to/skills/pressure-repair/scripts/repair_rules.py"
+RULES="/absolute/path/to/skills/echoback/scripts/repair_rules.py"
 ```
 
 或在 PowerShell 中：
 
 ```powershell
-$RULES = "C:\absolute\path\to\skills\pressure-repair\scripts\repair_rules.py"
+$RULES = "C:\absolute\path\to\skills\echoback\scripts\repair_rules.py"
 ```
 
 从项目根目录运行。下方命令使用 Bash 语法；PowerShell 中改用 `python $RULES`。
@@ -63,7 +63,7 @@ python "$RULES" enable rule-...
 
 `disable` 把已批准规则从 `on` 改为 `off`；记录仍在规则库中，但不会作为有效规则注入。`enable` 把它改回 `on`。这两个命令只用于已批准规则。`suggested` 或 `dismissed` 候选应按需使用 `approve` 或 `dismiss`。
 
-关闭规则不等于关闭整个宿主插件，也不会卸载 Pressure Repair 或停用恢复协议。
+关闭规则不等于关闭整个宿主插件，也不会卸载 EchoBack 或停用恢复协议。
 
 ### 5. 怎么删除规则？
 
@@ -110,7 +110,7 @@ python "$RULES" dismiss rule-...
 
 例如，旧规则要求保持 API 响应结构，但你现在明确要求做不兼容的响应结构变更。Agent 遵循新指令，指出冲突，并询问是否停用旧规则。
 
-对多条已保存规则之间的冲突，Pressure Repair 不声称能完整自动解决。用 `list` 检查，再禁用或删除不需要的规则。
+对多条已保存规则之间的冲突，EchoBack 不声称能完整自动解决。用 `list` 检查，再禁用或删除不需要的规则。
 
 ### 9. 能跨项目管理规则吗？
 
@@ -136,7 +136,7 @@ B 阶段：
 
 不会。主动调用时，JSON 规则库和 CLI 仍可使用，但纯 Skill 副本不会安装插件的 `SessionStart` 与 `UserPromptSubmit` hook。自动会话加载、候选检测和提示时规则注入需要插件安装。
 
-### 12. Pressure Repair 会替代编程、写作、研究或设计工作流吗？
+### 12. EchoBack 会替代编程、写作、研究或设计工作流吗？
 
 不会。它是恢复层，决定哪里失败、可以改什么、必须保留什么，以及何时交还领域工作流。领域工作流仍负责生产方法和验证。
 

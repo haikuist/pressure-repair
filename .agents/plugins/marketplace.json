@@ -1,11 +1,11 @@
 {
-  "name": "pressure-repair",
+  "name": "echoback",
   "interface": {
-    "displayName": "Pressure Repair"
+    "displayName": "EchoBack"
   },
   "plugins": [
     {
-      "name": "pressure-repair",
+      "name": "echoback",
       "source": {
         "source": "url",
         "url": "./"

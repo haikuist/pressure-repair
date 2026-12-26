@@ -1,11 +1,11 @@
-# Awesome List Submission Draft — Pressure Repair
+# Awesome List Submission Draft — EchoBack
 
 **Status: draft only; not submitted.**
 
 ## Proposed entry
 
 ```markdown
-- [Pressure Repair](https://github.com/haikuist/pressure-repair) - Experimental feedback-repair layer for AI agents that turns rejection and repeated rework into bounded, evidence-based repairs while preserving working parts. Includes Codex and Claude Code plugin packaging, tested WorkBuddy, DSH, and Antigravity adapters, local project-scoped approved rules, and opt-in candidate approval hooks.
+- [EchoBack](https://github.com/haikuist/echoback) - Experimental feedback-repair layer for AI agents that turns rejection and repeated rework into bounded, evidence-based repairs while preserving working parts. Includes Codex and Claude Code plugin packaging, tested WorkBuddy, DSH, and Antigravity adapters, local project-scoped approved rules, and opt-in candidate approval hooks.
 ```
 
 ## Short description
@@ -14,7 +14,7 @@ An experimental recovery layer that helps AI agents recheck rejected work, prese
 
 ## Extended description
 
-Pressure Repair supplements existing coding, writing, research, design, and media workflows. It interprets failure feedback, limits the repair scope, protects working details, and returns execution to the domain workflow for production and verification.
+EchoBack supplements existing coding, writing, research, design, and media workflows. It interprets failure feedback, limits the repair scope, protects working details, and returns execution to the domain workflow for production and verification.
 
 The v0.8.5 Release is one package with local, project-scoped approved-rule memory, Stage B candidate hooks, `doctor`/`status` diagnostics, rule-store version safety, shared-lock legacy migration, cross-host parity fixes, CI validation, the 1.0 compatibility contract, and tested adapters for WorkBuddy, DSH, and Antigravity. Supported rework signals can create inactive `suggested` candidates, relevant approved rules can be surfaced during prompts, and candidates become active only after explicit approval. Hosts share one local rule store; the helper uses Python 3 standard-library modules and local JSON storage, does not train a model, and does not capture raw conversation transcripts.
 
@@ -32,11 +32,11 @@ Choose the closest existing section in the target list rather than creating a ne
 
 ## Links
 
-- Repository: https://github.com/haikuist/pressure-repair
-- Latest Release (v0.8.5): https://github.com/haikuist/pressure-repair/releases/tag/v0.8.5
-- English README: https://github.com/haikuist/pressure-repair/blob/main/README.md
-- Chinese README: https://github.com/haikuist/pressure-repair/blob/main/README.zh-CN.md
-- License: https://github.com/haikuist/pressure-repair/blob/main/LICENSE
+- Repository: https://github.com/haikuist/echoback
+- Latest Release (v0.8.5): https://github.com/haikuist/echoback/releases/tag/v0.8.5
+- English README: https://github.com/haikuist/echoback/blob/main/README.md
+- Chinese README: https://github.com/haikuist/echoback/blob/main/README.zh-CN.md
+- License: https://github.com/haikuist/echoback/blob/main/LICENSE
 
 ## Accuracy notes for reviewers
 

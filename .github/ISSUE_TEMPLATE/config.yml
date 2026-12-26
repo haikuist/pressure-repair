@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: "Release notes / 发布说明"
-    url: "https://github.com/haikuist/pressure-repair/releases"
+    url: "https://github.com/haikuist/echoback/releases"
     about: "Check version-specific changes and validation scope before reporting / 报告前先核对版本改动与验证范围"

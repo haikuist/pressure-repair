@@ -1,16 +1,16 @@
 {
-  "name": "pressure-repair",
+  "name": "echoback",
   "version": "0.8.5",
   "description": "Recover from failed feedback with bounded repairs, hook-suggested project rules, and user-approved cross-session rule memory.",
   "author": {
     "name": "haikuist",
     "url": "https://github.com/haikuist"
   },
-  "homepage": "https://github.com/haikuist/pressure-repair",
-  "repository": "https://github.com/haikuist/pressure-repair",
+  "homepage": "https://github.com/haikuist/echoback",
+  "repository": "https://github.com/haikuist/echoback",
   "license": "MIT",
   "keywords": [
-    "pressure-repair",
+    "echoback",
     "feedback",
     "rework",
     "memory",

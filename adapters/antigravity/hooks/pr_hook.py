@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Antigravity hook adapter for Pressure Repair.
+"""Antigravity hook adapter for EchoBack.
 
 Contract (Antigravity App 2.41.3 / agy CLI 1.5.31, docs + local builtin
 agy-customizations/docs/hooks.md, verified 2026-12-19):
@@ -13,13 +13,13 @@ agy-customizations/docs/hooks.md, verified 2026-12-19):
 
 PreInvocation fires per model call, not per user prompt, so candidate
 extraction is deduped on (conversationId, sha256(lastUserInput)) in
-~/.pressure-repair/antigravity-seen.json: each distinct user prompt is
+~/.echoback/antigravity-seen.json: each distinct user prompt is
 processed once, and the ask-once injection happens only on that pass.
 
-Rules are shared with the other hosts in ~/.pressure-repair/rules.json.
+Rules are shared with the other hosts in ~/.echoback/rules.json.
 The wrapper never breaks the session: any failure exits 0 with {}.
 Debug logging is opt-in via PRESSURE_REPAIR_DEBUG=1 and then appends a
-minimal 0o600 rotating log line to ~/.pressure-repair/hook-log.jsonl.
+minimal 0o600 rotating log line to ~/.echoback/hook-log.jsonl.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ def _load_repair_rules():
     script = (
         Path(__file__).resolve().parent.parent
         / "skills"
-        / "pressure-repair"
+        / "echoback"
         / "scripts"
         / "repair_rules.py"
     )
@@ -77,7 +77,7 @@ def _seen_once(conversation_id: str, prompt: str, rr=None) -> bool:
     """True the first time this (conversation, prompt) pair is processed."""
     digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
     key = f"{conversation_id}:{digest}"
-    state_path = Path.home() / ".pressure-repair" / "antigravity-seen.json"
+    state_path = Path.home() / ".echoback" / "antigravity-seen.json"
     module = rr or _load_repair_rules()
     try:
         with module.file_lock(state_path):
@@ -142,7 +142,7 @@ def _log(event: str, project: str, output: str, extra: dict) -> None:
     if debug not in ("1", "true", "yes", "on"):
         return
     try:
-        log_path = Path.home() / ".pressure-repair" / "hook-log.jsonl"
+        log_path = Path.home() / ".echoback" / "hook-log.jsonl"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         try:
             if log_path.exists() and log_path.stat().st_size >= 1024 * 1024:
@@ -242,7 +242,7 @@ def main(argv: list[str]) -> int:
         else:
             raise ValueError(f"unknown hook event: {event!r}")
     except Exception as exc:  # hook must never break the session
-        print(f"[pressure-repair] {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"[echoback] {type(exc).__name__}: {exc}", file=sys.stderr)
         output = "{}"
         extra["error"] = f"{type(exc).__name__}: {exc}"
     print(output)

@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Pressure Repair are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use semantic-version-style tags.
+All notable changes to EchoBack are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use semantic-version-style tags.
 
 ## Why 0.3-0.5 exists
 
@@ -8,10 +8,15 @@ All notable changes to Pressure Repair are documented here. The format follows [
 - **0.4 - safe candidates:** automatically saving every rework cue could turn a misread or one-off complaint into a permanent rule. Candidates stay `suggested`, never activate on their own, and the agent asks once after the repair.
 - **0.5 - host adapters:** one host was not enough. Thin adapters and `ADAPTING.md` bring the same behavior to more hosts without splitting the local rule store.
 
+## [Unreleased]
+
+### Changed
+- Renamed from Pressure Repair to **EchoBack**: your corrections echo back at the moment they matter. Repository, skill, and DSH bundle (`dsh-echoback`) renamed; old URLs redirect.
+
 ## [0.8.5] — 2026-12-26
 
 ### Fixed
-- Root DSH bundle manifest: added a repository-root `package.json` declaring `"dsh": { "bundle": { "patch": "./adapters/dsh/cordis.patch.yml" } }` (package name `dsh-pressure-repair`, `"type": "module"`, entry and locale `exports` mapped to `adapters/dsh/`, `"files": ["adapters/dsh"]`, no lifecycle scripts) so pasting the GitHub repository URL into DSH Plugin Manager installs a valid bundle instead of failing with `not-bundle` ("这个包没有声明组合包，不能作为插件管理"). Added a manifest regression test (168 tests).
+- Root DSH bundle manifest: added a repository-root `package.json` declaring `"dsh": { "bundle": { "patch": "./adapters/dsh/cordis.patch.yml" } }` (package name `dsh-echoback`, `"type": "module"`, entry and locale `exports` mapped to `adapters/dsh/`, `"files": ["adapters/dsh"]`, no lifecycle scripts) so pasting the GitHub repository URL into DSH Plugin Manager installs a valid bundle instead of failing with `not-bundle` ("这个包没有声明组合包，不能作为插件管理"). Added a manifest regression test (168 tests).
 - Review-fix release on top of v0.8.4 (includes post-release review commits `63b7fbd` and `cde54f2`): regression suite is now **168 tests** (up from 159 in v0.8.4; 167 after `cde54f2`, plus the root-bundle manifest test). Schema `version: 1` and adapter package versions (`1.0.0`) are unchanged; core plugin manifests move to `0.8.5`.
 - Unified prompt-time and DSH `agent/pre-step` hooks onto `retrieve_injection` / `retrieveInjection` (excluding resident rules from dynamic slots, recording only `hits` on non-rework prompts, incrementing `seen_count`/`reinforce_count` only on rework prompts, logging `dynamic_fingerprint` without duplicate writes, and changing the dynamic header to `Relevant approved rules:`).
 - Aligned `mute`/`unmute` contracts across CLI and prompt hooks: `once=True` rejects missing/empty session IDs (never falling back to `*`), CLI rejects `--session` without `once`, `unmute` without `--session` clears the rule across all sessions, `unmute --session` reports `still_muted_globally` with a hint when `*` remains, prompt hooks support both `mute` and `unmute` with one-line confirmation/error feedback, and `session-mutes.json` caps non-wildcard session keys at 200 while pinning `*`.
@@ -28,7 +33,7 @@ All notable changes to Pressure Repair are documented here. The format follows [
 - Repeated matching rework prompts increment `seen_count` for active rules surfaced as relevant on the injection path as well as suggested candidates; triggering refreshes `updated_at`, and dismissed rules stay suppressed without blocking other active rules. (The final retrieval-injection layer orders dynamic rules by `path/tool exact hit → keyword hit count → reinforce_count / last_triggered_at / hits` within the 2 resident + 3 dynamic budget, in both Python and DSH JS.)
 - Evidence hardenings: DSH pre-step dedupe keys on the last user message identity/id (empty ids fall back to message index) so a new message repeating the same prompt is still processed; `source` is normalized to `user | hook-candidate` using a shared trim set and full Unicode case folding (legacy `origin: hook` maps to `hook-candidate`, invalid values fall back to a valid `origin`, then `user`); `seen_count` coercion and read handling are identical in Python and JS (ASCII decimal strings, truncation, safe-integer bound), a non-canonical `seen_count` literal no longer makes the whole store unreadable to JS, and every write normalizes stored `seen_count` values to safe integers >= 1 for all rules (never serializing `Infinity`, `NaN`, or `null`); the unloaded-rule note is neutral (`active rule(s)`), and ADAPTING/FAQ schema docs match the public fields.
 - Optional rule metadata: `tags`, `file_globs`, `supersedes`, and `last_triggered_at`; legacy rules without them read as empty lists/null without rewriting the store, and triggers refresh `last_triggered_at`.
-- Managed-block projection (`sync`, Python/DSH JS parity): projects up to 5 approved rules applicable to the project (project-local plus global, `--project-only` excludes global) into `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or `.pressure-repair/RULES.md`; orders by `--tag`/`--file` hits, then `seen_count`, `last_triggered_at`, and forbids superseded/off/suggested/dismissed rules. Idempotent `count`/`sha256` markers replace in place preserving newline style and BOM, append when absent, create missing targets only when explicitly named, abort on corrupt markers with line numbers, report dry-run diffs without writing, and redact credentials/privacy with warnings (never echoing raw secrets or blocking).
+- Managed-block projection (`sync`, Python/DSH JS parity): projects up to 5 approved rules applicable to the project (project-local plus global, `--project-only` excludes global) into `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or `.echoback/RULES.md`; orders by `--tag`/`--file` hits, then `seen_count`, `last_triggered_at`, and forbids superseded/off/suggested/dismissed rules. Idempotent `count`/`sha256` markers replace in place preserving newline style and BOM, append when absent, create missing targets only when explicitly named, abort on corrupt markers with line numbers, report dry-run diffs without writing, and redact credentials/privacy with warnings (never echoing raw secrets or blocking).
 - Sync review hardenings (16 findings): complete private-key block redaction, Slack `xapp-` tokens, lowercase Windows and `/root` home paths; `--dry-run` redacts existing block secrets in diffs and performs zero writes/no legacy store migration; marker parsing uses ASCII-only bounded counts and rejects internal `U+FEFF`; rendered fields collapse newlines and replace lone surrogates before hashing (round-trip idempotent); `supersedes` only applies to applicable rules; `add` applies explicit extras on all existing-rule branches; JS glob `?` matches a Unicode code point; numeric epoch-millisecond timestamp sorting with id tie-break; exactly one leading BOM consumed and pure-CR newline style preserved; multi-target writes prepare/fsync first with rollback, target-named errors, and temp cleanup (including readonly temps); shared trim semantics for `seen_count`; Python/JS parity tests for all 16 findings (152 tests).
 - Sync re-review fixes: `addRule` treats `null` extras fields (`tags`, `fileGlobs`/`file_globs`, `supersedes`) as unspecified and preserves existing metadata like Python `None`; `home-path` redaction uses the same explicit ASCII whitespace class in both hosts (no `\s` divergence on `\x1c`/`\uFEFF`); sync return `rules` and `warnings` strings normalize lone surrogates to `U+FFFD` on both ends so CLI JSON serialization never crashes and Python/JS return values match. Added 3 dual-end parity tests (152 tests).
 - Capture second re-review fixes: confirmation/opinion question tails (`好吗`/`行不行`/`what do you think`/`does that sound good`/`should we do that` and similar) filter every comma clause in the chunk (option markers no longer misread `还是不对`), so such questions never create candidates or fill the 5-slot queue; one-off/self-correction background no longer discards concrete directive clauses (`change it to ...`, `改成 ...`, `use ...`, `restore ...`), while specific `把...` object edits stay filtered; `下次再`/`下次还是` are no longer blanket one-off markers, so future rules like `下次再写 SQL 时不要拼接字符串` are captured while a paired `这次...下次再...` temporary edit stays one-off; `I’d like`/`I'd like` prefix stripping is reachable again; multi-clause candidates join with normalized `; ` / `, ` so extraction equals the stored `then` even after NFKC. Added 5 dual-end regression tests (152 tests).
@@ -97,7 +102,7 @@ Stabilization release focused on rule-store data safety, hook reliability, CI, a
 
 ### Added
 - Rule-store schema version validation: unsupported newer versions and non-integer version values (including `1.0`, `1e0`, booleans, strings, and `null`) are rejected for reads and writes without overwriting or truncating the original file.
-- One-time legacy rule-store migration from `PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA`, and `CODEX_HOME/pressure-repair/rules.json` to `~/.pressure-repair/rules.json`; an existing home store is never overwritten, and conflicting or unsafe legacy stores are not auto-merged.
+- One-time legacy rule-store migration from `PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA`, and `CODEX_HOME/echoback/rules.json` to `~/.echoback/rules.json`; an existing home store is never overwritten, and conflicting or unsafe legacy stores are not auto-merged.
 - Shared `${file}.lock` coordination across Python and DSH JavaScript read-modify-write paths, with exclusive creation for migration and candidate writes plus conflict retries so concurrent home rules are preserved.
 - Silent `python -c "import sys"` → `python3` hook probing in `hooks/hooks.json` (shell and PowerShell), avoiding command-not-found noise and duplicate execution.
 - GitHub Actions CI on Windows, macOS, and Linux plus `scripts/validate_release.py` for JSON, version consistency, README local links, and rule-helper copy checks.
@@ -218,7 +223,7 @@ protocol and rule behavior are unchanged from v0.4.0.
 - Added `ADAPTING.md` and `ADAPTING.zh-CN.md`: the self-adaptation
   contract for hosts without a shipped adapter — rule store format,
   injection (≤5) and candidate limits, suggested candidates never
-  auto-active, ask-once behavior, shared `~/.pressure-repair/rules.json`,
+  auto-active, ask-once behavior, shared `~/.echoback/rules.json`,
   marker verification, and skill-only degradation.
 - Added a host support matrix to both READMEs. Codex, WorkBuddy, DSH, and
   Antigravity are tested on real hosts; Claude Code packaging is included
@@ -263,7 +268,7 @@ Stage B candidate hooks, released as v0.4.0.
 ### Added
 
 - Added local, project-scoped approved rework-rule memory.
-- Added `skills/pressure-repair/scripts/repair_rules.py`, implemented with the Python 3 standard library and local JSON storage.
+- Added `skills/echoback/scripts/repair_rules.py`, implemented with the Python 3 standard library and local JSON storage.
 - Added Codex and Claude Code plugin packaging and `SessionStart` hooks for loading up to five active project rules in a new session.
 - Added user-facing rule management for listing, disabling, enabling, and deleting saved rules; deletion requires explicit confirmation.
 - Added current-instruction priority and conflict-disclosure behavior for stored rules.
@@ -271,10 +276,10 @@ Stage B candidate hooks, released as v0.4.0.
 
 ### Changed
 
-- Merged the former Core and Plus distributions into one `pressure-repair` package and one behavior identity.
-- Moved domain checks into the single `skills/pressure-repair/SKILL.md` source instead of maintaining separate Core/Plus behavior.
+- Merged the former Core and Plus distributions into one `echoback` package and one behavior identity.
+- Moved domain checks into the single `skills/echoback/SKILL.md` source instead of maintaining separate Core/Plus behavior.
 - Revised capability-boundary handling so a limitation must be accompanied by the strongest usable slice in the same reply, rather than a bluff, endless retry, or offer without content.
-- Clarified that Pressure Repair is a recovery layer and does not replace domain production workflows, host permissions, or approval rules.
+- Clarified that EchoBack is a recovery layer and does not replace domain production workflows, host permissions, or approval rules.
 
 ### Removed
 
@@ -304,18 +309,18 @@ This prerelease was explicitly labeled **experimental** and was not independentl
 - Chinese coverage was a complete four-model 0.2.0 exploratory baseline, not a test of 0.2.1.
 - Single-sample results did not establish stability, generality, or independent cross-model validation.
 
-[Unreleased]: https://github.com/haikuist/pressure-repair/compare/v0.8.5...main
-[0.8.5]: https://github.com/haikuist/pressure-repair/compare/v0.8.4...v0.8.5
-[0.8.4]: https://github.com/haikuist/pressure-repair/compare/v0.8.3...v0.8.4
-[0.8.3]: https://github.com/haikuist/pressure-repair/compare/v0.8.2...v0.8.3
-[0.8.2]: https://github.com/haikuist/pressure-repair/compare/v0.8.1...v0.8.2
-[0.8.1]: https://github.com/haikuist/pressure-repair/compare/v0.8.0...v0.8.1
-[0.8.0]: https://github.com/haikuist/pressure-repair/compare/v0.7.0...v0.8.0
-[0.7.0]: https://github.com/haikuist/pressure-repair/compare/v0.5.3...v0.7.0
-[0.5.3]: https://github.com/haikuist/pressure-repair/compare/v0.5.2...v0.5.3
-[0.5.2]: https://github.com/haikuist/pressure-repair/compare/v0.5.1...v0.5.2
-[0.5.1]: https://github.com/haikuist/pressure-repair/compare/v0.5.0...v0.5.1
-[0.5.0]: https://github.com/haikuist/pressure-repair/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/haikuist/pressure-repair/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/haikuist/pressure-repair/compare/v0.2.1...v0.3.0
-[0.2.1]: https://github.com/haikuist/pressure-repair/releases/tag/v0.2.1
+[Unreleased]: https://github.com/haikuist/echoback/compare/v0.8.5...main
+[0.8.5]: https://github.com/haikuist/echoback/compare/v0.8.4...v0.8.5
+[0.8.4]: https://github.com/haikuist/echoback/compare/v0.8.3...v0.8.4
+[0.8.3]: https://github.com/haikuist/echoback/compare/v0.8.2...v0.8.3
+[0.8.2]: https://github.com/haikuist/echoback/compare/v0.8.1...v0.8.2
+[0.8.1]: https://github.com/haikuist/echoback/compare/v0.8.0...v0.8.1
+[0.8.0]: https://github.com/haikuist/echoback/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/haikuist/echoback/compare/v0.5.3...v0.7.0
+[0.5.3]: https://github.com/haikuist/echoback/compare/v0.5.2...v0.5.3
+[0.5.2]: https://github.com/haikuist/echoback/compare/v0.5.1...v0.5.2
+[0.5.1]: https://github.com/haikuist/echoback/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/haikuist/echoback/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/haikuist/echoback/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/haikuist/echoback/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/haikuist/echoback/releases/tag/v0.2.1

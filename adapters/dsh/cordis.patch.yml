@@ -1,8 +1,8 @@
-# dsh-pressure-repair bundle patch: inserts the plugin row into the profile roster.
-# rulesFile is optional; empty means ~/.pressure-repair/rules.json
+# dsh-echoback bundle patch: inserts the plugin row into the profile roster.
+# rulesFile is optional; empty means ~/.echoback/rules.json
 # (shared with the Codex/Claude/WorkBuddy adapters).
 - insert:
-    - id: pressure-repair
-      name: dsh-pressure-repair
+    - id: echoback
+      name: dsh-echoback
       config:
         rulesFile: ""

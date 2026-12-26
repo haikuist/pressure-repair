@@ -5,10 +5,10 @@
 放在标题和中英文切换链接之后、一句话产品说明之前：
 
 ```markdown
-[![最新 Release](https://img.shields.io/github/v/release/haikuist/pressure-repair?display_name=tag)](https://github.com/haikuist/pressure-repair/releases/latest)
+[![最新 Release](https://img.shields.io/github/v/release/haikuist/echoback?display_name=tag)](https://github.com/haikuist/echoback/releases/latest)
 [![许可证：MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Python 3.12-3.13](https://img.shields.io/badge/python-3.12--3.13-blue.svg)](skills/pressure-repair/scripts/repair_rules.py)
-[![状态：实验版](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/haikuist/pressure-repair)
+[![Python 3.12-3.13](https://img.shields.io/badge/python-3.12--3.13-blue.svg)](skills/echoback/scripts/repair_rules.py)
+[![状态：实验版](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/haikuist/echoback)
 ```
 
 ## 选择依据
@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | 最新 Release | 把用户带到真实 tagged Release | 动态读取仓库最新 Release；当前为 v0.8.5 |
 | MIT | 与仓库 `LICENSE` 一致 | 静态标签，链接到本地许可证 |
-| Python 3.12-3.13 | 与本地规则助手和 hook 支持的 Python 区间一致（最低 3.12；3.14 尚未支持） | 静态标签，链接到 `skills/pressure-repair/scripts/repair_rules.py` |
+| Python 3.12-3.13 | 与本地规则助手和 hook 支持的 Python 区间一致（最低 3.12；3.14 尚未支持） | 静态标签，链接到 `skills/echoback/scripts/repair_rules.py` |
 | 实验版 | 与仓库描述一致，避免夸大成熟度 | 静态状态标签，链接到仓库 |
 
 ## 展示说明

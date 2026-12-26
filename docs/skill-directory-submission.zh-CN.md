@@ -1,4 +1,4 @@
-# Skill 目录提交备稿 — Pressure Repair
+# Skill 目录提交备稿 — EchoBack
 
 **状态：仅备稿，未提交。字段名请按目标目录的真实表单调整。**
 
@@ -6,8 +6,8 @@
 
 | 字段 | 备稿内容 |
 | --- | --- |
-| 显示名 | Pressure Repair |
-| Slug / 包名 | `pressure-repair` |
+| 显示名 | EchoBack |
+| Slug / 包名 | `echoback` |
 | 一句话标语 | 修复已核实的缺口，而不是重做整个交付物。 |
 | 当前 Release | v0.8.5 |
 | 开发状态 | 实验版；宿主适配包、B 阶段候选 hook、`doctor`/`status` 诊断、数据安全与跨端一致性修复及 CI 已包含在 v0.8.5 |
@@ -16,11 +16,11 @@
 
 ## 目录摘要
 
-面向被否定或反复失败工作的 Agent 反馈修复层。Pressure Repair 重新核对目标与交付物，区分已确认缺陷和缺乏依据的指责，保留有效细节，把修复限制在最小可验证范围。
+面向被否定或反复失败工作的 Agent 反馈修复层。EchoBack 重新核对目标与交付物，区分已确认缺陷和缺乏依据的指责，保留有效细节，把修复限制在最小可验证范围。
 
 ## 完整简介
 
-Pressure Repair 是与领域 Skill 协作的恢复层，不替代领域 Skill。当前交付物被否定、同一缺陷再次出现、上一轮修复失败或用户要求重新检查时可以使用。普通局部修改仍按普通修改处理。
+EchoBack 是与领域 Skill 协作的恢复层，不替代领域 Skill。当前交付物被否定、同一缺陷再次出现、上一轮修复失败或用户要求重新检查时可以使用。普通局部修改仍按普通修改处理。
 
 核心行为：
 
@@ -59,12 +59,12 @@ Pressure Repair 是与领域 Skill 协作的恢复层，不替代领域 Skill。
 
 | 字段 | URL |
 | --- | --- |
-| 主页 / 仓库 | https://github.com/haikuist/pressure-repair |
-| Release | https://github.com/haikuist/pressure-repair/releases/tag/v0.8.5 |
-| Installation (English) | https://github.com/haikuist/pressure-repair/blob/main/README.md#install |
-| 安装说明（中文） | https://github.com/haikuist/pressure-repair/blob/main/README.zh-CN.md#安装 |
-| 规则助手源码 | https://github.com/haikuist/pressure-repair/blob/main/skills/pressure-repair/scripts/repair_rules.py |
-| 许可证 | https://github.com/haikuist/pressure-repair/blob/main/LICENSE |
+| 主页 / 仓库 | https://github.com/haikuist/echoback |
+| Release | https://github.com/haikuist/echoback/releases/tag/v0.8.5 |
+| Installation (English) | https://github.com/haikuist/echoback/blob/main/README.md#install |
+| 安装说明（中文） | https://github.com/haikuist/echoback/blob/main/README.zh-CN.md#安装 |
+| 规则助手源码 | https://github.com/haikuist/echoback/blob/main/skills/echoback/scripts/repair_rules.py |
+| 许可证 | https://github.com/haikuist/echoback/blob/main/LICENSE |
 
 ## 审核备注
 

@@ -1,6 +1,6 @@
-# dsh-pressure-repair
+# dsh-echoback
 
-DeepSeek Harness adapter for Pressure Repair 0.8.5.
+DeepSeek Harness adapter for EchoBack 0.8.5.
 
 - System-prompt section injects up to 2 resident project rules at session
   start; each task turn can retrieve up to 3 more dynamic rules (hard budget
@@ -8,25 +8,25 @@ DeepSeek Harness adapter for Pressure Repair 0.8.5.
 - `agent/pre-step` listener watches rework prompts; a clear rule cue
   becomes a `suggested` candidate (not active). After the repair the
   agent asks once whether to approve or dismiss it.
-- Rule store: `~/.pressure-repair/rules.json`, shared with the
+- Rule store: `~/.echoback/rules.json`, shared with the
   Codex/Claude/WorkBuddy adapters. Manage with the skill's
   `repair_rules.py` (list/approve/dismiss).
-- Skill body: `~/.dsh/skills/pressure-repair/SKILL.md`.
+- Skill body: `~/.dsh/skills/echoback/SKILL.md`.
 - Hook debug logging is off by default; set `PRESSURE_REPAIR_DEBUG=1` to
-  enable a 0o600 rotating `~/.pressure-repair/dsh-hook-log.jsonl`.
+  enable a 0o600 rotating `~/.echoback/dsh-hook-log.jsonl`.
 
 ## Install
 
-1. Copy `skill/pressure-repair/` to `~/.dsh/skills/pressure-repair/`
+1. Copy `skill/echoback/` to `~/.dsh/skills/echoback/`
    (directory-watched, no restart needed for the skill layer).
 2. In DSH: Plugins → Add plugin → either enter the GitHub repository URL
-   `https://github.com/haikuist/pressure-repair` directly, or enter the local
+   `https://github.com/haikuist/echoback` directly, or enter the local
    path of this `adapters/dsh/` directory → Install → Enable. The repository
    root `package.json` declares `dsh.bundle` pointing to
    `./adapters/dsh/cordis.patch.yml` and exports the entry from `./index.js`
-   in this directory, under the same package name `dsh-pressure-repair`.
+   in this directory, under the same package name `dsh-echoback`.
    Install only one of the two forms (both use package name
-   `dsh-pressure-repair`). The plugin manager registers the dependency and
+   `dsh-echoback`). The plugin manager registers the dependency and
    bundle entry itself; do not hand-edit the profile `package.json`.
 3. Restart DSH and start a new session.
 

@@ -1,10 +1,10 @@
-# 把 Pressure Repair 适配到新宿主
+# 把 EchoBack 适配到新宿主
 
 [中文](ADAPTING.zh-CN.md) · [English](ADAPTING.md)
 
-Pressure Repair 分两层：
+EchoBack 分两层：
 
-- **Skill 层**——`skills/pressure-repair/`（修复协议 + 规则助手），能加载
+- **Skill 层**——`skills/echoback/`（修复协议 + 规则助手），能加载
   `SKILL.md` 的宿主都能用。
 - **Hook 层**——会话开始自动注入已批准规则、监听返工提示提取候选规则。
   这需要宿主事件机制，按宿主逐个适配。已实测的适配包在
@@ -17,7 +17,7 @@ Pressure Repair 分两层：
 
 适配包必须提供三件事，且不改变核心行为：
 
-1. **Skill 加载。** 宿主加载 `skills/pressure-repair/SKILL.md`，外加一小段
+1. **Skill 加载。** 宿主加载 `skills/echoback/SKILL.md`，外加一小段
    宿主附录：插件根目录在哪、本宿主 approve/dismiss/list 的确切命令。
 2. **混合注入（2 常驻 + 最多 3 动态）。** 会话开始（或系统提示组装）时，
    最多注入 **2** 条常驻的当前项目级（`scope=project`）生效（`on`）规则，
@@ -47,12 +47,12 @@ JavaScript 重写。修改 `repair_rules.py` 中任何正则、路径或规范�
 不可妥协项：
 
 - **共用规则库。** 所有宿主读写同一个本地文件
-  `~/.pressure-repair/rules.json`（覆盖变量：
+  `~/.echoback/rules.json`（覆盖变量：
   `PRESSURE_REPAIR_RULES_FILE`）。若宿主设置了 `repair_rules.py` 会采纳的
   插件数据目录变量（如 `CLAUDE_PLUGIN_DATA`），适配包必须把路径钉回共用
   位置——规则库按宿主悄悄分裂是 bug。
 - **复用助手脚本。** 优先调用
-  `skills/pressure-repair/scripts/repair_rules.py`（仅 Python 3 标准库），
+  `skills/echoback/scripts/repair_rules.py`（仅 Python 3 标准库），
   不要重写规则逻辑。它的 hook 入口是 `hook-session-start` 和
   `hook-user-prompt`，输出 `hookSpecificOutput.additionalContext` JSON。
   宿主不能 shell out 时，忠实移植存储形状、项目身份、候选提取和上限
@@ -68,7 +68,7 @@ JavaScript 重写。修改 `repair_rules.py` 中任何正则、路径或规范�
 
 ## 规则库格式
 
-`~/.pressure-repair/rules.json`：
+`~/.echoback/rules.json`：
 
 ```json
 {
@@ -159,7 +159,7 @@ repair_rules.py unmute <规则 ID> [--session ID]
 ## 降级为纯 Skill
 
 注入或监听在你的宿主上受阻时，只装 skill 层：把完整的
-`skills/pressure-repair/` 文件夹复制到宿主的 skill 目录。修复协议和手动
+`skills/echoback/` 文件夹复制到宿主的 skill 目录。修复协议和手动
 规则管理（`add`/`list`/`approve`/`dismiss`）照常可用；规则改为 agent
 通过 `context` 或 `list` 读取时生效，不再自动注入。记录安装方式时把这个
 限制写清楚。

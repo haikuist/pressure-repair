@@ -1,16 +1,16 @@
 {
-  "name": "pressure-repair",
+  "name": "echoback",
   "version": "0.8.5",
   "description": "Recover from failed feedback with bounded repairs, hook-suggested project rules, and user-approved cross-session rule memory.",
   "author": {
     "name": "haikuist",
     "url": "https://github.com/haikuist"
   },
-  "homepage": "https://github.com/haikuist/pressure-repair",
-  "repository": "https://github.com/haikuist/pressure-repair",
+  "homepage": "https://github.com/haikuist/echoback",
+  "repository": "https://github.com/haikuist/echoback",
   "license": "MIT",
   "keywords": [
-    "pressure-repair",
+    "echoback",
     "feedback",
     "rework",
     "memory",
@@ -19,7 +19,7 @@
   "skills": "./skills/",
   "hooks": "./hooks/codex-hooks.json",
   "interface": {
-    "displayName": "Pressure Repair",
+    "displayName": "EchoBack",
     "shortDescription": "Recover from rework with approved rules",
     "longDescription": "Turn rejection and repeated rework into bounded, evidence-based repairs while preserving working parts. The prompt hook watches rework feedback and suggests candidate project rules for approval while surfacing relevant approved rules; a hybrid budget of two resident project rules plus up to three dynamically retrieved rules per task turn. Current user instructions always take priority.",
     "developerName": "haikuist",
@@ -29,10 +29,10 @@
       "Read",
       "Write"
     ],
-    "websiteURL": "https://github.com/haikuist/pressure-repair",
+    "websiteURL": "https://github.com/haikuist/echoback",
     "defaultPrompt": [
-      "Use $pressure-repair to recover from this failed feedback without rewriting working parts.",
-      "Use $pressure-repair to save this approved project rework rule."
+      "Use $echoback to recover from this failed feedback without rewriting working parts.",
+      "Use $echoback to save this approved project rework rule."
     ]
   }
 }

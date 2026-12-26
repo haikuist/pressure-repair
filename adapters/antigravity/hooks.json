@@ -1,5 +1,5 @@
 {
-  "pressure-repair": {
+  "echoback": {
     "SessionStart": [
       {
         "type": "command",

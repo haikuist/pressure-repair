@@ -1,6 +1,6 @@
 # 更新日志
 
-此处记录 Pressure Repair 的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本使用语义化版本风格标签。
+此处记录 EchoBack 的重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本使用语义化版本风格标签。
 
 ## 0.3–0.5 的动机
 
@@ -8,10 +8,15 @@
 - **0.4——安全的候选规则：**如果自动把每次返工线索都存成永久规则，误读或一次性抱怨会变成长期约束。候选只保持 `suggested` 状态，不会自动生效，修复结束后最多询问一次。
 - **0.5——多宿主适配：**只有一个宿主不够用。轻量适配包和 `ADAPTING.zh-CN.md` 把同样的行为带到更多宿主，同时保持同一个本地规则库。
 
+## [Unreleased]
+
+### Changed
+- 由 Pressure Repair 更名为 **EchoBack**：你的纠正会在关键时刻回响回来。仓库、skill 与 DSH bundle（`dsh-echoback`）同步更名，旧链接自动跳转。
+
 ## [0.8.5] — 2026-12-26
 
 ### 修复
-- 根目录 DSH 组合包声明：新增仓库根目录 `package.json`，声明 `"dsh": { "bundle": { "patch": "./adapters/dsh/cordis.patch.yml" } }`（包名 `dsh-pressure-repair`，`"type": "module"`，入口与语言文件 `exports` 映射到 `adapters/dsh/` 下，`"files": ["adapters/dsh"]`，无任何生命周期构建脚本），使在 DSH 插件管理器中直接填入 GitHub 仓库地址安装为有效组合包，不再报 `not-bundle`（“这个包没有声明组合包，不能作为插件管理”）。补充清单回归测试（`168 个测试`）。
+- 根目录 DSH 组合包声明：新增仓库根目录 `package.json`，声明 `"dsh": { "bundle": { "patch": "./adapters/dsh/cordis.patch.yml" } }`（包名 `dsh-echoback`，`"type": "module"`，入口与语言文件 `exports` 映射到 `adapters/dsh/` 下，`"files": ["adapters/dsh"]`，无任何生命周期构建脚本），使在 DSH 插件管理器中直接填入 GitHub 仓库地址安装为有效组合包，不再报 `not-bundle`（“这个包没有声明组合包，不能作为插件管理”）。补充清单回归测试（`168 个测试`）。
 - 在 v0.8.4 之上的复审修复版本（包含发布后的复审修复提交 `63b7fbd` 与 `cde54f2`）：回归测试套件更新为 **168 个测试**（v0.8.4 为 159 个；`cde54f2` 时为 167 个，另加根目录组合包清单测试 1 个）。规则库 schema `version: 1` 与适配器包版本号（`1.0.0`）保持不变；核心插件清单版本号升级为 `0.8.5`。
 - 将提示词与 DSH `agent/pre-step` 钩子统一收口到 `retrieve_injection` / `retrieveInjection`：动态槽位自动排除常驻规则，非返工提示仅递增 `hits`，返工提示才递增 `seen_count`/`reinforce_count`，复用 `dynamic_fingerprint` 避免重复写日志，动态标题统一为 `Relevant approved rules:`。
 - 对齐 CLI 与提示词两端的 `mute`/`unmute` 契约：`once=True` 在缺失或空会话 ID 时直接拒绝（绝不回退到 `*`）；CLI 禁止不带 `once` 传 `--session`；`unmute` 不传 `--session` 时清除所有会话与全局静音；`unmute --session` 在仍受全局静音约束时返回 `still_muted_globally` 与提示；提示词支持 `mute` / `unmute` 并返回一行确认或错误反馈；`session-mutes.json` 保留 `*` 并限制非通配会话键最多 200 个。
@@ -28,7 +33,7 @@
 - 重复命中同一返工提示时，已生效规则在注入路径上作为相关规则命中即递增 `seen_count`（同步刷新 `updated_at`），`suggested` 候选同样递增；已忽略规则保持抑制且不阻断其他生效规则计数。（最终检索注入层在 2 常驻 + 3 动态预算内按 `路径/工具精确命中 → 关键词命中数 → reinforce_count / last_triggered_at / hits` 排序，Python 与 DSH JS 双端一致。）
 - 证据标记加固：DSH pre-step 去重改用最后一条真实用户消息的身份/ID（空字符串 ID 回退消息下标），新消息重复同一提示仍会被处理；`source` 使用共享空白集合与完整 Unicode casefold 归一化为 `user | hook-candidate`（旧 `origin: hook` 映射为 `hook-candidate`，非法值回退合法 `origin` 再回退 `user`）；`seen_count` 强制转换与读取在 Python/JS 完全一致（ASCII 十进制字符串、截断、安全整数上界），单个非规范 `seen_count` 字面量不再让 JS 整库不可读，且每次写库都会把所有规则的 `seen_count` 规范化为安全整数且 >= 1（绝不写出 `Infinity`、`NaN` 或 `null`）；未加载提示改为中性 `active rule(s)`，ADAPTING/FAQ 格式文档与公开字段对齐。
 - 可选规则元数据：`tags`、`file_globs`、`supersedes`、`last_triggered_at`；缺少字段的旧规则读取为空列表/null 且不重写规则库，触发时刷新 `last_triggered_at`。
-- 受管区块投影（`sync`，Python/DSH JS 双端对等）：把最多 5 条适用于当前项目的已批准规则（项目级加 global，`--project-only` 排除 global）投影到 `CLAUDE.md`、`AGENTS.md`、`.cursorrules` 或 `.pressure-repair/RULES.md`；排序依次为 `--tag`/`--file` 命中、`seen_count`、`last_triggered_at`，被 `supersedes` 指向以及 off/suggested/dismissed 规则不投影。`count`/`sha256` 标记幂等，已有区块原地替换并保留换行风格与 BOM，无区块则追加，缺失目标仅显式指定才创建，损坏标记报行号中止；`--dry-run` 只输出计划 diff 不落盘；凭证与隐私数据脱敏并给出警告，不阻断、不回显原始密钥。
+- 受管区块投影（`sync`，Python/DSH JS 双端对等）：把最多 5 条适用于当前项目的已批准规则（项目级加 global，`--project-only` 排除 global）投影到 `CLAUDE.md`、`AGENTS.md`、`.cursorrules` 或 `.echoback/RULES.md`；排序依次为 `--tag`/`--file` 命中、`seen_count`、`last_triggered_at`，被 `supersedes` 指向以及 off/suggested/dismissed 规则不投影。`count`/`sha256` 标记幂等，已有区块原地替换并保留换行风格与 BOM，无区块则追加，缺失目标仅显式指定才创建，损坏标记报行号中止；`--dry-run` 只输出计划 diff 不落盘；凭证与隐私数据脱敏并给出警告，不阻断、不回显原始密钥。
 - sync 审查加固（16 项）：脱敏完整私钥区块、Slack `xapp-` token、小写 Windows 与 `/root` 家目录路径；`--dry-run` 的 diff 脱敏旧区块密钥且严格零写入/不迁移旧规则库；标记解析使用 ASCII 有界计数并拒绝内部 `U+FEFF`；渲染字段先折叠换行、替换孤立代理项再算哈希（往返幂等）；`supersedes` 只作用于适用规则；`add` 在所有命中已有规则分支应用显式元数据；JS glob `?` 按 Unicode 码点匹配；按数值 epoch 毫秒排序并回退规则 id；只消费一层开头 BOM 并保留纯 CR 换行风格；多目标先准备/fsync后替换，失败回滚、报失败目标并清理临时文件（含只读临时文件）；`seen_count` 共用 trim 语义；为全部 16 项补 Python/JS 对等回归测试（152 个测试）。
 - sync 复审修项：`addRule` 将 `null` extras 字段（`tags`、`fileGlobs`/`file_globs`、`supersedes`）视为未指定并保留已有元数据，与 Python `None` 一致；`home-path` 脱敏在两端使用逐字符相同的显式 ASCII 空白类（`\x1c`/`\uFEFF` 不再因 `\s` 差异分裂）；sync 返回的 `rules` 与 `warnings` 字符串在两端统一将孤立代理项归一为 `U+FFFD`，Python CLI 序列化不再崩溃且双端返回值一致。新增 3 个双端对拍测试（152 个测试）。
 - 捕获二次复审修项：确认/征求意见尾巴疑问句（`好吗`/`行不行`/`what do you think`/`does that sound good`/`should we do that` 等）会整块过滤该分句的所有逗号片段（选项标记不再把 `还是不对` 误判为选项），此类疑问句不会生成候选或占满 5 槽队列；一次性/自我纠错背景不再丢弃具体指令子句（`change it to ...`、`改成 ...`、`use ...`、`restore ...`），针对具体对象的 `把...` 编辑仍保持过滤；`下次再`/`下次还是` 不再笼统视为一次性标记，`下次再写 SQL 时不要拼接字符串` 等未来规则可正常捕获，而成对出现的 `这次...下次再...` 临时编辑仍按一次性处理；`I’d like`/`I'd like` 前缀剥离恢复可达；多子句候选用规范化 `; ` / `, ` 拼接，提取值与 NFKC 落库 `then` 完全一致。新增 5 个双端回归测试（152 个测试）。
@@ -97,7 +102,7 @@
 
 ### 新增
 - 规则库 schema 版本校验：拒绝不支持的更新版本及非整数版本值（包括 `1.0`、`1e0`、布尔、字符串和 `null`）的读写，且绝不覆盖或截断原文件。
-- 从 `PLUGIN_DATA`、`CLAUDE_PLUGIN_DATA`、`CODEX_HOME/pressure-repair/rules.json` 到 `~/.pressure-repair/rules.json` 的一次性旧库迁移；已存在的 home 库绝不覆盖，冲突或不安全的旧库不会自动合并。
+- 从 `PLUGIN_DATA`、`CLAUDE_PLUGIN_DATA`、`CODEX_HOME/echoback/rules.json` 到 `~/.echoback/rules.json` 的一次性旧库迁移；已存在的 home 库绝不覆盖，冲突或不安全的旧库不会自动合并。
 - Python 与 DSH JavaScript 读改写路径共用 `${file}.lock` 共享锁；迁移与候选写入使用独占创建，并通过冲突重试避免并发写入的 home 规则被覆盖。
 - `hooks/hooks.json` 的静默 `python -c "import sys"` → `python3` hook 探测（shell 与 PowerShell），避免 command-not-found 噪音和重复执行。
 - Windows、macOS、Linux GitHub Actions CI，以及 `scripts/validate_release.py` 发布校验（JSON、版本号一致、README 本地链接、规则助手副本一致性）。
@@ -198,7 +203,7 @@
   `hooks.json` 的 hook 路径需按本机调整；默认启用修正见 0.5.1。
 - 新增 `ADAPTING.md` 与 `ADAPTING.zh-CN.md`：没有现成适配包的宿主的
   自适配契约——规则库格式、注入（≤5）与候选上限、候选永不自动生效、
-  只问一次、共用 `~/.pressure-repair/rules.json`、标记验证、纯 Skill 降级。
+  只问一次、共用 `~/.echoback/rules.json`、标记验证、纯 Skill 降级。
 - 两份 README 增加宿主支持矩阵。Codex、WorkBuddy、DSH、Antigravity 已在
   真实宿主实测；Claude Code 包装已包含，但仍未在真实宿主实测。
 
@@ -240,7 +245,7 @@ B 阶段候选 hook，随 v0.4.0 发布。
 ### 新增
 
 - 新增本地、按项目隔离的已批准返工规则记忆。
-- 新增 `skills/pressure-repair/scripts/repair_rules.py`，使用 Python 3 标准库和本地 JSON 存储。
+- 新增 `skills/echoback/scripts/repair_rules.py`，使用 Python 3 标准库和本地 JSON 存储。
 - 新增 Codex 与 Claude Code 插件包装，以及在新会话中最多加载 5 条当前项目有效规则的 `SessionStart` hook。
 - 新增用户可查看、禁用、启用和删除已保存规则的管理能力；删除需要明确确认。
 - 新增当前指令优先和已保存规则冲突披露行为。
@@ -248,10 +253,10 @@ B 阶段候选 hook，随 v0.4.0 发布。
 
 ### 变更
 
-- 把原 Core 与 Plus 发行包合并为一个 `pressure-repair` 包和一个行为身份。
-- 把领域检查并入唯一的 `skills/pressure-repair/SKILL.md` 行为源，不再维护 Core/Plus 行为差异。
+- 把原 Core 与 Plus 发行包合并为一个 `echoback` 包和一个行为身份。
+- 把领域检查并入唯一的 `skills/echoback/SKILL.md` 行为源，不再维护 Core/Plus 行为差异。
 - 修订能力边界处理：说明限制时必须同回复交付最强可用切片，不能硬撑、无限重试或只给要约不给内容。
-- 明确 Pressure Repair 是恢复层，不替代领域生产工作流、宿主权限或审批规则。
+- 明确 EchoBack 是恢复层，不替代领域生产工作流、宿主权限或审批规则。
 
 ### 移除
 
@@ -281,18 +286,18 @@ B 阶段候选 hook，随 v0.4.0 发布。
 - 中文覆盖是完整的四模型 0.2.0 探索性基线，不是 0.2.1 测试。
 - 单样本结果不能证明稳定性、通用性或独立跨模型验证。
 
-[Unreleased]: https://github.com/haikuist/pressure-repair/compare/v0.8.5...main
-[0.8.5]: https://github.com/haikuist/pressure-repair/compare/v0.8.4...v0.8.5
-[0.8.4]: https://github.com/haikuist/pressure-repair/compare/v0.8.3...v0.8.4
-[0.8.3]: https://github.com/haikuist/pressure-repair/compare/v0.8.2...v0.8.3
-[0.8.2]: https://github.com/haikuist/pressure-repair/compare/v0.8.1...v0.8.2
-[0.8.1]: https://github.com/haikuist/pressure-repair/compare/v0.8.0...v0.8.1
-[0.8.0]: https://github.com/haikuist/pressure-repair/compare/v0.7.0...v0.8.0
-[0.7.0]: https://github.com/haikuist/pressure-repair/compare/v0.5.3...v0.7.0
-[0.5.3]: https://github.com/haikuist/pressure-repair/compare/v0.5.2...v0.5.3
-[0.5.2]: https://github.com/haikuist/pressure-repair/compare/v0.5.1...v0.5.2
-[0.5.1]: https://github.com/haikuist/pressure-repair/compare/v0.5.0...v0.5.1
-[0.5.0]: https://github.com/haikuist/pressure-repair/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/haikuist/pressure-repair/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/haikuist/pressure-repair/compare/v0.2.1...v0.3.0
-[0.2.1]: https://github.com/haikuist/pressure-repair/releases/tag/v0.2.1
+[Unreleased]: https://github.com/haikuist/echoback/compare/v0.8.5...main
+[0.8.5]: https://github.com/haikuist/echoback/compare/v0.8.4...v0.8.5
+[0.8.4]: https://github.com/haikuist/echoback/compare/v0.8.3...v0.8.4
+[0.8.3]: https://github.com/haikuist/echoback/compare/v0.8.2...v0.8.3
+[0.8.2]: https://github.com/haikuist/echoback/compare/v0.8.1...v0.8.2
+[0.8.1]: https://github.com/haikuist/echoback/compare/v0.8.0...v0.8.1
+[0.8.0]: https://github.com/haikuist/echoback/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/haikuist/echoback/compare/v0.5.3...v0.7.0
+[0.5.3]: https://github.com/haikuist/echoback/compare/v0.5.2...v0.5.3
+[0.5.2]: https://github.com/haikuist/echoback/compare/v0.5.1...v0.5.2
+[0.5.1]: https://github.com/haikuist/echoback/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/haikuist/echoback/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/haikuist/echoback/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/haikuist/echoback/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/haikuist/echoback/releases/tag/v0.2.1

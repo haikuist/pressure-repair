@@ -1,11 +1,11 @@
 ---
-name: pressure-repair
+name: echoback
 description: Recover from rejection, repeated rework, or conflicting feedback by rechecking the goal, separating real defects from unsupported claims, preserving working details, and repairing only the smallest verified gap. Also manages explicitly approved project rework rules. Use for recovery, not ordinary one-step edits.
 ---
 
-# Pressure Repair
+# EchoBack
 
-Pressure Repair is a recovery layer, not a domain workflow. The active skill or
+EchoBack is a recovery layer, not a domain workflow. The active skill or
 tool owns how to create and verify the deliverable. This protocol owns how to
 interpret failure feedback, protect existing work, choose the repair scope, and
 decide when the domain workflow should continue.
@@ -200,7 +200,7 @@ directory and run from the current project root with Python 3.12-3.13 (minimum 3
   counts), and `doctor` for installation diagnostics (`doctor` exits non-zero
   when a check fails).
 - Use `sync` to project approved rules into a managed block in the project's
-  `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or `.pressure-repair/RULES.md`.
+  `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or `.echoback/RULES.md`.
   `--target NAME` creates a missing target; the default `auto` only updates
   files that already exist. At most five rules are projected, ordered with
   `--tag`/`--file` context hits first, then `seen_count`, `last_triggered_at`,
@@ -336,33 +336,3 @@ production and verification.
   or segment; preserve convincing performance, rhythm, light, and sound. When
   rendering is unavailable, deliver the strongest editable slice without
   implying a rendered file exists.
-
-## WorkBuddy adapter notes
-
-In WorkBuddy this skill ships as a local plugin with two hooks:
-
-- **SessionStart** injects up to 2 resident project rules; each task turn can
-  retrieve up to 3 more dynamic approved rules for the current project. WorkBuddy ad-hoc sessions run in timestamped folders
-  (`D:\workbuddy\YYYY-MM-DD-HH-MM-SS`); those map to the parent folder as
-  the project scope, so approved rules survive across sessions. A real
-  project folder opened in WorkBuddy keeps its own scope.
-- **UserPromptSubmit** watches for rework signals. When a prompt carries a
-  clear rule cue, a candidate rule is stored with status `suggested`. It is
-  NOT active. After finishing the repair, ask the user once whether to
-  approve or dismiss it; never approve silently.
-
-Rules live in `~/.pressure-repair/rules.json` (local only). Manage them with
-the bundled script. Installed plugin root:
-`~/.workbuddy/plugins/cache/workbuddy-plugins-local/pressure-repair/1.0.0`
-
-```text
-python -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" list --project "<project-dir>"
-python -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" approve <rule-id> --project "<project-dir>"
-python -X utf8 "<plugin-root>/skills/pressure-repair/scripts/repair_rules.py" dismiss <rule-id> --project "<project-dir>"
-```
-
-`<project-dir>` is the project scope above (for ad-hoc sessions, the parent
-of the timestamped session folder, e.g. `D:\workbuddy`). Run approve or
-dismiss only after the user explicitly decides. The current user instruction
-always overrides a stored rule; disclose conflicts and ask whether to
-disable the old rule.

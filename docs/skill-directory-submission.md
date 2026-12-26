@@ -1,4 +1,4 @@
-# Skill Directory Submission Draft — Pressure Repair
+# Skill Directory Submission Draft — EchoBack
 
 **Status: draft only; not submitted. Adapt field names to the target directory's actual form.**
 
@@ -6,8 +6,8 @@
 
 | Field | Draft value |
 | --- | --- |
-| Display name | Pressure Repair |
-| Slug / package name | `pressure-repair` |
+| Display name | EchoBack |
+| Slug / package name | `echoback` |
 | Tagline | Repair the verified gap, not the whole deliverable. |
 | Current Release | v0.8.5 |
 | Development status | Experimental; host adapters, Stage B candidate hooks, `doctor`/`status` diagnostics, data-safety and parity fixes, and CI included in v0.8.5 |
@@ -16,11 +16,11 @@
 
 ## Directory summary
 
-An agent feedback-repair layer for rejected or repeatedly failing work. Pressure Repair rechecks the goal and deliverable, separates confirmed defects from unsupported claims, preserves working details, and bounds the repair to the smallest verifiable scope.
+An agent feedback-repair layer for rejected or repeatedly failing work. EchoBack rechecks the goal and deliverable, separates confirmed defects from unsupported claims, preserves working details, and bounds the repair to the smallest verifiable scope.
 
 ## Full description
 
-Pressure Repair is a recovery layer that works alongside domain skills rather than replacing them. Use it when a current deliverable is rejected, the same defect returns, a previous repair fails, or the user asks to recheck the work. Ordinary local edits remain ordinary edits.
+EchoBack is a recovery layer that works alongside domain skills rather than replacing them. Use it when a current deliverable is rejected, the same defect returns, a previous repair fails, or the user asks to recheck the work. Ordinary local edits remain ordinary edits.
 
 Key behavior:
 
@@ -59,12 +59,12 @@ If the target directory uses a flat taxonomy, select **Developer Tools** or **AI
 
 | Field | URL |
 | --- | --- |
-| Homepage / repository | https://github.com/haikuist/pressure-repair |
-| Release | https://github.com/haikuist/pressure-repair/releases/tag/v0.8.5 |
-| Installation (English) | https://github.com/haikuist/pressure-repair/blob/main/README.md#install |
-| 安装说明（中文） | https://github.com/haikuist/pressure-repair/blob/main/README.zh-CN.md#安装 |
-| Rule helper source | https://github.com/haikuist/pressure-repair/blob/main/skills/pressure-repair/scripts/repair_rules.py |
-| License | https://github.com/haikuist/pressure-repair/blob/main/LICENSE |
+| Homepage / repository | https://github.com/haikuist/echoback |
+| Release | https://github.com/haikuist/echoback/releases/tag/v0.8.5 |
+| Installation (English) | https://github.com/haikuist/echoback/blob/main/README.md#install |
+| 安装说明（中文） | https://github.com/haikuist/echoback/blob/main/README.zh-CN.md#安装 |
+| Rule helper source | https://github.com/haikuist/echoback/blob/main/skills/echoback/scripts/repair_rules.py |
+| License | https://github.com/haikuist/echoback/blob/main/LICENSE |
 
 ## Review notes
 

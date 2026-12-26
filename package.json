@@ -1,9 +1,9 @@
 {
-  "name": "dsh-pressure-repair",
+  "name": "dsh-echoback",
   "version": "0.8.5",
   "private": true,
   "type": "module",
-  "description": "Pressure Repair for DeepSeek Harness: injects user-approved rework rules and captures suggested candidates on rework prompts.",
+  "description": "EchoBack for DeepSeek Harness: injects user-approved rework rules and captures suggested candidates on rework prompts.",
   "main": "./adapters/dsh/index.js",
   "exports": {
     ".": "./adapters/dsh/index.js",

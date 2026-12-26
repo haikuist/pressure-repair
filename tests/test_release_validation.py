@@ -70,7 +70,7 @@ class ReleaseValidationTests(unittest.TestCase):
             (root / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
         )
 
-        self.assertEqual(manifest["name"], "dsh-pressure-repair")
+        self.assertEqual(manifest["name"], "dsh-echoback")
         self.assertEqual(manifest["name"], adapter_manifest["name"])
         self.assertEqual(manifest["version"], core_manifest["version"])
         self.assertEqual(manifest["type"], "module")
@@ -92,7 +92,7 @@ class ReleaseValidationTests(unittest.TestCase):
         # so Cordis/Node resolves the entry from node_modules back to this package.
         patch_text = (root / patch_rel).read_text(encoding="utf-8")
         self.assertIn(f"name: {manifest['name']}", patch_text)
-        self.assertIn("id: pressure-repair", patch_text)
+        self.assertIn("id: echoback", patch_text)
 
         # `files` whitelist must ship the patch, entry, and locale files on git install.
         files_field = manifest.get("files", [])

@@ -1,4 +1,4 @@
-# Pressure Repair FAQ and Rework Examples
+# EchoBack FAQ and Rework Examples
 
 [中文](FAQ.zh-CN.md) · [English](FAQ.md)
 
@@ -13,7 +13,7 @@ The helper uses the first available location in this order:
 | Priority | Environment variable | Rule file |
 | --- | --- | --- |
 | 1 | `PRESSURE_REPAIR_RULES_FILE` | The exact JSON file path in this variable |
-| 2 | Not set | `~/.pressure-repair/rules.json` |
+| 2 | Not set | `~/.echoback/rules.json` |
 
 The home store is the only default and every shipped host reads and writes that same file. Host sandbox directories exposed through `PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA`, or `CODEX_HOME` are never used as rule store locations, so a rule written on first run is not stranded in a host-specific directory. The WorkBuddy and Antigravity adapters pin their hooks to the same home path; the DSH adapter uses the same override variable and falls back to the same home path. If a legacy store exists at one of those host sandbox paths and the home store does not, the helper copies it once to the home store; an existing home store is never overwritten.
 
@@ -32,13 +32,13 @@ You can ask the agent to list current-project rules or candidates. The direct CL
 Set the helper path once in Bash:
 
 ```bash
-RULES="/absolute/path/to/skills/pressure-repair/scripts/repair_rules.py"
+RULES="/absolute/path/to/skills/echoback/scripts/repair_rules.py"
 ```
 
 Or in PowerShell:
 
 ```powershell
-$RULES = "C:\absolute\path\to\skills\pressure-repair\scripts\repair_rules.py"
+$RULES = "C:\absolute\path\to\skills\echoback\scripts\repair_rules.py"
 ```
 
 Run from the project root. The commands below use Bash syntax; in PowerShell, use `python $RULES`.
@@ -63,7 +63,7 @@ Replace `rule-...` with the actual ID from `list`.
 
 `disable` changes an approved rule from `on` to `off`; the record remains in the store but is not injected as an active rule. `enable` changes it back to `on`. These commands are only for approved rules. For `suggested` or `dismissed` candidates, use `approve` or `dismiss` as appropriate.
 
-Disabling a rule is different from disabling the whole host plugin. It does not uninstall Pressure Repair or stop its recovery protocol.
+Disabling a rule is different from disabling the whole host plugin. It does not uninstall EchoBack or stop its recovery protocol.
 
 ### 5. How do I delete a rule?
 
@@ -110,7 +110,7 @@ Your current instruction wins. The agent must disclose the conflict and ask whet
 
 Example: an old rule says to preserve an API response shape, but you explicitly request a breaking response-shape change now. The agent follows the new instruction, identifies the conflict, and asks whether to disable the old rule.
 
-For conflicts between multiple stored rules, Pressure Repair does not claim complete automatic resolution. Inspect them with `list`, then disable or delete the unwanted rule.
+For conflicts between multiple stored rules, EchoBack does not claim complete automatic resolution. Inspect them with `list`, then disable or delete the unwanted rule.
 
 ### 9. Can I manage a rule from another project?
 
@@ -136,7 +136,7 @@ Older active rules beyond the session-start limit remain saved; the helper repor
 
 No. The JSON store and CLI still work when invoked, but a skill-only copy does not install the plugin's `SessionStart` and `UserPromptSubmit` hooks. Install the plugin for automatic session-start loading, candidate detection, and prompt-time rule injection.
 
-### 12. Does Pressure Repair replace my coding, writing, research, or design workflow?
+### 12. Does EchoBack replace my coding, writing, research, or design workflow?
 
 No. It is a recovery layer. It decides what failed, what may change, what must be preserved, and when to return to the domain workflow. The domain workflow still owns production mechanics and verification.
 

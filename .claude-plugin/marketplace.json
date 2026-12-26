@@ -1,12 +1,12 @@
 {
-  "name": "pressure-repair",
+  "name": "echoback",
   "owner": {
     "name": "haikuist",
     "url": "https://github.com/haikuist"
   },
   "plugins": [
     {
-      "name": "pressure-repair",
+      "name": "echoback",
       "source": "./",
       "description": "Recover from failed feedback with bounded repairs, hook-suggested project rules, and user-approved cross-session rule memory."
     }

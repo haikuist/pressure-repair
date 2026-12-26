@@ -1,10 +1,10 @@
-# Adapting Pressure Repair to a new host
+# Adapting EchoBack to a new host
 
 [中文](ADAPTING.zh-CN.md) · [English](ADAPTING.md)
 
-Pressure Repair has two layers:
+EchoBack has two layers:
 
-- **Skill layer** — `skills/pressure-repair/` (protocol + rule helper).
+- **Skill layer** — `skills/echoback/` (protocol + rule helper).
   Portable to any host that can load a `SKILL.md`.
 - **Hook layer** — automatic injection of approved rules at session start
   and rework listening that extracts candidate rules. This needs host
@@ -20,7 +20,7 @@ their shape instead of inventing a new one.
 
 An adapter must provide three things, and must not change core behavior:
 
-1. **Skill loading.** The host loads `skills/pressure-repair/SKILL.md`
+1. **Skill loading.** The host loads `skills/echoback/SKILL.md`
    (plus a short host appendix: where the plugin root is, and the exact
    `repair_rules.py` commands for approve/dismiss/list on this host).
 2. **Hybrid injection (2 resident + up to 3 dynamic).** At session start
@@ -61,13 +61,13 @@ in the same commit, with a cross-language parity test case added.
 Non-negotiables:
 
 - **Shared rule store.** All hosts read and write the same local file,
-  `~/.pressure-repair/rules.json` (override:
+  `~/.echoback/rules.json` (override:
   `PRESSURE_REPAIR_RULES_FILE`). If the host sets a per-plugin data
   directory variable that `repair_rules.py` would honor (for example
   `CLAUDE_PLUGIN_DATA`), the adapter must pin the shared path instead —
   silently splitting the store per host is a bug.
 - **Reuse the helper.** Prefer calling
-  `skills/pressure-repair/scripts/repair_rules.py` (Python 3 standard
+  `skills/echoback/scripts/repair_rules.py` (Python 3 standard
   library only) over reimplementing rule logic. Its hook entry points are
   `hook-session-start` and `hook-user-prompt`, emitting
   `hookSpecificOutput.additionalContext` JSON. If the host cannot shell
@@ -88,7 +88,7 @@ Non-negotiables:
 
 ## Rule store format
 
-`~/.pressure-repair/rules.json`:
+`~/.echoback/rules.json`:
 
 ```json
 {
@@ -198,7 +198,7 @@ the store count returns to its previous value.
 ## Degrading to skill-only
 
 If injection or listening is blocked on your host, install only the
-skill layer: copy the complete `skills/pressure-repair/` folder into the
+skill layer: copy the complete `skills/echoback/` folder into the
 host's skill directory. The repair protocol and manual rule management
 (`add`/`list`/`approve`/`dismiss`) still work; rules are then applied
 when the agent reads them via `context` or `list`, not automatically.

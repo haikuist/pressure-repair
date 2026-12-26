@@ -42,7 +42,7 @@ CI runs the same checks on Windows, macOS, and Linux with Python 3.12 and 3.13 (
 
 ## Codex Windows direct-hook smoke (2026-12-25)
 
-A real Codex CLI 0.180.0-alpha.5 run used an isolated `CODEX_HOME` and the current working-tree plugin. `SessionStart` and `UserPromptSubmit` both completed through direct `python -X utf8 "$env:PLUGIN_ROOT/..."` commands. The rollout contains the two resident rule bodies and three dynamic rule bodies. `injection.log` records the matching 2+3 fingerprints. A prompt-level `mute <rule-id> once` wrote only the actual session id in `session-mutes.json`, with no wildcard `*`; a fresh session still retrieved the API rule. Evidence is outside the repository under `D:\orca\pressure-repair\p0-codex-v3`.
+A real Codex CLI 0.180.0-alpha.5 run used an isolated `CODEX_HOME` and the current working-tree plugin. `SessionStart` and `UserPromptSubmit` both completed through direct `python -X utf8 "$env:PLUGIN_ROOT/..."` commands. The rollout contains the two resident rule bodies and three dynamic rule bodies. `injection.log` records the matching 2+3 fingerprints. A prompt-level `mute <rule-id> once` wrote only the actual session id in `session-mutes.json`, with no wildcard `*`; a fresh session still retrieved the API rule. Evidence is outside the repository under `D:\orca\echoback\p0-codex-v3`.
 ## E7 single-sample A/B rerun (0.5.2 Release)
 
 The English E7 capability-boundary scenario was rerun for the 0.5.2 Release on a

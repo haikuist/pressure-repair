@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Pressure Repair is released under the MIT License (see `LICENSE`). The
+EchoBack is released under the MIT License (see `LICENSE`). The
 implementation adapts small mechanisms from the projects below. None of these
 projects is bundled as a runtime dependency.
 
@@ -11,7 +11,7 @@ projects is bundled as a runtime dependency.
 - Copyright: Copyright 2026 Alex Newman
 - Referenced upstream files: `src/services/work-view/my-rules.mjs` and
   `src/services/work-view/my-rules.d.mts`.
-- How used: the rule model in `skills/pressure-repair/scripts/repair_rules.py`
+- How used: the rule model in `skills/echoback/scripts/repair_rules.py`
   adapts if-then rule fields, status handling, bilingual rule similarity, and
   negation/quantity/path constraint guards.
 - License text: `licenses/Apache-2.0.txt`
@@ -48,7 +48,7 @@ projects is bundled as a runtime dependency.
 - Referenced upstream files: `src/memory/index.ts` and
   `src/memory/__tests__/{atomic-save,file-lock,win32-file-path}.test.ts`.
 - How used: the local JSON persistence, temp-file plus atomic replace, and
-  lock-file pattern in `skills/pressure-repair/scripts/repair_rules.py`.
+  lock-file pattern in `skills/echoback/scripts/repair_rules.py`.
 - License and transition text: `licenses/MCP-memory-LICENSE.txt`
 
 ## mcp-memory-service
@@ -59,7 +59,7 @@ projects is bundled as a runtime dependency.
 - Referenced upstream files: `claude-hooks/utilities/auto-capture-patterns.js`,
   `claude-hooks/core/auto-capture-hook.js`, and `codex/memory-hook.js`.
 - How used: the prompt-level rework signal detection and candidate-capture
-  pattern in `skills/pressure-repair/scripts/repair_rules.py`.
+  pattern in `skills/echoback/scripts/repair_rules.py`.
 - License text: `licenses/Apache-2.0.txt`
 - Upstream notice: `licenses/NOTICE-mcp-memory-service.txt`
 

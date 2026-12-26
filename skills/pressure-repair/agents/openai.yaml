@@ -1,4 +1,0 @@
-interface:
-  display_name: "Pressure Repair"
-  short_description: "Recover from rework with approved project rules."
-  default_prompt: "Use $pressure-repair to recover from failed feedback, preserve what works, and apply only user-approved project rules."

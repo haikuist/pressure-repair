@@ -1,8 +1,8 @@
-// dsh-pressure-repair — host bundle.
+// dsh-echoback — host bundle.
 //
 // Two mechanisms, mirroring the Codex/Claude hooks and the WorkBuddy adapter:
 //   1. A system-prompt section whose provider reads the shared rule store
-//      (~/.pressure-repair/rules.json) and injects up to 2 resident project
+//      (~/.echoback/rules.json) and injects up to 2 resident project
 //      rules at assembly time, plus up to 3 dynamic rules per task turn.
 //   2. An agent/pre-step listener that watches user prompts for rework
 //      signals, stores a `suggested` candidate rule (never active until
@@ -22,7 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-export const name = 'pressure-repair';
+export const name = 'echoback';
 export const inject = ['systemPrompt', 'agents'];
 
 const MAX_INJECTION_RULES = 5;
@@ -35,7 +35,7 @@ const MAX_RELEVANT_RULES = MAX_DYNAMIC_RULES;
 const RELEVANCE_THRESHOLD = 0.12;
 const MAX_WHEN_CHARS = 240;
 const MAX_THEN_CHARS = 500;
-const SECTION_NAME = 'pressure-repair:approved-rules';
+const SECTION_NAME = 'echoback:approved-rules';
 const STORE_VERSION = 1;
 const LOCK_TIMEOUT_MS = 2000;
 const LOCK_STALE_MS = 30000;
@@ -51,11 +51,11 @@ const DEFAULT_SOURCE = 'user';
 const SOURCES = ['user', 'hook-candidate'];
 const MAX_SAFE_SEEN_COUNT = Number.MAX_SAFE_INTEGER;
 const MAX_SYNC_RULES = 5;
-const SYNC_TARGETS = ['CLAUDE.md', 'AGENTS.md', '.cursorrules', '.pressure-repair/RULES.md'];
-const SYNC_START_PREFIX = '<!-- pressure-repair:start';
-const SYNC_END_MARKER = '<!-- pressure-repair:end -->';
-const SYNC_BODY_HEADER = '## Pressure Repair rules';
-const SYNC_START_RE = /^<!--[ \t]*pressure-repair:start[ \t]+count=([0-9]{1,16})[ \t]+sha256=([0-9a-f]{8})[ \t]*-->$/;
+const SYNC_TARGETS = ['CLAUDE.md', 'AGENTS.md', '.cursorrules', '.echoback/RULES.md'];
+const SYNC_START_PREFIX = '<!-- echoback:start';
+const SYNC_END_MARKER = '<!-- echoback:end -->';
+const SYNC_BODY_HEADER = '## EchoBack rules';
+const SYNC_START_RE = /^<!--[ \t]*echoback:start[ \t]+count=([0-9]{1,16})[ \t]+sha256=([0-9a-f]{8})[ \t]*-->$/;
 const SYNC_MAX_COUNT = MAX_SAFE_SEEN_COUNT;
 const MIN_SYNC_TIMESTAMP_MS = -Number.MAX_SAFE_INTEGER;
 const MAX_PROJECT_ID_ALIASES = 500;
@@ -83,7 +83,7 @@ const TASK_TYPE_TAG_SYNONYMS = {
   infra: 'infra', devops: 'infra', ops: 'infra', deploy: 'infra', ci: 'infra', config: 'infra',
 };
 
-const CAPTURE_GUIDANCE = "Pressure Repair rule capture is ready: if the user corrects your work in a way that reveals a reusable preference (not a one-off edit), after completing the repair, propose it as a When/Then rule and ask whether to save it with `repair_rules.py add --when ... --then ...`. To correct a suggested candidate, use `repair_rules.py approve <id> --when ... --then ...`; otherwise dismiss it. Only propose genuinely reusable ones; the current user instruction always overrides stored rules.";
+const CAPTURE_GUIDANCE = "EchoBack rule capture is ready: if the user corrects your work in a way that reveals a reusable preference (not a one-off edit), after completing the repair, propose it as a When/Then rule and ask whether to save it with `repair_rules.py add --when ... --then ...`. To correct a suggested candidate, use `repair_rules.py approve <id> --when ... --then ...`; otherwise dismiss it. Only propose genuinely reusable ones; the current user instruction always overrides stored rules.";
 const REWORK_SIGNAL_RE = /还是不对|又不对|又跑偏|跑偏了|又错了|你改坏了?|又改坏|重做|返工|重来|根本没修|根本没改|不对(?=[，,])|(?<![写算看听搞弄])错了(?=[，,])|答案有误|不正确(?=[，,])|你错了|你?搞错了?|你?弄错了?|你?理解错了?|搞反了|(?<![A-Za-z0-9_])(?:still wrong|wrong again|try again|do (?:it|that) again|redo|rework|you broke|didn['’]t fix|did not fix|not fixed|broken again|fail(?:s|ed)? again|that['’]s not what|not what I|you misunderstood|I meant|I wanted|change it to|incorrect|fix (?:it )?this|that['’]s wrong|that is wrong|you['’]re wrong|wrong approach|not what I (?:asked|meant|want))(?![A-Za-z0-9_])/i;
 const RULE_CUE_RE = /不要|不能|不准|不许|保留|保持|只修|只改|只调整|必须|应该|以后|下次|别再|不要再|别改|别动|别把|别让|别用|别加|别删|避免|改成|换成|恢复|还原|回退|撤销|我要的是|我是要|我想要|我希望|我喜欢|请用|改用|使用|(?<![引费信通作日使不用])用(?!户|途|法|心|力|于|品|量)|更好|更(?:简洁|短|清楚|清晰|简单|准确|稳定|安全)|互换|交换|对调|(?<![A-Za-z0-9_])(?:do not|don['’]t|never|keep|preserve|only|must|should|next time|from now on|avoid|stop|change (?:it )?to|change to|use|restore|revert|undo|I want(?:ed)?|I need|I['’]d like|would like|make it|set it|prefer|better)(?![A-Za-z0-9_])/i;
 const META_CLAUSE_RE = /^(?:请)?(?:别|不要)?(?:解释|说明|废话|道歉)|^直接给|^直接告诉|^只回复|^不要说太多|^(?:no explanation|don['’]t explain|do not explain|just give|reply only|say only)(?![A-Za-z0-9_])/i;
@@ -1741,7 +1741,7 @@ function resolveStoreLocation(config) {
   if (envOverride) {
     return { file: envOverride, defaultStore: false };
   }
-  const homeFile = path.join(os.homedir(), '.pressure-repair', 'rules.json');
+  const homeFile = path.join(os.homedir(), '.echoback', 'rules.json');
   return { file: homeFile, defaultStore: true };
 }
 
@@ -2468,7 +2468,7 @@ function legacyStoreCandidates() {
   const codexHome = expandHome(process.env.CODEX_HOME);
   if (codexHome) {
     raw.push({
-      file: path.join(codexHome, 'pressure-repair', 'rules.json'),
+      file: path.join(codexHome, 'echoback', 'rules.json'),
       source: 'CODEX_HOME',
     });
   }
@@ -3235,7 +3235,7 @@ function rankRetrievalEntries(rules, options) {
 
 function residentContextLines(project, selected, activeCount) {
   const lines = [
-    `Approved Pressure Repair rules for project "${project.name}" (prior user-approved defaults; the current user instruction always overrides them. If a stored rule conflicts with the current instruction, you MUST explicitly disclose the conflict and ask whether to disable the old rule. Otherwise apply these rules silently unless the user asks about them):`,
+    `Approved EchoBack rules for project "${project.name}" (prior user-approved defaults; the current user instruction always overrides them. If a stored rule conflicts with the current instruction, you MUST explicitly disclose the conflict and ask whether to disable the old rule. Otherwise apply these rules silently unless the user asks about them):`,
     INJECTION_HEADER_ZH,
   ];
   for (const rule of selected) lines.push(`- ${formatRule(rule)}`);
@@ -4084,7 +4084,7 @@ function syncSha256(body) {
 }
 
 function renderSyncBlock(body, count, sha, newline = '\n') {
-  const start = `<!-- pressure-repair:start count=${count} sha256=${sha} -->`;
+  const start = `<!-- echoback:start count=${count} sha256=${sha} -->`;
   const bodyLines = body.trim() ? body.replace(/\n$/, '').split('\n') : [];
   return `${[start, ...bodyLines, SYNC_END_MARKER].join(newline)}${newline}`;
 }
@@ -4124,7 +4124,7 @@ function parseSyncBlock(text) {
   const ends = [];
   lines.forEach((line, index) => {
     if (isMarkerLine(line, SYNC_START_PREFIX)) starts.push(index);
-    if (isMarkerLine(line, '<!-- pressure-repair:end')) ends.push(index);
+    if (isMarkerLine(line, '<!-- echoback:end')) ends.push(index);
   });
   if (!starts.length && !ends.length) return { status: 'none' };
   if (starts.length > 1) {
@@ -4833,11 +4833,11 @@ export function apply(ctx, config = {}) {
               muteCmd.once,
             );
             muteText = muteCmd.once
-              ? `Pressure Repair: muted ${muteCmd.ruleId} for session "${result.session}".`
-              : `Pressure Repair: muted ${muteCmd.ruleId} globally (all sessions).`;
+              ? `EchoBack: muted ${muteCmd.ruleId} for session "${result.session}".`
+              : `EchoBack: muted ${muteCmd.ruleId} globally (all sessions).`;
             logEvent(config, 'mute', { rule_id: muteCmd.ruleId, session: result.session, once: muteCmd.once });
           } else if (muteCmd.once && !rawSession) {
-            muteText = `Pressure Repair: cannot unmute ${muteCmd.ruleId} once without a session id; run \`unmute ${muteCmd.ruleId}\` to clear all sessions.`;
+            muteText = `EchoBack: cannot unmute ${muteCmd.ruleId} once without a session id; run \`unmute ${muteCmd.ruleId}\` to clear all sessions.`;
           } else {
             const result = await unmuteRule(
               config,
@@ -4847,22 +4847,22 @@ export function apply(ctx, config = {}) {
             );
             if (result.still_muted_globally) {
               if (result.action === 'unchanged') {
-                muteText = `Pressure Repair: ${muteCmd.ruleId} is still muted globally (not session-muted in this session). Run \`unmute ${muteCmd.ruleId}\` without 'once' to clear the global mute.`;
+                muteText = `EchoBack: ${muteCmd.ruleId} is still muted globally (not session-muted in this session). Run \`unmute ${muteCmd.ruleId}\` without 'once' to clear the global mute.`;
               } else {
-                muteText = `Pressure Repair: unmuted ${muteCmd.ruleId} for session "${result.session}", but it is still muted globally. Run \`unmute ${muteCmd.ruleId}\` to clear the global mute.`;
+                muteText = `EchoBack: unmuted ${muteCmd.ruleId} for session "${result.session}", but it is still muted globally. Run \`unmute ${muteCmd.ruleId}\` to clear the global mute.`;
               }
             } else if (result.action === 'unchanged') {
-              muteText = `Pressure Repair: ${muteCmd.ruleId} is not currently muted.`;
+              muteText = `EchoBack: ${muteCmd.ruleId} is not currently muted.`;
             } else if (muteCmd.once) {
-              muteText = `Pressure Repair: unmuted ${muteCmd.ruleId} for session "${result.session}".`;
+              muteText = `EchoBack: unmuted ${muteCmd.ruleId} for session "${result.session}".`;
             } else {
-              muteText = `Pressure Repair: unmuted ${muteCmd.ruleId} across all sessions.`;
+              muteText = `EchoBack: unmuted ${muteCmd.ruleId} across all sessions.`;
             }
             logEvent(config, 'unmute', { rule_id: muteCmd.ruleId, session: result.session, action: result.action });
           }
         } catch (error) {
           const messageText = String(error && error.message || error);
-          muteText = `Pressure Repair: could not ${muteCmd.action} ${muteCmd.ruleId}: ${messageText}`;
+          muteText = `EchoBack: could not ${muteCmd.action} ${muteCmd.ruleId}: ${messageText}`;
           logEvent(config, 'mute-error', { error: messageText, action: muteCmd.action });
         }
         const muteMessage = Object.freeze({
@@ -4870,9 +4870,9 @@ export function apply(ctx, config = {}) {
           role: 'user',
           content: Object.freeze([Object.freeze({ type: 'text', text: muteText })]),
           source: Object.freeze({
-            kind: 'pressure-repair',
+            kind: 'echoback',
             form: 'snapshot',
-            sections: Object.freeze([Object.freeze({ name: 'pressure-repair', text: muteText })]),
+            sections: Object.freeze([Object.freeze({ name: 'echoback', text: muteText })]),
           }),
         });
         return { ...decision, messages: [...decision.messages, muteMessage] };
@@ -4919,8 +4919,8 @@ export function apply(ctx, config = {}) {
       } else {
         lines = [
           hasRework
-            ? `Pressure Repair rework prompt detected for project "${project.name}". The current user instruction always overrides stored rules.`
-            : `Pressure Repair retrieved rules for project "${project.name}". The current user instruction always overrides stored rules.`,
+            ? `EchoBack rework prompt detected for project "${project.name}". The current user instruction always overrides stored rules.`
+            : `EchoBack retrieved rules for project "${project.name}". The current user instruction always overrides stored rules.`,
           INJECTION_HEADER_ZH,
         ];
         if (relevant.length) {
@@ -4945,9 +4945,9 @@ export function apply(ctx, config = {}) {
         role: 'user',
         content: Object.freeze([Object.freeze({ type: 'text', text })]),
         source: Object.freeze({
-          kind: 'pressure-repair',
+          kind: 'echoback',
           form: 'snapshot',
-          sections: Object.freeze([Object.freeze({ name: 'pressure-repair', text })]),
+          sections: Object.freeze([Object.freeze({ name: 'echoback', text })]),
         }),
       });
       logEvent(config, 'pre-step-inject', {

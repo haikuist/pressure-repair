@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""WorkBuddy hook adapter for Pressure Repair.
+"""WorkBuddy hook adapter for EchoBack.
 
 WorkBuddy hook contract (verified 2026-12-19, WorkBuddy 5.13.2):
 - SessionStart stdin has no cwd; it carries transcript_path whose parent
@@ -18,7 +18,7 @@ The wrapper never breaks the session: any failure exits 0 with an empty
 additionalContext for SessionStart and no output for UserPromptSubmit.
 Debug logging is opt-in via PRESSURE_REPAIR_DEBUG=1 and then appends a
 0o600 rotating line (event, project, output size; never prompt text or env)
-to ~/.pressure-repair/hook-log.jsonl.
+to ~/.echoback/hook-log.jsonl.
 """
 
 from __future__ import annotations
@@ -136,7 +136,7 @@ def _log(event: str, project: str, output: str) -> None:
     if debug not in ("1", "true", "yes", "on"):
         return
     try:
-        log_path = Path.home() / ".pressure-repair" / "hook-log.jsonl"
+        log_path = Path.home() / ".echoback" / "hook-log.jsonl"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         try:
             if log_path.exists() and log_path.stat().st_size >= 1024 * 1024:
@@ -191,11 +191,11 @@ def main(argv: list[str]) -> int:
         script = (
             plugin_root
             / "skills"
-            / "pressure-repair"
+            / "echoback"
             / "scripts"
             / "repair_rules.py"
         )
-        # repair_rules.store_path() now defaults to ~/.pressure-repair/rules.json
+        # repair_rules.store_path() now defaults to ~/.echoback/rules.json
         # (source == "default") and only reads PLUGIN_DATA / CLAUDE_PLUGIN_DATA /
         # CODEX_HOME to discover legacy stores for one-time migration. Preserve
         # an explicit PRESSURE_REPAIR_RULES_FILE, but do not fabricate one or
@@ -217,7 +217,7 @@ def main(argv: list[str]) -> int:
         )
         output = result.stdout.strip()
     except Exception as exc:  # hook must never break the session
-        print(f"[pressure-repair] {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"[echoback] {type(exc).__name__}: {exc}", file=sys.stderr)
         output = ""
     if not output and event == "SessionStart":
         output = json.dumps(
