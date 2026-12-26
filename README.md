@@ -9,11 +9,11 @@
 [![Status: experimental](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/haikuist/pressure-repair)
 
 [![pressure-repair](https://github-readme-stats.vercel.app/api/pin/?username=haikuist&repo=pressure-repair&theme=dark&hide_border=true)](https://github.com/haikuist/pressure-repair)
-**Human-approved, local, zero-LLM-cost harness memory for rework recovery.**
+**You corrected it three times. The fourth time, it does it again. Pressure Repair makes corrections stick.**
 
-Pressure Repair is a harness around the model, not another model in the loop: a feedback-repair layer for any AI workflow that turns user dissatisfaction into one evidence-based, minimal-scope repair instead of digging in or throwing away the parts that already work.
+Strong models rarely fail from lack of ability. They fail by repeating the exact mistake you already corrected: the same format you banned, the same file they were told not to touch, the same apology followed by the same behavior next session. Rules in a config file get skimmed, saved memories get ignored, and every new session starts from zero.
 
-When an agent is rejected, it should not rewrite everything or keep defending the same output. It should find the real problem first, fix only what needs fixing, and keep what was already right.
+Pressure Repair is a harness around the model, not another model in the loop. When you correct the agent, the correction becomes a candidate rule. You approve it once, and from then on it is injected back at the moment it matters — session start and task turns that match — under a hard budget, so it cannot bloat into another ignored wall of text. Rework also stays minimal: fix what was criticized, keep what already worked.
 
 Here, "harness" means the guardrails around the model: no extra model call to decide what to remember, no embedding search, and no background rewriting of your setup. A deterministic local helper stores short rule text with `project` (default) or `global` scope and loads it back under fixed limits.
 
@@ -38,13 +38,13 @@ The repair protocol itself is stateless. Versions 0.3-0.5 added only the pieces 
 
 ## The behavior change
 
-**Before:** A user says section 3 of a report is off topic. The model apologizes, rewrites the whole report, and accidentally removes its strongest verified evidence.
+**Before:** You told the agent three times: never edit generated files, change the source instead. New session, same task — it edits the generated file again, apologizes, and promises to remember. It won't.
 
-**After:**
+**After:** The first correction became a candidate rule; you approved it once. Next session it is loaded before work starts, and when the task touches generated files the rule is injected again:
 
 ```text
-The mismatch is in section 3, not the evidence table or section 2. I will revise
-only section 3, preserve the verified data, and deliver the revised section first.
+Approved rule on file: never edit generated files; change the source and rebuild.
+Editing the source template instead, then regenerating.
 ```
 
 Pressure Repair is designed to make models:
